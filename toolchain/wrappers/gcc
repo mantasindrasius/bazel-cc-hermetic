@@ -1,0 +1,4 @@
+#!/bin/bash
+
+set -euo pipefail
+$GCC_TOOL_PATH $@

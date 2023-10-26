@@ -1,0 +1,7 @@
+package(default_visibility = ["//visibility:public"])
+
+load("@bazel_hermetic//toolchain:toolchain_declaration.bzl", "declare_cc_toolchain")
+
+declare_cc_toolchain(
+    architecture = {architecture},
+)

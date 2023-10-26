@@ -1,0 +1,165 @@
+workspace(name = "bazel_hermetic")
+
+load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
+
+HERMETIC_CC_TOOLCHAIN_VERSION = "v2.1.2"
+
+http_archive(
+    name = "hermetic_cc_toolchain",
+    sha256 = "28fc71b9b3191c312ee83faa1dc65b38eb70c3a57740368f7e7c7a49bedf3106",
+    urls = [
+        "https://mirror.bazel.build/github.com/uber/hermetic_cc_toolchain/releases/download/{0}/hermetic_cc_toolchain-{0}.tar.gz".format(HERMETIC_CC_TOOLCHAIN_VERSION),
+        "https://github.com/uber/hermetic_cc_toolchain/releases/download/{0}/hermetic_cc_toolchain-{0}.tar.gz".format(HERMETIC_CC_TOOLCHAIN_VERSION),
+    ],
+)
+
+# load("@hermetic_cc_toolchain//toolchain:defs.bzl", zig_toolchains = "toolchains")
+
+# Plain zig_toolchains() will pick reasonable defaults. See
+# toolchain/defs.bzl:toolchains on how to change the Zig SDK version and
+# download URL.
+# zig_toolchains()
+
+# register_toolchains(
+#     "@zig_sdk//toolchain:linux_amd64_gnu.2.28",
+#     "@zig_sdk//toolchain:linux_arm64_gnu.2.28",
+#     "@zig_sdk//toolchain:darwin_amd64",
+#     "@zig_sdk//toolchain:darwin_arm64",
+#     "@zig_sdk//toolchain:windows_amd64",
+#     "@zig_sdk//toolchain:windows_arm64",
+# )
+
+load("//toolchain:toolchain.bzl", "register_cc_toolchain")
+
+register_cc_toolchain()
+
+# register_toolchains(
+#     "//toolchain:hermetic_cc_toolchain",
+# )
+
+http_archive(
+    name = "rules_foreign_cc",
+    strip_prefix = "rules_foreign_cc-0.9.0",
+    sha256 = "2a4d07cd64b0719b39a7c12218a3e507672b82a97b98c6a89d38565894cf7c51",
+    url = "https://github.com/bazelbuild/rules_foreign_cc/archive/refs/tags/0.9.0.tar.gz",
+)
+
+load("@rules_foreign_cc//foreign_cc:repositories.bzl", "rules_foreign_cc_dependencies")
+
+# Workspace initialization function; includes repositories needed by rules_foreign_cc,
+# and creates some utilities for the host operating system
+rules_foreign_cc_dependencies()
+
+RULES_PYTHON_VERSION = '0.26.0'
+RULES_PYTHON_DIGEST = '9d04041ac92a0985e344235f5d946f71ac543f1b1565f2cdbc9a2aaee8adf55b'
+
+http_archive(
+    name = "rules_python",
+    sha256 = RULES_PYTHON_DIGEST,
+    strip_prefix = "rules_python-{}".format(RULES_PYTHON_VERSION),
+    url = "https://github.com/bazelbuild/rules_python/releases/download/{version}/rules_python-{version}.tar.gz".format(
+        version = RULES_PYTHON_VERSION
+    ),
+)
+
+load("@rules_python//python:repositories.bzl", "py_repositories")
+
+py_repositories()
+
+load("@rules_python//python:pip.bzl", "pip_parse")
+
+pip_parse(
+    name = "pip",
+    requirements_lock = "//:requirements.txt",
+)
+
+load("@pip//:requirements.bzl", "install_deps")
+
+install_deps()
+
+http_archive(
+    name = "io_bazel",
+    sha256 = "09704f53cb92b09694e82338e8717f97e9821ce44b945c913f0b2a669ea71738",
+    strip_prefix = "bazel-6.4.0",
+    url = "https://github.com/bazelbuild/bazel/archive/refs/tags/6.4.0.tar.gz",
+)
+
+http_archive(
+    name = "com_google_protobuf",
+    sha256 = "2a2c4d5f3a750e83ed5c3a99c12e7059f4fc66f8b0533f21b9f5ddc3cf8135e9",
+    strip_prefix = "protobuf-4.24.4",
+    url = "https://github.com/protocolbuffers/protobuf/archive/refs/tags/v4.24.4.tar.gz",
+)
+
+load("@com_google_protobuf//:protobuf_deps.bzl", "protobuf_deps")
+
+protobuf_deps()
+
+http_archive(
+    name = "opencv_opencv",
+    sha256 = "62f650467a60a38794d681ae7e66e3e8cfba38f445e0bf87867e2f2cdc8be9d5",
+    urls = [
+        "https://github.com/opencv/opencv/archive/refs/tags/4.8.1.tar.gz",
+    ],
+    strip_prefix = "opencv-4.8.1",
+    build_file_content = """package(default_visibility = ["//visibility:public"])
+load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
+
+filegroup(
+    name = "all_srcs",
+    srcs = glob(["**/*"]),
+)
+
+cmake(
+   name = "opencv_opencv",
+   lib_source = "@opencv_opencv//:all_srcs",
+
+   # We are selecting the resulting static library to be passed in C/C++ provider
+   # as the result of the build;
+   # However, the cmake_external dependants could use other artifacts provided by the build,
+   # according to their CMake script
+   out_static_libs = [
+        "libopencv_core.a",
+        "libopencv_highgui.a",
+        "libopencv_imgcodecs.a",
+        "libopencv_imgproc.a",
+#        "libopencv_tracker.a",
+   ],
+   deps = [
+        # "@madler_zlib",
+   ]
+)
+"""
+)
+
+http_archive(
+    name = "qemu_qemu",
+    sha256 = "1bc54c5ad56e992eaf005123b64816646580ca751d2a37d10c20c73cec622045",
+    urls = [
+        "https://github.com/qemu/qemu/archive/refs/tags/v8.1.1.tar.gz",
+    ],
+    strip_prefix = "qemu-8.1.1",
+    build_file_content = """package(default_visibility = ["//visibility:public"])
+load("@rules_foreign_cc//foreign_cc:defs.bzl", "configure_make")
+
+filegroup(
+    name = "all_srcs",
+    srcs = glob(["**/*"]),
+)
+
+configure_make(
+    name = "qemu_qemu",
+    lib_source = ":all_srcs",
+    out_binaries = [
+          "qemu-system-x86_64",
+    ],
+)
+"""
+)
+
+http_file(
+    name = "debian-12-nocloud-amd64",
+    sha256 = "af5c322b273709c2e0926667a820235f5002a47f760fd4e20f3849505e62f784",
+    urls = ["https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-nocloud-amd64.qcow2"],
+    downloaded_file_path = "debian-12-nocloud-amd64.qcow2",
+)
