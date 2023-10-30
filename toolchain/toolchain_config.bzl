@@ -5,6 +5,8 @@ load(
     "feature",
     "env_set",
     "env_entry",
+    "flag_set",
+    "flag_group",
 )
 
 load(
@@ -13,6 +15,21 @@ load(
 )
 
 load("@bazel_tools//tools/build_defs/cc:action_names.bzl", "LLVM_COV")
+
+# load(
+#     "@bazel_tools//tools/cpp:cc_toolchain_config_lib.bzl",
+#     "feature",
+#     "feature_set",
+#     "flag_group",
+#     "flag_set",
+#     "tool",
+#     "tool_path",
+# )
+
+COMPILE_AND_LINK_ACTIONS = [
+    ACTION_NAMES.c_compile,
+    ACTION_NAMES.cpp_compile,
+]
 
 ALL_ACTIONS = [
     ACTION_NAMES.c_compile,
@@ -45,9 +62,37 @@ ALL_ACTIONS = [
 ]
 
 def _cc_toolchain_config_impl(ctx):
+    compiler_flags = [
+        "-I" + d
+        for d in ctx.attr.cxx_builtin_include_directories
+    ] + [
+        "-no-canonical-prefixes",
+        "-Wno-builtin-macro-redefined",
+        "-D__DATE__=\"redacted\"",
+        "-D__TIMESTAMP__=\"redacted\"",
+        "-D__TIME__=\"redacted\"",
+    ]
+
     tool_paths = [
         tool_path(name = name, path = path)
         for name, path in ctx.attr._tool_paths.items()
+    ]
+
+    compile_flags = feature(
+        name = "compile_flags",
+        enabled = True,
+        flag_sets = [
+            flag_set(
+                actions = COMPILE_AND_LINK_ACTIONS,
+                flag_groups = [
+                    flag_group(flags = compiler_flags + ctx.attr.copts),
+                ],
+            ),
+        ],
+    )
+
+    features = [
+        compile_flags,
     ]
 
     # cc_common.create_cc_toolchain_config_info(
@@ -76,13 +121,14 @@ def _cc_toolchain_config_impl(ctx):
         target_system_name = "aarch64",
         target_cpu = "aarch64",
         target_libc = ctx.attr.target_libc,
-        compiler = "clang",
+        compiler = "bin/clang",
         abi_version = "unknown",
         abi_libc_version = "unknown",
         tool_paths = tool_paths,
-        features = [
-            label[FeatureInfo]
-            for label in ctx.attr.compiler_features
+        cxx_builtin_include_directories = ctx.attr.cxx_builtin_include_directories,
+        features = features[:] + [
+            # [label[FeatureInfo]
+            # for label in ctx.attr.compiler_features]
         ] + [_label_to_tool_path_feature({
             "gcc": ctx.file.c_compiler,
             "cpp": ctx.file.cc_compiler,
@@ -112,11 +158,11 @@ cc_toolchain_config = rule(
                 "strip": "wrappers/posix/strip",
             },
         ),
-        "compiler_features": attr.label_list(
-            providers = [FeatureInfo],
-            doc = "A list of features that are used by the toolchain.",
-            mandatory = True,
-        ),
+        # "compiler_features": attr.label_list(
+        #     providers = [FeatureInfo],
+        #     doc = "A list of features that are used by the toolchain.",
+        #     mandatory = True,
+        # ),
         "c_compiler": attr.label(
             doc = "The c compiler e.g. clang/gcc. Maps to tool path 'gcc'.",
             allow_single_file = True,
@@ -167,6 +213,8 @@ path 'llvm-cov'.",
             allow_single_file = True,
         ),
         "target_libc": attr.string(),
+        "copts": attr.string_list(default = []),
+        "cxx_builtin_include_directories": attr.string_list(default = []),
     },
     provides = [CcToolchainConfigInfo],
 )

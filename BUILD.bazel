@@ -6,3 +6,4 @@ cc_binary(
     srcs = ["hello_world.cc"],
     visibility = ["//visibility:public"],
 )
+

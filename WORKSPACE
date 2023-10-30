@@ -31,7 +31,19 @@ http_archive(
 
 load("//toolchain:toolchain.bzl", "register_cc_toolchain")
 
-register_cc_toolchain()
+register_cc_toolchain(
+    copts = [
+        # "-isystem", "external/macosx_sdk/usr/include/c++/v1",
+        # "-isystem", "external/macosx_sdk/usr/include/",
+        # "-isystem", "external/macosx_sdk/System/Library/Frameworks/Kernel.framework/Versions/A/Headers/",
+    ],
+    cxx_builtin_include_directories = [
+        "external/macosx_sdk/usr/include/c++/v1",
+        "external/macosx_sdk/usr/include/",
+        "external/macosx_sdk/System/Library/Frameworks/Kernel.framework/Versions/A/Headers/",
+    ],
+    extra_compiler_files = ["@macosx_sdk//:includes"],
+)
 
 # register_toolchains(
 #     "//toolchain:hermetic_cc_toolchain",
@@ -162,4 +174,22 @@ http_file(
     sha256 = "af5c322b273709c2e0926667a820235f5002a47f760fd4e20f3849505e62f784",
     urls = ["https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-nocloud-amd64.qcow2"],
     downloaded_file_path = "debian-12-nocloud-amd64.qcow2",
+)
+
+http_archive(
+    name = "macosx_sdk",
+    url = "https://www.dropbox.com/scl/fi/zj20r7leojqoo02tlyzn1/MaxOSX.sdk.tar.gz?rlkey=v3so7opncykji95p2xilb23ht&dl=1",
+    sha256 = "e8cf06d607e8b908bfadb6082a971ff9603736fea1a0c328c370afe887696dad",
+    build_file_content = """package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "includes",
+    # srcs = glob(["/usr/include/**/*"]),
+    srcs = glob([
+        "usr/include/**/*",
+        "System/Library/Frameworks/Kernel.framework/Versions/A/Headers/**/*",
+    ]),
+    visibility = ["//visibility:public"],
+)
+""",
 )

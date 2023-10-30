@@ -4,4 +4,9 @@ load("@bazel_hermetic//toolchain:toolchain_declaration.bzl", "declare_cc_toolcha
 
 declare_cc_toolchain(
     architecture = {architecture},
+    copts = [{copts}],
+    cxx_builtin_include_directories = [{cxx_builtin_include_directories}],
+    extra_compiler_files = [{extra_compiler_files}],
 )
+
+exports_files(["compiler_extra.args"])
