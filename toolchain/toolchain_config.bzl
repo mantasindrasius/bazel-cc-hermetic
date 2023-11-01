@@ -73,16 +73,16 @@ def _cc_toolchain_config_impl(ctx):
     tool_paths = [
         tool_path(name = name, path = path)
         for name, path in [
-            ["gcc", "bin/gcc"],
-            ["cpp", "bin/cpp"],
-            ["ld", "bin/posix/ld"],
-            ["ar", "bin/ar"],
+            ["gcc", ctx.file.c_compiler.path],
+            ["cpp", ctx.file.cc_compiler.path],
+            ["ld", ctx.file.linker.path],
+            ["ar", ctx.file.archiver.path],
             ["gcov", "bin/posix/gcov"],
             ["llvm-cov", "bin/posix/llvm-cov"],
-            ["nm", "bin/posix/nm"],
+            ["nm", ctx.file.symbol_list_tool.path],
             ["objdump", "bin/posix/objdump"],
             ["strip", "bin/posix/strip"],
-            ["libtool", "bin/libtool"],
+            ["libtool", ctx.file.libtool.path],
         ]
     ]
 
@@ -121,7 +121,7 @@ def _cc_toolchain_config_impl(ctx):
                     flag_group(flags = [
                         "-L" + d
                         for d in ctx.attr.builtin_library_directories
-                    ]),
+                    ] + ["-static", "-o", "%{output_execpath}", "-l%{libraries_to_link.static_libraries.name}"]),
                 ],
             ),
         ],
@@ -136,19 +136,19 @@ def _cc_toolchain_config_impl(ctx):
         action_config(
             action_name = ACTION_NAMES.c_compile,
             tools = [
-                tool(path = "bin/gcc"),
+                tool(path = "bin/c_compiler"),
             ],
         ),
         action_config(
             action_name = ACTION_NAMES.cpp_compile,
             tools = [
-                tool(path = "bin/cpp"),
+                tool(path = "bin/cc_compiler"),
             ],
         ),
         action_config(
             action_name = ACTION_NAMES.cpp_link_executable,
             tools = [
-                tool(path = "bin/cpp"),
+                tool(path = "bin/cc_compiler"),
             ],
         ),
         action_config(
@@ -183,8 +183,8 @@ def _cc_toolchain_config_impl(ctx):
             "gcov": ctx.file.test_coverage_tool,
             "llvm-cov": ctx.file.binary_coverage_tool,
             "nm": ctx.file.symbol_list_tool,
-            "objdump": ctx.file.object_dump_tool,
-            "strip": ctx.file.strip_tool,
+            # "objdump": ctx.file.object_dump_tool,
+            # "strip": ctx.file.strip_tool,
             "libtool": ctx.file.libtool,
         })],
     )
@@ -245,16 +245,16 @@ path 'llvm-cov'.",
             allow_single_file = True,
             mandatory = True,
         ),
-        "object_dump_tool": attr.label(
-            doc = "The object dump tool e.g. objdump. Maps to tool path \
-'objdump'.",
-            allow_single_file = True,
-            mandatory = True,
-        ),
-        "strip_tool": attr.label(
-            doc = "The strip tool e.g. strip. Maps to tool path 'strip'.",
-            allow_single_file = True,
-        ),
+#         "object_dump_tool": attr.label(
+#             doc = "The object dump tool e.g. objdump. Maps to tool path \
+# 'objdump'.",
+#             allow_single_file = True,
+#             mandatory = True,
+#         ),
+#         "strip_tool": attr.label(
+#             doc = "The strip tool e.g. strip. Maps to tool path 'strip'.",
+#             allow_single_file = True,
+#         ),
         "libtool": attr.label(
             doc = "Compile static library.",
             allow_single_file = True,

@@ -3,10 +3,13 @@ package(default_visibility = ["//visibility:public"])
 load("@bazel_hermetic//toolchain:toolchain_declaration.bzl", "declare_cc_toolchain")
 
 declare_cc_toolchain(
-    architecture = {architecture},
-    copts = [{copts}],
-    cxx_builtin_include_directories = [{cxx_builtin_include_directories}],
-    builtin_library_directories = [{builtin_library_directories}],
-    extra_compiler_files = [{extra_compiler_files}],
-    extra_linker_files = [{extra_linker_files}],
+  name = {name},
+  copts = [{copts}],
+  cxx_builtin_include_directories = [{cxx_builtin_include_directories}],
+  builtin_library_directories = [{builtin_library_directories}],
+  c_compiler_files = [{c_compiler_files}],
+  libtool_files = [{libtool_files}],
+  linker_files = [{linker_files}],
+  ar_files = [{ar_files}],
+  symbol_list_files = [{symbol_list_files}],
 )

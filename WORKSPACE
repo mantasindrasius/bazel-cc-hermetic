@@ -95,40 +95,44 @@ filegroup(
 )
 
 load("//toolchain:toolchain.bzl", "register_cc_toolchain")
-load("//toolchain:defs.bzl", "cli_tool")
-
-cli_tool(
-    name = "llvm_clang_pp",
-    target_tool = "@llvm_project//:bin/clang++",
-    target_name = "gcc",
-    deps = [
-        "@llvm_project//:libcxx",
-    ]
-)
 
 register_cc_toolchain(
-    cc_compiler = "@llvm_clang_pp//:gcc",
+    name = "darwin_aarch64_cc_toolchain",
+    c_compiler = {
+        "c": "@llvm_project//:bin/clang",
+        "cpp": "@llvm_project//:bin/clang++",
+        "files": [
+            "@llvm_project//:libcxx",
+            "@macosx_sdk//:lib",
+            "@macosx_sdk//:includes",
+        ],
+    },
+    libtool = {
+        "libtool": "@llvm_project//:bin/llvm-libtool-darwin",
+    },
+    ar = {
+        "ar": "@llvm_project//:bin/llvm-ar",
+    },
+    linker = {
+        "linker": "@llvm_project//:bin/ld.lld",
+    },
+    symbol_list = {
+        "symbol_list": "@llvm_project//:bin/llvm-nm",
+    },
     copts = [
-        # "-v",
-        # "-isystem", "external/macosx_sdk/usr/include/c++/v1",
-        # "-isystem", "external/macosx_sdk/usr/include/",
-        # "-isystem", "external/macosx_sdk/System/Library/Frameworks/Kernel.framework/Versions/A/Headers/",
+        "-v",
+        "-framework", "CoreFoundation",
     ],
     cxx_builtin_include_directories = [
         "external/macosx_sdk/usr/include/c++/v1",
         "external/macosx_sdk/usr/include/",
         "external/macosx_sdk/System/Library/Frameworks/Kernel.framework/Versions/A/Headers/",
-        "external/llvm_project/lib/clang/17/include/"
+        "external/llvm_project/lib/clang/14.0.3/include/"
     ],
     builtin_library_directories = [
         "external/macosx_sdk/usr/lib/",
     ],
-    extra_compiler_files = ["@macosx_sdk//:includes"],
-    extra_linker_files = [
-        "@macosx_sdk//:lib",
-        "@llvm_project//:libcxx",
-    ],
-)
+
 
 # http_archive(
 #     name = "toolchains_llvm",

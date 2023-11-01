@@ -5,3 +5,12 @@ sh_binary(
     srcs = [{src}],
     data = [{data}],
 )
+
+# alias(
+#     name = "executable",
+#     actual = {name},
+# )
+
+filegroup(
+    name = "files",
+)
