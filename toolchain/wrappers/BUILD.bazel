@@ -2,6 +2,7 @@ filegroup(
     name = "all",
     srcs = [
         "gcc",
+        "cpp",
     ],
     visibility = ["//visibility:public"],
 )

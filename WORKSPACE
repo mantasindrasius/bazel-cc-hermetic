@@ -29,10 +29,87 @@ http_archive(
 #     "@zig_sdk//toolchain:windows_arm64",
 # )
 
+http_archive(
+    name = "llvm_project",
+    sha256 = "90e07966dbaf87de0cbb206ab763023f9c559612c91d43a1711af7dc026cfb81",
+    url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-14.0.3/clang+llvm-14.0.3-x86_64-apple-darwin.tar.xz",
+    strip_prefix = "clang+llvm-14.0.3-x86_64-apple-darwin",
+    build_file_content = """package(default_visibility = ["//visibility:public"])
+
+filegroup(
+  name = "bin",
+  srcs = glob(["bin/*"]),
+)
+
+filegroup(
+  name = "libcxx",
+  srcs = glob(["lib/**/*"]),
+)
+
+filegroup(
+  name = "compiler_files",
+  srcs = [
+    ":bin/clang",
+    ":bin/clang++",
+    # ":includes",
+    # cxx_tool_label,
+  ],
+)
+
+filegroup(
+  name = "libtool_files",
+  srcs = [
+    ":bin/llvm-libtool-darwin",
+  ],
+)
+
+filegroup(
+  name = "linker_files",
+  srcs = [
+    ":bin/clang",
+    ":bin/clang++",
+    # ":zig",
+    # ":{}_includes".format(target_config.zigtarget),
+    # cxx_tool_label,
+  ] + glob([
+    # "lib/libc/{}/**".format(target_config.libc),
+    # "lib/libcxx/**",
+    # "lib/libcxxabi/**",
+    # "lib/libunwind/**",
+    # "lib/compiler_rt/**",
+    # "lib/std/**",
+    # "lib/*.zig",
+    # "lib/*.h",
+  ]),
+)
+
+filegroup(
+  name = "ar_files",
+  srcs = [":bin/llvm-ar"],
+)
+
+filegroup(
+  name = "empty",
+)
+"""
+)
+
 load("//toolchain:toolchain.bzl", "register_cc_toolchain")
+load("//toolchain:defs.bzl", "cli_tool")
+
+cli_tool(
+    name = "llvm_clang_pp",
+    target_tool = "@llvm_project//:bin/clang++",
+    target_name = "gcc",
+    deps = [
+        "@llvm_project//:libcxx",
+    ]
+)
 
 register_cc_toolchain(
+    cc_compiler = "@llvm_clang_pp//:gcc",
     copts = [
+        # "-v",
         # "-isystem", "external/macosx_sdk/usr/include/c++/v1",
         # "-isystem", "external/macosx_sdk/usr/include/",
         # "-isystem", "external/macosx_sdk/System/Library/Frameworks/Kernel.framework/Versions/A/Headers/",
@@ -41,9 +118,40 @@ register_cc_toolchain(
         "external/macosx_sdk/usr/include/c++/v1",
         "external/macosx_sdk/usr/include/",
         "external/macosx_sdk/System/Library/Frameworks/Kernel.framework/Versions/A/Headers/",
+        "external/llvm_project/lib/clang/17/include/"
+    ],
+    builtin_library_directories = [
+        "external/macosx_sdk/usr/lib/",
     ],
     extra_compiler_files = ["@macosx_sdk//:includes"],
+    extra_linker_files = [
+        "@macosx_sdk//:lib",
+        "@llvm_project//:libcxx",
+    ],
 )
+
+# http_archive(
+#     name = "toolchains_llvm",
+#     sha256 = "b7cd301ef7b0ece28d20d3e778697a5e3b81828393150bed04838c0c52963a01",
+#     strip_prefix = "toolchains_llvm-0.10.3",
+#     canonical_id = "0.10.3",
+#     url = "https://github.com/grailbio/bazel-toolchain/releases/download/0.10.3/toolchains_llvm-0.10.3.tar.gz",
+# )
+
+# load("@toolchains_llvm//toolchain:deps.bzl", "bazel_toolchain_dependencies")
+
+# bazel_toolchain_dependencies()
+
+# load("@toolchains_llvm//toolchain:rules.bzl", "llvm_toolchain")
+
+# llvm_toolchain(
+#     name = "llvm_toolchain",
+#     llvm_version = "16.0.0",
+# )
+
+# load("@llvm_toolchain//:toolchains.bzl", "llvm_register_toolchains")
+
+# llvm_register_toolchains()
 
 # register_toolchains(
 #     "//toolchain:hermetic_cc_toolchain",
@@ -184,10 +292,17 @@ http_archive(
 
 filegroup(
     name = "includes",
-    # srcs = glob(["/usr/include/**/*"]),
     srcs = glob([
         "usr/include/**/*",
         "System/Library/Frameworks/Kernel.framework/Versions/A/Headers/**/*",
+    ]),
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "lib",
+    srcs = glob([
+        "usr/lib/**/*",
     ]),
     visibility = ["//visibility:public"],
 )

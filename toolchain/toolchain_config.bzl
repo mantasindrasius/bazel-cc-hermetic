@@ -7,6 +7,7 @@ load(
     "env_entry",
     "flag_set",
     "flag_group",
+    "action_config",
 )
 
 load(
@@ -16,19 +17,26 @@ load(
 
 load("@bazel_tools//tools/build_defs/cc:action_names.bzl", "LLVM_COV")
 
-# load(
-#     "@bazel_tools//tools/cpp:cc_toolchain_config_lib.bzl",
-#     "feature",
-#     "feature_set",
-#     "flag_group",
-#     "flag_set",
-#     "tool",
-#     "tool_path",
-# )
+load(
+    "@bazel_tools//tools/cpp:cc_toolchain_config_lib.bzl",
+    # "feature",
+    # "feature_set",
+    # "flag_group",
+    # "flag_set",
+    "tool",
+    # "tool_path",
+)
 
-COMPILE_AND_LINK_ACTIONS = [
+COMPILE_ACTIONS = [
     ACTION_NAMES.c_compile,
     ACTION_NAMES.cpp_compile,
+]
+
+LINK_ACTIONS = [
+    ACTION_NAMES.cpp_link_executable,
+    ACTION_NAMES.cpp_link_dynamic_library,
+    ACTION_NAMES.cpp_link_nodeps_dynamic_library,
+    ACTION_NAMES.cpp_link_static_library,
 ]
 
 ALL_ACTIONS = [
@@ -62,20 +70,20 @@ ALL_ACTIONS = [
 ]
 
 def _cc_toolchain_config_impl(ctx):
-    compiler_flags = [
-        "-I" + d
-        for d in ctx.attr.cxx_builtin_include_directories
-    ] + [
-        "-no-canonical-prefixes",
-        "-Wno-builtin-macro-redefined",
-        "-D__DATE__=\"redacted\"",
-        "-D__TIMESTAMP__=\"redacted\"",
-        "-D__TIME__=\"redacted\"",
-    ]
-
     tool_paths = [
         tool_path(name = name, path = path)
-        for name, path in ctx.attr._tool_paths.items()
+        for name, path in [
+            ["gcc", "bin/gcc"],
+            ["cpp", "bin/cpp"],
+            ["ld", "bin/posix/ld"],
+            ["ar", "bin/ar"],
+            ["gcov", "bin/posix/gcov"],
+            ["llvm-cov", "bin/posix/llvm-cov"],
+            ["nm", "bin/posix/nm"],
+            ["objdump", "bin/posix/objdump"],
+            ["strip", "bin/posix/strip"],
+            ["libtool", "bin/libtool"],
+        ]
     ]
 
     compile_flags = feature(
@@ -83,9 +91,37 @@ def _cc_toolchain_config_impl(ctx):
         enabled = True,
         flag_sets = [
             flag_set(
-                actions = COMPILE_AND_LINK_ACTIONS,
+                actions = COMPILE_ACTIONS,
                 flag_groups = [
-                    flag_group(flags = compiler_flags + ctx.attr.copts),
+                    flag_group(
+                        flags = [
+                            "-I" + d
+                            for d in ctx.attr.cxx_builtin_include_directories
+                        ] + [
+                            "-no-canonical-prefixes",
+                            "-Wno-builtin-macro-redefined",
+                            "-D__DATE__=\"redacted\"",
+                            "-D__TIMESTAMP__=\"redacted\"",
+                            "-D__TIME__=\"redacted\"",
+                        ]
+                        + ctx.attr.copts
+                    ),
+                ],
+            ),
+        ],
+    )
+
+    link_flags = feature(
+        name = "link_flags",
+        enabled = True,
+        flag_sets = [
+            flag_set(
+                actions = LINK_ACTIONS,
+                flag_groups = [
+                    flag_group(flags = [
+                        "-L" + d
+                        for d in ctx.attr.builtin_library_directories
+                    ]),
                 ],
             ),
         ],
@@ -93,26 +129,35 @@ def _cc_toolchain_config_impl(ctx):
 
     features = [
         compile_flags,
+        link_flags,
     ]
 
-    # cc_common.create_cc_toolchain_config_info(
-    #     ctx = ctx,
-    #     features = features,
-    #     toolchain_identifier = "%s-toolchain" % ctx.attr.target,
-    #     host_system_name = "local",
-    #     target_system_name = ctx.attr.target_system_name,
-    #     target_cpu = ctx.attr.target_cpu,
-    #     target_libc = ctx.attr.target_libc,
-    #     compiler = ctx.attr.compiler,
-    #     abi_version = ctx.attr.abi_version,
-    #     abi_libc_version = ctx.attr.abi_libc_version,
-    #     tool_paths = [
-    #         tool_path(name = name, path = path)
-    #         for name, path in ctx.attr.tool_paths.items()
-    #     ],
-    #     cxx_builtin_include_directories = ctx.attr.cxx_builtin_include_directories,
-    #     artifact_name_patterns = artifact_name_patterns,
-    # )
+    action_configs = [
+        action_config(
+            action_name = ACTION_NAMES.c_compile,
+            tools = [
+                tool(path = "bin/gcc"),
+            ],
+        ),
+        action_config(
+            action_name = ACTION_NAMES.cpp_compile,
+            tools = [
+                tool(path = "bin/cpp"),
+            ],
+        ),
+        action_config(
+            action_name = ACTION_NAMES.cpp_link_executable,
+            tools = [
+                tool(path = "bin/cpp"),
+            ],
+        ),
+        action_config(
+            action_name = ACTION_NAMES.cpp_link_static_library,
+            tools = [
+                tool(path = "bin/libtool"),
+            ],
+        ),
+    ]
 
     return cc_common.create_cc_toolchain_config_info(
         ctx = ctx,
@@ -121,11 +166,12 @@ def _cc_toolchain_config_impl(ctx):
         target_system_name = "aarch64",
         target_cpu = "aarch64",
         target_libc = ctx.attr.target_libc,
-        compiler = "bin/clang",
+        compiler = "bin/clang++",
         abi_version = "unknown",
         abi_libc_version = "unknown",
         tool_paths = tool_paths,
         cxx_builtin_include_directories = ctx.attr.cxx_builtin_include_directories,
+        action_configs = action_configs,
         features = features[:] + [
             # [label[FeatureInfo]
             # for label in ctx.attr.compiler_features]
@@ -139,25 +185,26 @@ def _cc_toolchain_config_impl(ctx):
             "nm": ctx.file.symbol_list_tool,
             "objdump": ctx.file.object_dump_tool,
             "strip": ctx.file.strip_tool,
+            "libtool": ctx.file.libtool,
         })],
     )
 
 cc_toolchain_config = rule(
     implementation = _cc_toolchain_config_impl,
     attrs = {
-        "_tool_paths": attr.string_dict(
-            default = {
-                "gcc": "wrappers/gcc",
-                "cpp": "wrappers/posix/cpp",
-                "ld": "wrappers/posix/ld",
-                "ar": "wrappers/posix/ar",
-                "gcov": "wrappers/posix/gcov",
-                "llvm-cov": "wrappers/posix/llvm-cov",
-                "nm": "wrappers/posix/nm",
-                "objdump": "wrappers/posix/objdump",
-                "strip": "wrappers/posix/strip",
-            },
-        ),
+        # "_tool_paths": attr.string_dict(
+        #     default = {
+        #         "gcc": "wrappers/gcc",
+        #         "cpp": "wrappers/cpp",
+        #         "ld": "wrappers/posix/ld",
+        #         "ar": "wrappers/posix/ar",
+        #         "gcov": "wrappers/posix/gcov",
+        #         "llvm-cov": "wrappers/posix/llvm-cov",
+        #         "nm": "wrappers/posix/nm",
+        #         "objdump": "wrappers/posix/objdump",
+        #         "strip": "wrappers/posix/strip",
+        #     },
+        # ),
         # "compiler_features": attr.label_list(
         #     providers = [FeatureInfo],
         #     doc = "A list of features that are used by the toolchain.",
@@ -208,13 +255,19 @@ path 'llvm-cov'.",
             doc = "The strip tool e.g. strip. Maps to tool path 'strip'.",
             allow_single_file = True,
         ),
+        "libtool": attr.label(
+            doc = "Compile static library.",
+            allow_single_file = True,
+        ),
         "target_architecture": attr.label(
             doc = "Target architecture to compile to.",
             allow_single_file = True,
         ),
         "target_libc": attr.string(),
         "copts": attr.string_list(default = []),
+        "linkopts": attr.string_list(default = []),
         "cxx_builtin_include_directories": attr.string_list(default = []),
+        "builtin_library_directories": attr.string_list(default = []),
     },
     provides = [CcToolchainConfigInfo],
 )

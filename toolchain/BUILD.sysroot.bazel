@@ -6,7 +6,7 @@ declare_cc_toolchain(
     architecture = {architecture},
     copts = [{copts}],
     cxx_builtin_include_directories = [{cxx_builtin_include_directories}],
+    builtin_library_directories = [{builtin_library_directories}],
     extra_compiler_files = [{extra_compiler_files}],
+    extra_linker_files = [{extra_linker_files}],
 )
-
-exports_files(["compiler_extra.args"])

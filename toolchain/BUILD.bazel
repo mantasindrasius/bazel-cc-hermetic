@@ -49,7 +49,7 @@ cc_toolchain_config(
     name = "hermetic_cc_config",
     archiver = "//clang:bin/llvm-ar",
     c_compiler = "//clang:bin/clang",
-    cc_compiler = "//clang:bin/clang-cpp",
+    cc_compiler = "//clang:bin/clang++",
     compiler_features = [
         # Hermetic libraries feature required before import.
         # "//cc_toolchain/features:hermetic_libraries",
