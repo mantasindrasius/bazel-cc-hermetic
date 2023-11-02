@@ -5,6 +5,7 @@ load("@bazel_hermetic//toolchain:toolchain_declaration.bzl", "declare_cc_toolcha
 declare_cc_toolchain(
   name = {name},
   copts = [{copts}],
+  linkopts = [{linkopts}],
   cxx_builtin_include_directories = [{cxx_builtin_include_directories}],
   builtin_library_directories = [{builtin_library_directories}],
   c_compiler_files = [{c_compiler_files}],

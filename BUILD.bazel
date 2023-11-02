@@ -1,8 +1,23 @@
-load("@rules_cc//cc:defs.bzl", "cc_binary")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
 
 cc_binary(
     name = "hello_world",
     srcs = ["hello_world.cc"],
     visibility = ["//visibility:public"],
     # linkopts = ['-Lexternal/macosx_sdk/usr/lib/']
+)
+
+cc_library(
+  name = "hello_world_lib",
+  hdrs = ["hello_world_lib.h"],
+  srcs = ["hello_world_lib.cc"],
+  linkopts = ['-v'],
+)
+
+cc_binary(
+  name = "hello_world_bin",
+  srcs = ["hello_world_bin.cc"],
+  deps = [
+    ":hello_world_lib",
+  ],
 )

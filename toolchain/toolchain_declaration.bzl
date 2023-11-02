@@ -10,6 +10,7 @@ def declare_cc_toolchain(
   symbol_list_files = [],
   cxx_builtin_include_directories = [],
   copts = [],
+  linkopts = [],
   builtin_library_directories = [],
 ):
     native.filegroup(name = "all", srcs = native.glob(["**"]))
@@ -21,12 +22,13 @@ def declare_cc_toolchain(
       "//bin:libtool",
     ] + libtool_files)
     native.filegroup(name = "linker_files", srcs = [
-      "//bin:linker",
+      "//bin:ld",
       ":libtool_files",
       ":compiler_files",
     ] + linker_files)
     native.filegroup(name = "ar_files", srcs = [
       "//bin:ar",
+      ":linker_files",
     ] + ar_files)
 
     cc_toolchain(
@@ -78,11 +80,12 @@ def declare_cc_toolchain(
             # "//cc_toolchain/features:c++17",
             # "//cc_toolchain/features:c++20",
         # ],
-        linker = "//bin:linker",
+        linker = "//bin:ld",
         # object_dump_tool = "@llvm_project//:bin/llvm-objdump",
         symbol_list_tool = "//bin:symbol_list",
         libtool = "//bin:libtool",
         copts = copts,
+        linkopts = linkopts,
     )
 
     native.toolchain(

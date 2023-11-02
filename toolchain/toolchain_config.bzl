@@ -32,8 +32,11 @@ COMPILE_ACTIONS = [
     ACTION_NAMES.cpp_compile,
 ]
 
-LINK_ACTIONS = [
+EXECUTABLE_LINK_ACTIONS = [
     ACTION_NAMES.cpp_link_executable,
+]
+
+LIBRARY_LINK_ACTIONS = [
     ACTION_NAMES.cpp_link_dynamic_library,
     ACTION_NAMES.cpp_link_nodeps_dynamic_library,
     ACTION_NAMES.cpp_link_static_library,
@@ -111,18 +114,22 @@ def _cc_toolchain_config_impl(ctx):
         ],
     )
 
-    link_flags = feature(
-        name = "link_flags",
+    linkops_fgroup = flag_group(flags = ctx.attr.linkopts)
+
+    executable_link_flags = feature(
+        name = "executable_link_flags",
         enabled = True,
         flag_sets = [
             flag_set(
-                actions = LINK_ACTIONS,
+                actions = EXECUTABLE_LINK_ACTIONS,
                 flag_groups = [
+                    linkops_fgroup,
+                    # flag_group(flags = ["-arch", "x86_64", "-platform_version", "macos", "13.3", "13.3"]),
                     flag_group(flags = [
                         "-L" + d
                         for d in ctx.attr.builtin_library_directories]
                     ),
-                    # flag_group(flags = ["-static", "-o", "%{output_execpath}"]),
+                    # flag_group(flags = ["-o", "%{output_execpath}"]),
                     # flag_group (
                     #     iterate_over = "libraries_to_link",
                     #     flags = ["-l%{libraries_to_link.name}"],
@@ -132,9 +139,29 @@ def _cc_toolchain_config_impl(ctx):
         ],
     )
 
+    library_link_flags = feature(
+        name = "library_link_flags",
+        enabled = True,
+        flag_sets = [
+            flag_set(
+                actions = LIBRARY_LINK_ACTIONS,
+                flag_groups = [
+                    flag_group(flags = ["r"]),
+                    linkops_fgroup,
+                    flag_group(flags = ["%{output_execpath}"]),
+                    flag_group (
+                        iterate_over = "libraries_to_link",
+                        flags = ["%{libraries_to_link.name}"],
+                    )
+                ],
+            ),
+        ],
+    )
+
     features = [
         compile_flags,
-        link_flags,
+        executable_link_flags,
+        library_link_flags,
     ]
 
     action_configs = [
@@ -159,7 +186,7 @@ def _cc_toolchain_config_impl(ctx):
         action_config(
             action_name = ACTION_NAMES.cpp_link_static_library,
             tools = [
-                tool(path = "bin/libtool"),
+                tool(path = "bin/ar"),
             ],
         ),
     ]

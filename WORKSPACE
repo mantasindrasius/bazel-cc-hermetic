@@ -94,13 +94,34 @@ filegroup(
 """
 )
 
+http_archive(
+  name = "zig_cc",
+  url = "https://ziglang.org/builds/zig-macos-aarch64-0.12.0-dev.1372+8457439a8.tar.xz",
+  sha256 = "2592b34323f021757989332f6e3cdcc181fa093cdc10aac46c78f57f8ef80563",
+  strip_prefix = "zig-macos-aarch64-0.12.0-dev.1372+8457439a8",
+  build_file_content = """package(default_visibility = ["//visibility:public"])
+
+filegroup(
+  name = "all",
+  srcs = glob(["**"]),
+)
+"""
+)
+
 load("//toolchain:toolchain.bzl", "register_cc_toolchain")
 
 register_cc_toolchain(
     name = "darwin_aarch64_cc_toolchain",
     c_compiler = {
-        "c": "@llvm_project//:bin/clang",
-        "cpp": "@llvm_project//:bin/clang++",
+        "executable": "@llvm_project//:bin/clang",
+        "files": [
+            "@llvm_project//:libcxx",
+            "@macosx_sdk//:lib",
+            "@macosx_sdk//:includes",
+        ],
+    },
+    cc_compiler = {
+        "executable": "@llvm_project//:bin/clang++",
         "files": [
             "@llvm_project//:libcxx",
             "@macosx_sdk//:lib",
@@ -108,18 +129,22 @@ register_cc_toolchain(
         ],
     },
     libtool = {
-        "libtool": "@llvm_project//:bin/llvm-libtool-darwin",
+        "executable": "@llvm_project//:bin/llvm-libtool-darwin",
     },
     ar = {
-        "ar": "@llvm_project//:bin/llvm-ar",
+        "executable": "@llvm_project//:bin/llvm-ar",
     },
     linker = {
-        "linker": "@llvm_project//:bin/ld.lld",
+        "executable": "@llvm_project//:bin/ld64.lld",
     },
     symbol_list = {
-        "symbol_list": "@llvm_project//:bin/llvm-nm",
+        "executable": "@llvm_project//:bin/llvm-nm",
     },
     copts = [
+        "-v",
+        # "-framework", "CoreFoundation",
+    ],
+    linkopts = [
         "-v",
         # "-framework", "CoreFoundation",
     ],
@@ -130,9 +155,55 @@ register_cc_toolchain(
         "external/llvm_project/lib/clang/14.0.3/include/"
     ],
     builtin_library_directories = [
+        ".",
         "external/macosx_sdk/usr/lib/",
     ],
 )
+
+# register_cc_toolchain(
+#   name = "darwin_aarch64_zig_toolchain",
+#   c_compiler = {
+#     "executable": "@zig_cc//:zig",
+#     "args": ["cc"],
+#     "files": [
+#       "@zig_cc//:all",
+#     ],
+#   },
+#   cc_compiler = {
+#     "executable": "@zig_cc//:zig",
+#     "args": ["c++"],
+#     "cpp": "@zig_cc//:zig",
+#     "file   s": [
+#       "@zig_cc//:all",
+#     ],
+#   },
+#   linker = {
+#     "executable": "@zig_cc//:zig",
+#     "args": ["lib"],
+#   },
+#   libtool = {
+#     "executable": "@zig_cc//:zig",
+#     "args": ["dlltool"],
+#   },
+#   ar = {
+#     "executable": "@zig_cc//:zig",
+#     "args": ["ar"],
+#   },
+#   symbol_list = {
+#     "executable": "@zig_cc//:zig",
+#   },
+#   copts = [
+#     "-v"
+#       # "-I", "external/macosx_sdk/usr/include/c++/v1",
+#       # "-I", "external/macosx_sdk/usr/include/",
+#       # "-I", "external/macosx_sdk/System/Library/Frameworks/Kernel.framework/Versions/A/Headers/",
+#   ],
+#   cxx_builtin_include_directories = [
+#   ],
+#   builtin_library_directories = [
+#     "external/macosx_sdk/usr/lib/",
+#   ],
+# )
 
 # http_archive(
 #     name = "toolchains_llvm",
