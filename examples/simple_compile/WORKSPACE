@@ -1,0 +1,53 @@
+workspace(name = "simple_compiler")
+
+local_repository(
+  name = "bazel_hermetic",
+  path = "../..",
+)
+
+load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+  name = "zig_sdk",
+  url = "https://ziglang.org/builds/zig-macos-aarch64-0.12.0-dev.1372+8457439a8.tar.xz",
+  strip_prefix = "zig-macos-aarch64-0.12.0-dev.1372+8457439a8",
+  build_file_content = """package(default_visibility = ["//visibility:public"])
+
+filegroup(
+  name = "all",
+  srcs = glob(["**"]),
+)
+"""
+)
+
+load("@bazel_hermetic//toolchain:toolchain.bzl", "register_cc_toolchain")
+
+register_cc_toolchain(
+  name = "zid_sdk_root",
+  c_compiler = {
+    "c": "@zid_sdk//:bin/zig",
+    "cpp": "@zid_sdk//:bin/zig",
+    "files": [
+      "@zid_sdk//:all",
+    ],
+  },
+  linker = {
+    "linker": "@zid_sdk//:bin/zig",
+  },
+  libtool = {
+    "libtool": "@zid_sdk//:bin/zig",
+  },
+  ar = {
+    "ar": "@zid_sdk//:bin/zig",
+  },
+  copts = [
+      # "-I", "external/macosx_sdk/usr/include/c++/v1",
+      # "-I", "external/macosx_sdk/usr/include/",
+      # "-I", "external/macosx_sdk/System/Library/Frameworks/Kernel.framework/Versions/A/Headers/",
+  ],
+  cxx_builtin_include_directories = [
+  ],
+  builtin_library_directories = [
+      # "external/macosx_sdk/usr/lib/",
+  ],
+)

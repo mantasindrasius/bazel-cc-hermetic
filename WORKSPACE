@@ -121,7 +121,7 @@ register_cc_toolchain(
     },
     copts = [
         "-v",
-        "-framework", "CoreFoundation",
+        # "-framework", "CoreFoundation",
     ],
     cxx_builtin_include_directories = [
         "external/macosx_sdk/usr/include/c++/v1",
@@ -132,7 +132,7 @@ register_cc_toolchain(
     builtin_library_directories = [
         "external/macosx_sdk/usr/lib/",
     ],
-
+)
 
 # http_archive(
 #     name = "toolchains_llvm",

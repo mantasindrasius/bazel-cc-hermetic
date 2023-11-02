@@ -120,8 +120,13 @@ def _cc_toolchain_config_impl(ctx):
                 flag_groups = [
                     flag_group(flags = [
                         "-L" + d
-                        for d in ctx.attr.builtin_library_directories
-                    ] + ["-static", "-o", "%{output_execpath}", "-l%{libraries_to_link.static_libraries.name}"]),
+                        for d in ctx.attr.builtin_library_directories]
+                    ),
+                    # flag_group(flags = ["-static", "-o", "%{output_execpath}"]),
+                    # flag_group (
+                    #     iterate_over = "libraries_to_link",
+                    #     flags = ["-l%{libraries_to_link.name}"],
+                    # )
                 ],
             ),
         ],

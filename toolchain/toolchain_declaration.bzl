@@ -22,6 +22,8 @@ def declare_cc_toolchain(
     ] + libtool_files)
     native.filegroup(name = "linker_files", srcs = [
       "//bin:linker",
+      ":libtool_files",
+      ":compiler_files",
     ] + linker_files)
     native.filegroup(name = "ar_files", srcs = [
       "//bin:ar",

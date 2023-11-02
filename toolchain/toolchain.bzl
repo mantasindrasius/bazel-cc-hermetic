@@ -20,37 +20,34 @@ exports_files(["c_compiler", "cc_compiler", "ar", "libtool", "linker", "symbol_l
     rctx.file("bin/c_compiler", """#!/bin/bash
 
 set -euo pipefail
-$GCC_TOOL_PATH $@
-""", executable=True)
+{} $@
+""".format(rctx.path(Label(rctx.attr.c_compiler)), executable=True))
 
     rctx.file("bin/cc_compiler", """#!/bin/bash
 
 set -euo pipefail
-$CPP_TOOL_PATH $@
-""", executable=True)
+{} $@
+""".format(rctx.path(Label(rctx.attr.cc_compiler)), executable=True))
 
     rctx.file("bin/ar", """#!/bin/bash
 
-set -euo pipefail
-$AR_TOOL_PATH $@
-""")
+exit(1)
+""".format(rctx.attr.ar))
 
     rctx.file("bin/libtool", """#!/bin/bash
 
 set -euo pipefail
-$LIBTOOL_TOOL_PATH $@
-""")
+{} $@
+""".format(rctx.path(Label(rctx.attr.libtool))))
 
     rctx.file("bin/symbol_list", """#!/bin/bash
 
-set -euo pipefail
-$NM_TOOL_PATH $@
+exit(1)
 """)
 
     rctx.file("bin/linker", """#!/bin/bash
 
-set -euo pipefail
-$LD_TOOL_PATH $@
+exit(1)
 """)
 
     rctx.template(
