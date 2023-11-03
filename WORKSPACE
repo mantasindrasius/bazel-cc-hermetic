@@ -143,10 +143,11 @@ register_cc_toolchain(
     copts = [
         "-v",
         # "-framework", "CoreFoundation",
+        "-F", "external/macosx_sdk/System/Library/Frameworks",
     ],
     linkopts = [
         "-v",
-        # "-framework", "CoreFoundation",
+        "-framework", "CoreFoundation",
     ],
     cxx_builtin_include_directories = [
         "external/macosx_sdk/usr/include/c++/v1",
@@ -357,6 +358,17 @@ http_file(
     sha256 = "af5c322b273709c2e0926667a820235f5002a47f760fd4e20f3849505e62f784",
     urls = ["https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-nocloud-amd64.qcow2"],
     downloaded_file_path = "debian-12-nocloud-amd64.qcow2",
+)
+
+load("//qemu:qemu.bzl", "virtual_machine")
+
+virtual_machine(
+    name = "debian-12-nocloud-amd64-vm",
+    ram_mb = 2048,
+    architecture = "amd64",
+    drives = [
+        "@debian-12-nocloud-amd64//file",
+    ],
 )
 
 http_archive(
