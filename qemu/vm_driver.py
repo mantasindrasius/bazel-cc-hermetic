@@ -102,7 +102,6 @@ class Communication:
 
             for byte in chunk:
                 if byte == 10:
-                    # await write_line(line + b'\n')
                     line = b''
                     carriage = False
                 elif byte == 13:
