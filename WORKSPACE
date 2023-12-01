@@ -13,6 +13,8 @@ http_archive(
     ],
 )
 
+
+
 # load("@hermetic_cc_toolchain//toolchain:defs.bzl", zig_toolchains = "toolchains")
 
 # Plain zig_toolchains() will pick reasonable defaults. See
@@ -110,54 +112,173 @@ filegroup(
 
 load("//toolchain:toolchain.bzl", "register_cc_toolchain")
 
+# register_cc_toolchain(
+#     name = "darwin_aarch64_cc_toolchain",
+#     c_compiler = {
+#         "executable": "@llvm_project//:bin/clang",
+#         "files": [
+#             "@llvm_project//:libcxx",
+#             "@macosx_sdk//:lib",
+#             "@macosx_sdk//:includes",
+#         ],
+#     },
+#     cc_compiler = {
+#         "executable": "@llvm_project//:bin/clang++",
+#         "files": [
+#             "@llvm_project//:libcxx",
+#             "@macosx_sdk//:lib",
+#             "@macosx_sdk//:includes",
+#         ],
+#     },
+#     libtool = {
+#         "executable": "@llvm_project//:bin/llvm-libtool-darwin",
+#     },
+#     ar = {
+#         "executable": "@llvm_project//:bin/llvm-ar",
+#     },
+#     linker = {
+#         "executable": "@llvm_project//:bin/ld64.lld",
+#     },
+#     symbol_list = {
+#         "executable": "@llvm_project//:bin/llvm-nm",
+#     },
+#     copts = [
+#         "-v",
+#         # "-framework", "CoreFoundation",
+#         "-F", "external/macosx_sdk/System/Library/Frameworks",
+#     ],
+#     linkopts = [
+#         "-v",
+#         "-framework", "CoreFoundation",
+#     ],
+#     cxx_builtin_include_directories = [
+#         "external/macosx_sdk/usr/include/c++/v1",
+#         "external/macosx_sdk/usr/include/",
+#         "external/macosx_sdk/System/Library/Frameworks/Kernel.framework/Versions/A/Headers/",
+#         "external/llvm_project/lib/clang/14.0.3/include/"
+#     ],
+#     builtin_library_directories = [
+#         ".",
+#         "external/macosx_sdk/usr/lib/",
+#     ],
+# )
+
+TOOL_PREFIX = "x86_64-linux-"
+
+http_archive(
+    name = "gcc_glibc_x86_64",
+    sha256 = "6fe812add925493ea0841365f1fb7ca17fd9224bab61a731063f7f12f3a621b0",
+    strip_prefix = "x86-64--glibc--stable-2021.11-5",
+    url = "https://toolchains.bootlin.com/downloads/releases/toolchains/x86-64/tarballs/x86-64--glibc--stable-2021.11-5.tar.bz2",
+    build_file_content = """package(default_visibility = ["//visibility:public"])
+
+filegroup(
+    name = "includes",
+    srcs = glob([
+        "x86_64-buildroot-linux-gnu/include/c++/10.3.0/**",
+        "x86_64-buildroot-linux-gnu/sysroot/usr/include/**",
+        "x86_64-buildroot-linux-gnu/include/c++/10.3.0/x86_64-buildroot-linux-gnu/**",
+        "lib/gcc/x86_64-buildroot-linux-gnu/10.3.0/include/**",
+        "lib/gcc/x86_64-buildroot-linux-gnu/10.3.0/include-fixed/**",
+    ]),
+)
+
+filegroup(
+  name = "compiler_files",
+  srcs = [
+    ":includes",
+    ":bin/{tool_prefix}gcc",
+    ":bin/{tool_prefix}g++",
+    ":bin/{tool_prefix}cpp",
+  ],
+)
+
+filegroup(
+    name = "linker_files",
+    srcs = [
+        ":bin/{tool_prefix}ar",
+        ":bin/{tool_prefix}gcc",
+        ":bin/{tool_prefix}ld",
+    ],
+)
+
+filegroup(
+    name = "libtool_files",
+    srcs = [
+        ":bin/libtool",
+    ],
+)
+
+filegroup(
+    name = "nm_files",
+    srcs = [
+        ":bin/nm",
+    ],
+)
+    """.format(tool_prefix = TOOL_PREFIX)
+)
+
 register_cc_toolchain(
-    name = "darwin_aarch64_cc_toolchain",
+    name = "linux_gcc_x86_64_cc_toolchain",
     c_compiler = {
-        "executable": "@llvm_project//:bin/clang",
+        "executable": "@gcc_glibc_x86_64//:bin/{}gcc".format(TOOL_PREFIX),
         "files": [
-            "@llvm_project//:libcxx",
-            "@macosx_sdk//:lib",
-            "@macosx_sdk//:includes",
+            "@gcc_glibc_x86_64//:compiler_files",
         ],
     },
     cc_compiler = {
-        "executable": "@llvm_project//:bin/clang++",
+        "executable": "@gcc_glibc_x86_64//:bin/{}g++".format(TOOL_PREFIX),
         "files": [
-            "@llvm_project//:libcxx",
-            "@macosx_sdk//:lib",
-            "@macosx_sdk//:includes",
+            "@gcc_glibc_x86_64//:compiler_files",
         ],
     },
     libtool = {
-        "executable": "@llvm_project//:bin/llvm-libtool-darwin",
+        "executable": "@gcc_glibc_x86_64//:bin/libtool",
+        "files": [
+            "@gcc_glibc_x86_64//:libtool_files"
+        ],
     },
     ar = {
-        "executable": "@llvm_project//:bin/llvm-ar",
+        "executable": "@gcc_glibc_x86_64//:bin/{}ar".format(TOOL_PREFIX),
+        "files": [
+            "@gcc_glibc_x86_64//:linker_files",
+        ],
     },
     linker = {
-        "executable": "@llvm_project//:bin/ld64.lld",
+        "executable": "@gcc_glibc_x86_64//:bin/{}ld".format(TOOL_PREFIX),
+        "files": [
+            "@gcc_glibc_x86_64//:linker_files",
+        ],
     },
     symbol_list = {
-        "executable": "@llvm_project//:bin/llvm-nm",
+        "executable": "@gcc_glibc_x86_64//:bin/{}nm".format(TOOL_PREFIX),
+        "files": [
+            "@gcc_glibc_x86_64//:nm_files",
+        ],
     },
     copts = [
-        "-v",
+        # "-v",
         # "-framework", "CoreFoundation",
-        "-F", "external/macosx_sdk/System/Library/Frameworks",
+        # "-F", "external/macosx_sdk/System/Library/Frameworks",
     ],
     linkopts = [
-        "-v",
-        "-framework", "CoreFoundation",
+        # "-v",
+        # "-framework", "CoreFoundation",
     ],
     cxx_builtin_include_directories = [
-        "external/macosx_sdk/usr/include/c++/v1",
-        "external/macosx_sdk/usr/include/",
-        "external/macosx_sdk/System/Library/Frameworks/Kernel.framework/Versions/A/Headers/",
-        "external/llvm_project/lib/clang/14.0.3/include/"
+        "external/gcc_glibc_x86_64/x86_64-buildroot-linux-gnu/include/c++/10.3.0",
+        "external/gcc_glibc_x86_64/x86_64-buildroot-linux-gnu/sysroot/usr/include",
+        "external/gcc_glibc_x86_64/x86_64-buildroot-linux-gnu/include/c++/10.3.0/x86_64-buildroot-linux-gnu",
+        "external/gcc_glibc_x86_64/lib/gcc/x86_64-buildroot-linux-gnu/10.3.0/include",
+        "external/gcc_glibc_x86_64/lib/gcc/x86_64-buildroot-linux-gnu/10.3.0/include-fixed",
+        # "external/macosx_sdk/usr/include/c++/v1",
+        # "external/macosx_sdk/usr/include/",
+        # "external/macosx_sdk/System/Library/Frameworks/Kernel.framework/Versions/A/Headers/",
+        # "external/llvm_project/lib/clang/14.0.3/include/"
     ],
     builtin_library_directories = [
-        ".",
-        "external/macosx_sdk/usr/lib/",
+        # ".",
+        # "external/macosx_sdk/usr/lib/",
     ],
 )
 
@@ -395,3 +516,24 @@ filegroup(
 )
 """,
 )
+
+
+# http_archive(
+#     name = "aspect_gcc_toolchain",
+#     url = "https://github.com/aspect-build/gcc-toolchain/archive/refs/tags/0.4.2.tar.gz",
+#     sha256 = "3341394b1376fb96a87ac3ca01c582f7f18e7dc5e16e8cf40880a31dd7ac0e1e",
+#     strip_prefix = "gcc-toolchain-0.4.2",
+# )
+
+# load("@aspect_gcc_toolchain//toolchain:repositories.bzl", "gcc_toolchain_dependencies")
+
+# gcc_toolchain_dependencies()
+
+# load("@aspect_gcc_toolchain//toolchain:defs.bzl", "gcc_register_toolchain")
+
+# gcc_register_toolchain(
+#    name = "gcc_toolchain_amd64",
+#    target_arch = "x86_64",
+#    extra_cxxflags = ["-std=c++14", "-v"],
+#    extra_ldflags = ["-v"],
+# )

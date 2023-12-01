@@ -11,6 +11,7 @@ cc_library(
   name = "hello_world_lib",
   hdrs = ["hello_world_lib.h"],
   srcs = ["hello_world_lib.cc"],
+  copts = ['-v'],
   linkopts = ['-v'],
 )
 
@@ -20,4 +21,6 @@ cc_binary(
   deps = [
     ":hello_world_lib",
   ],
+  copts = ['-v'],
+  linkopts = ['-v'],
 )

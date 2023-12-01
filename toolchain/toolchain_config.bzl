@@ -89,7 +89,9 @@ def _cc_toolchain_config_impl(ctx):
         ]
     ]
 
-    compile_flags = feature(
+    features = []
+
+    features.append(feature(
         name = "compile_flags",
         enabled = True,
         flag_sets = [
@@ -112,42 +114,44 @@ def _cc_toolchain_config_impl(ctx):
                 ],
             ),
         ],
-    )
+    ))
 
-    linkops_fgroup = flag_group(flags = ctx.attr.linkopts)
+    if ctx.attr.linkopts:
+        linkops_fgroups = [flag_group(flags = ctx.attr.linkopts)]
+    else:
+        linkops_fgroups = []
 
-    executable_link_flags = feature(
-        name = "executable_link_flags",
-        enabled = True,
-        flag_sets = [
-            flag_set(
-                actions = EXECUTABLE_LINK_ACTIONS,
-                flag_groups = [
-                    linkops_fgroup,
-                    # flag_group(flags = ["-arch", "x86_64", "-platform_version", "macos", "13.3", "13.3"]),
-                    flag_group(flags = [
-                        "-L" + d
-                        for d in ctx.attr.builtin_library_directories]
-                    ),
-                    # flag_group(flags = ["-o", "%{output_execpath}"]),
-                    # flag_group (
-                    #     iterate_over = "libraries_to_link",
-                    #     flags = ["-l%{libraries_to_link.name}"],
-                    # )
-                ],
-            ),
-        ],
-    )
+    if len(ctx.attr.builtin_library_directories) > 0:
+        features.append(feature(
+            name = "executable_link_flags",
+            enabled = True,
+            flag_sets = [
+                flag_set(
+                    actions = EXECUTABLE_LINK_ACTIONS,
+                    flag_groups = linkops_fgroups + [
+                        # flag_group(flags = ["-arch", "x86_64", "-platform_version", "macos", "13.3", "13.3"]),
+                        flag_group(flags = [
+                            "-L" + d
+                            for d in ctx.attr.builtin_library_directories]
+                        ),
+                        # flag_group(flags = ["-o", "%{output_execpath}"]),
+                        # flag_group (
+                        #     iterate_over = "libraries_to_link",
+                        #     flags = ["-l%{libraries_to_link.name}"],
+                        # )
+                    ],
+                ),
+            ],
+        ))
 
-    library_link_flags = feature(
+    features.append(feature(
         name = "library_link_flags",
         enabled = True,
         flag_sets = [
             flag_set(
                 actions = LIBRARY_LINK_ACTIONS,
-                flag_groups = [
+                flag_groups = linkops_fgroups + [
                     flag_group(flags = ["r"]),
-                    linkops_fgroup,
                     flag_group(flags = ["%{output_execpath}"]),
                     flag_group (
                         iterate_over = "libraries_to_link",
@@ -156,13 +160,7 @@ def _cc_toolchain_config_impl(ctx):
                 ],
             ),
         ],
-    )
-
-    features = [
-        compile_flags,
-        executable_link_flags,
-        library_link_flags,
-    ]
+    ))
 
     action_configs = [
         action_config(

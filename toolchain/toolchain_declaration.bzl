@@ -91,12 +91,12 @@ def declare_cc_toolchain(
     native.toolchain(
         name = "toolchain",
         exec_compatible_with = [
-            "@platforms//cpu:aarch64",
-            "@platforms//os:macos",
+            "@platforms//cpu:x86_64",
+            "@platforms//os:linux",
         ],
         target_compatible_with = [
-            "@platforms//cpu:aarch64",
-            "@platforms//os:macos",
+            "@platforms//cpu:x86_64",
+            "@platforms//os:linux",
         ],
         toolchain = ":cc_toolchain",
         toolchain_type = "@rules_cc//cc:toolchain_type",
