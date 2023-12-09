@@ -13,9 +13,9 @@ http_archive(
     ],
 )
 
-
-
 load("@hermetic_cc_toolchain//toolchain:defs.bzl", zig_toolchains = "toolchains")
+
+load("//toolchain:toolchain.bzl", "register_cc_toolchain")
 
 # # Plain zig_toolchains() will pick reasonable defaults. See
 # # toolchain/defs.bzl:toolchains on how to change the Zig SDK version and
@@ -90,8 +90,6 @@ filegroup(
 )
     """.format(tool_prefix = TOOL_PREFIX)
 )
-
-load("//toolchain:toolchain.bzl", "register_cc_toolchain")
 
 # register_cc_toolchain(
 #     name = "linux_gcc_x86_64_cc_toolchain",
@@ -176,6 +174,10 @@ filegroup(
 
 register_cc_toolchain(
   name = "linux_x86_64_zig_toolchain",
+  directories = ["$TMPDIR/$TOOLCHAIN_NAME/xdg_data_home"],
+  env = {
+    "XDG_DATA_HOME": "$TMPDIR/$TOOLCHAIN_NAME/xdg_data_home"
+  },
   c_compiler = {
     "executable": "@zig_cc//:zig",
     "args": ["cc", "--gcc-install-dir=external/gcc_glibc_x86_64/lib64/gcc/x86_64-buildroot-linux-gnu/10.3.0"],
