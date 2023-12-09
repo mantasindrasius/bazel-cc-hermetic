@@ -4,6 +4,7 @@ cc_binary(
     name = "hello_world",
     srcs = ["hello_world.cc"],
     visibility = ["//visibility:public"],
+    copts = ["-v"],
     # linkopts = ['-Lexternal/macosx_sdk/usr/lib/']
 )
 
@@ -23,4 +24,11 @@ cc_binary(
   ],
   copts = ['-v'],
   linkopts = ['-v'],
+)
+
+cc_binary(
+    name = "hello_esp32",
+    srcs = ["hello_esp32.cc"],
+    visibility = ["//visibility:public"],
+    # linkopts = ['-Lexternal/macosx_sdk/usr/lib/']
 )

@@ -17,53 +17,12 @@ exports_files(["c_compiler", "cc_compiler", "ar", "libtool", "ld", "symbol_list"
 
     # rctx.symlink(rctx.path(Label("@llvm_project//:bin/llvm-ar")), 'bin/ar')
 
-    rctx.file("bin/c_compiler", """#!/bin/bash
-
-set -euo pipefail
-{} {} $@
-""".format(rctx.path(Label(rctx.attr.c_compiler)), ' '.join(rctx.attr.c_compiler_args)), executable=True)
-
-    rctx.file("bin/cc_compiler", """#!/bin/bash
-
-set -euo pipefail
-{} {} $@
-""".format(rctx.path(Label(rctx.attr.cc_compiler)), ' '.join(rctx.attr.cc_compiler_args)), executable=True)
-
-    rctx.file("bin/ar", """#!/bin/bash
-
-set -euo pipefail
-{} $@
-""".format(rctx.path(Label(rctx.attr.ar))))
-
-    rctx.file("bin/libtool", """#!/bin/bash
-
-set -euo pipefail
-{} $@
-""".format(rctx.path(Label(rctx.attr.libtool))))
-
-    rctx.file("bin/symbol_list", """#!/bin/bash
-
-set -euo pipefail
-{} $@
-""".format(rctx.path(Label(rctx.attr.symbol_list))))
-
-    rctx.file("bin/ld", """#!/bin/bash
-args=()
-
-# Iterate through the arguments passed to this script
-for arg in "$@"; do
-  # Check if the argument is "-Wl,-S"
-  if [ "$arg" == "-Wl,-S" ]; then
-    # Skip this argument (remove it)
-    continue
-  fi
-  # Add the argument to the modified argument list
-  args+=("$arg")
-done
-
-set -euo pipefail
-{} "${{args[@]}}"
-""".format(rctx.path(Label(rctx.attr.linker))))
+    _write_command_wrapper(rctx, "bin/c_compiler", rctx.attr.c_compiler)
+    _write_command_wrapper(rctx, "bin/cc_compiler", rctx.attr.cc_compiler)
+    _write_command_wrapper(rctx, "bin/ar", rctx.attr.ar)
+    _write_command_wrapper(rctx, "bin/libtool", rctx.attr.libtool)
+    _write_command_wrapper(rctx, "bin/symbol_list", rctx.attr.symbol_list)
+    _write_command_wrapper(rctx, "bin/ld", rctx.attr.linker)
 
     rctx.template(
         "BUILD",
@@ -75,25 +34,23 @@ set -euo pipefail
           "{linkopts}": ", ".join(_quote_list(rctx.attr.copts)),
           "{cxx_builtin_include_directories}": ", ".join(_quote_list(rctx.attr.cxx_builtin_include_directories)),
           "{builtin_library_directories}": ", ".join(_quote_list(rctx.attr.builtin_library_directories)),
-          "{c_compiler_files}": ", ".join(_quote_list(depset([rctx.attr.c_compiler, rctx.attr.cc_compiler] + rctx.attr.c_compiler_files).to_list())),
-          "{libtool_files}": ", ".join(_quote_list(depset([rctx.attr.libtool] + rctx.attr.libtool_files).to_list())),
-          "{linker_files}": ", ".join(_quote_list(depset([rctx.attr.linker] + rctx.attr.linker_files).to_list())),
-          "{ar_files}": ", ".join(_quote_list(depset([rctx.attr.ar] + rctx.attr.ar_files).to_list())),
-          "{symbol_list_files}": ", ".join(_quote_list([rctx.attr.symbol_list])),
+          "{c_compiler_files}": ", ".join(_quote_list(depset([rctx.attr.c_compiler['executable'], rctx.attr.cc_compiler['executable']] + rctx.attr.c_compiler_files).to_list())),
+          "{libtool_files}": ", ".join(_quote_list(depset([rctx.attr.libtool['executable']] + rctx.attr.libtool_files).to_list())),
+          "{linker_files}": ", ".join(_quote_list(depset([rctx.attr.linker['executable']] + rctx.attr.linker_files).to_list())),
+          "{ar_files}": ", ".join(_quote_list(depset([rctx.attr.ar['executable']] + rctx.attr.ar_files).to_list())),
+          "{symbol_list_files}": ", ".join(_quote_list([rctx.attr.symbol_list['executable']])),
         },
     )
 
 _sysroot_repository = repository_rule(
     implementation = _sysroot_repository_impl,
     attrs = {
-      "c_compiler": attr.string(mandatory=True),
-      "c_compiler_args": attr.string_list(mandatory=False, default=[]),
-      "cc_compiler": attr.string(mandatory=True),
-      "cc_compiler_args": attr.string_list(mandatory=False, default=[]),
-      "libtool": attr.string(mandatory=True),
-      "ar": attr.string(mandatory=True),
-      "linker": attr.string(mandatory=True),
-      "symbol_list": attr.string(mandatory=True),
+      "c_compiler": attr.string_dict(mandatory=True),
+      "cc_compiler": attr.string_dict(mandatory=True),
+      "libtool": attr.string_dict(mandatory=True),
+      "ar": attr.string_dict(mandatory=True),
+      "linker": attr.string_dict(mandatory=True),
+      "symbol_list": attr.string_dict(mandatory=True),
       "c_compiler_files": attr.string_list(mandatory=False, default = []),
       "libtool_files": attr.string_list(mandatory=False, default = []),
       "linker_files": attr.string_list(mandatory=False, default = []),
@@ -123,14 +80,12 @@ def register_cc_toolchain(
 ):
   _sysroot_repository(
     name = name,
-    c_compiler = c_compiler['executable'],
-    c_compiler_args = c_compiler.get('args') or [],
-    cc_compiler = cc_compiler['executable'],
-    cc_compiler_args = cc_compiler.get('args') or [],
-    linker = linker['executable'],
-    libtool = libtool['executable'],
-    ar = ar['executable'],
-    symbol_list = symbol_list['executable'],
+    c_compiler = _mk_command_desc(c_compiler),
+    cc_compiler = _mk_command_desc(cc_compiler),
+    ar = _mk_command_desc(ar),
+    linker = _mk_command_desc(linker),
+    libtool = _mk_command_desc(libtool),
+    symbol_list = _mk_command_desc(symbol_list),
     c_compiler_files = c_compiler.get('files') or [],
     libtool_files = libtool.get('files') or [],
     linker_files = linker.get('files') or [],
@@ -142,6 +97,34 @@ def register_cc_toolchain(
   )
 
   native.register_toolchains("@%s//:toolchain" % name)
+
+def _write_command_wrapper(rctx, filepath, command_desc):
+    run_before = ''
+
+    if 'run_before' in command_desc:
+        run_before = "{} &&".format(run_before)
+
+    rctx.file(filepath, """#!/bin/bash
+
+EXECUTABLE={executable}
+export XDG_DATA_HOME=$TMPDIR/xdg_test
+
+set -euo pipefail
+
+mkdir -p XDG_DATA_HOME && set -euo pipefail
+{run_before} $EXECUTABLE {args} $@
+""".format(
+  executable = rctx.path(Label(command_desc['executable'])),
+  run_before = command_desc['run_before'],
+  args = command_desc.get('args') or '',
+), executable=True)
+
+def _mk_command_desc(command_input):
+  return  {
+    'executable': command_input['executable'],
+    'run_before': command_input.get('run_before') or '',
+    'args': ' '.join(command_input.get('args') or []),
+  }
 
 def _quote_list(list):
   quoted = []
