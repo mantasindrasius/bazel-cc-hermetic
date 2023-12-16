@@ -1,6 +1,7 @@
-#include <iostream>
+#include <stdio.h>
+#include <float.h>
 
 int main() {
-    std::cout << "Hello, World!" << std::endl;
+    printf("Hello, World! %f", FLT_MAX);
     return 0;
 }

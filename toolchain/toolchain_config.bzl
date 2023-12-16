@@ -99,8 +99,11 @@ def _cc_toolchain_config_impl(ctx):
                 actions = COMPILE_ACTIONS,
                 flag_groups = [
                     flag_group(
+                        flags = ["-target", "x86_64-linux-gnu.2.28"],
+                    ),
+                    flag_group(
                         flags = [
-                            "-I" + d
+                            "-isystem" + d
                             for d in ctx.attr.cxx_builtin_include_directories
                         ] + [
                             "-no-canonical-prefixes",
@@ -298,6 +301,7 @@ path 'llvm-cov'.",
         "linkopts": attr.string_list(default = []),
         "cxx_builtin_include_directories": attr.string_list(default = []),
         "builtin_library_directories": attr.string_list(default = []),
+        "targets": attr.string_dict(default = {}),
     },
     provides = [CcToolchainConfigInfo],
 )

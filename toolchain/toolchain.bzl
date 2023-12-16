@@ -56,6 +56,7 @@ done
           "{linker_files}": ", ".join(_quote_list(depset([toolchain_files, rctx.attr.linker['executable']] + rctx.attr.linker_files).to_list())),
           "{ar_files}": ", ".join(_quote_list(depset([toolchain_files, rctx.attr.ar['executable']] + rctx.attr.ar_files).to_list())),
           "{symbol_list_files}": ", ".join(_quote_list([toolchain_files, rctx.attr.symbol_list['executable']])),
+          "{targets}": str(rctx.attr.targets),
         },
     )
 
@@ -82,6 +83,7 @@ _sysroot_repository = repository_rule(
 
       "directories": attr.string_list(mandatory=False, default=[]),
       "env": attr.string_dict(mandatory=False, default={}),
+      "targets": attr.string_dict(mandatory=False, default={}),
     },
     doc = "A repository rule for a sysroot.",
 )
@@ -100,6 +102,7 @@ def register_cc_toolchain(
   builtin_library_directories = [],
   directories = [],
   env = {},
+  targets = {},
 ):
   _sysroot_repository(
     name = name,
@@ -119,6 +122,7 @@ def register_cc_toolchain(
     builtin_library_directories = builtin_library_directories,
     directories = directories,
     env = env,
+    targets = targets,
   )
 
   native.register_toolchains("@%s//:toolchain" % name)

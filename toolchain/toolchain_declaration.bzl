@@ -12,6 +12,7 @@ def declare_cc_toolchain(
   copts = [],
   linkopts = [],
   builtin_library_directories = [],
+  targets = {},
 ):
     native.filegroup(name = "all", srcs = native.glob(["**"]))
     native.filegroup(name = "empty")
@@ -86,6 +87,7 @@ def declare_cc_toolchain(
         libtool = "//bin:libtool",
         copts = copts,
         linkopts = linkopts,
+        targets = targets,
     )
 
     native.toolchain(

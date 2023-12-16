@@ -12,7 +12,7 @@ cc_library(
   name = "hello_world_lib",
   hdrs = ["hello_world_lib.h"],
   srcs = ["hello_world_lib.cc"],
-  # copts = ['-v'],
+  copts = ['-I', "external/zig_cc/lib/libcxx/include/"],
   # linkopts = ['-v'],
 )
 

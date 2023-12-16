@@ -162,6 +162,20 @@ http_archive(
   strip_prefix = "zig-linux-x86_64-0.11.0",
   build_file_content = """package(default_visibility = ["//visibility:public"])
 
+
+filegroup(
+    name = "includes",
+    srcs = glob([
+      "lib/libcxx/include/**",
+      "lib/libcxxabi/include/**",
+      "lib/include/**",
+      "lib/libc/include/x86_64-linux-gnu/**",
+      "lib/libc/include/generic-glibc/**",
+      "lib/libc/include/x86-linux-any/**",
+      "lib/libc/include/any-linux-any/**",
+    ]),
+)
+
 filegroup(
   name = "all",
   srcs = glob(["**"]),
@@ -169,18 +183,22 @@ filegroup(
 """
 )
 
-# --gcc-install-dir=<value> Use GCC installation in the specified directory. The directory ends with path components like 'lib{,32,64}/gcc{,-cross}/$triple/$version'. Note: executables (e.g. ld) used by the compiler are not overridden by the selected GCC installation
-# --gcc-toolchain=<value> Specify a directory where Clang can find 'include' and 'lib{,32,64}/gcc{,-cross}/$triple/$version'. Clang will use the GCC installation with the largest version
-
 register_cc_toolchain(
   name = "linux_x86_64_zig_toolchain",
   directories = ["$TMPDIR/$TOOLCHAIN_NAME/xdg_data_home"],
+  targets = {
+    "default": "x86_64-linux-gnu.2.28",
+  },
   env = {
-    "XDG_DATA_HOME": "$TMPDIR/$TOOLCHAIN_NAME/xdg_data_home"
+    "XDG_DATA_HOME": "$TMPDIR/$TOOLCHAIN_NAME/xdg_data_home",
+    "ZIG_LIB_DIR": "external/zig_cc/lib",
+    "GCC_INSTALL_PREFIX": "external/zig_cc",
+    "ZIG_LOCAL_CACHE_DIR": "/tmp/zig_cache",
+     "ZIG_GLOBAL_CACHE_DIR": "/tmp/zig_cache",
   },
   c_compiler = {
     "executable": "@zig_cc//:zig",
-    "args": ["cc", "--gcc-install-dir=external/gcc_glibc_x86_64/lib64/gcc/x86_64-buildroot-linux-gnu/10.3.0"],
+    "args": ["cc"],
     "files": [
       "@zig_cc//:all",
       "@gcc_glibc_x86_64//:all"
@@ -188,10 +206,11 @@ register_cc_toolchain(
   },
   cc_compiler = {
     "executable": "@zig_cc//:zig",
-    "args": ["c++", "--gcc-install-dir=external/gcc_glibc_x86_64/lib64/gcc/x86_64-buildroot-linux-gnu/10.3.0"],
+    "args": ["c++"],
     "files": [
-      "@zig_cc//:all",
-      "@gcc_glibc_x86_64//:compiler_files"
+      "@zig_cc//:includes",
+      # "@gcc_glibc_x86_64//:all"
+      # "@gcc_glibc_x86_64//:compiler_files"
     ],
   },
   linker = {
@@ -213,6 +232,9 @@ register_cc_toolchain(
     "executable": "@zig_cc//:zig",
   },
   copts = [
+    # "-v",
+    # "-nostdlibinc",
+    # "--gcc-install-dir", "external/zig_cc/",
       # "-I", "external/macosx_sdk/usr/include/c++/v1",
       # "-I", "external/macosx_sdk/usr/include/",
       # "-I", "external/macosx_sdk/System/Library/Frameworks/Kernel.framework/Versions/A/Headers/",
