@@ -194,7 +194,7 @@ register_cc_toolchain(
     "ZIG_LIB_DIR": "external/zig_cc/lib",
     "GCC_INSTALL_PREFIX": "external/zig_cc",
     "ZIG_LOCAL_CACHE_DIR": "/tmp/zig_cache",
-     "ZIG_GLOBAL_CACHE_DIR": "/tmp/zig_cache",
+    "ZIG_GLOBAL_CACHE_DIR": "/tmp/zig_cache",
   },
   c_compiler = {
     "executable": "@zig_cc//:zig",

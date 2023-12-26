@@ -142,7 +142,7 @@ EXECUTABLE={executable}
 
 set -euo pipefail
 
-{run_before} $EXECUTABLE {args} $@
+{run_before} && $EXECUTABLE {args} $@
 """.format(
   executable = rctx.path(Label(command_desc['executable'])),
   run_before = command_desc['run_before'],
@@ -152,7 +152,7 @@ set -euo pipefail
 def _mk_command_desc(command_input):
   return  {
     'executable': command_input['executable'],
-    'run_before': command_input.get('run_before') or '',
+    'run_before': command_input.get('run_before') or ':',
     'args': ' '.join(command_input.get('args') or []),
   }
 
