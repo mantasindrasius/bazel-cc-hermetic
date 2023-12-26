@@ -94,7 +94,7 @@ def declare_cc_toolchain(
         name = "toolchain",
         exec_compatible_with = [
             "@platforms//cpu:x86_64",
-            "@platforms//os:linux",
+            "@platforms//os:macos",
         ],
         target_compatible_with = [
             "@platforms//cpu:x86_64",

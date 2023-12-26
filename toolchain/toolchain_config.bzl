@@ -42,6 +42,8 @@ LIBRARY_LINK_ACTIONS = [
     ACTION_NAMES.cpp_link_static_library,
 ]
 
+LINK_ACTIONS = [] + EXECUTABLE_LINK_ACTIONS + LIBRARY_LINK_ACTIONS
+
 ALL_ACTIONS = [
     ACTION_NAMES.c_compile,
     ACTION_NAMES.cpp_compile,
@@ -119,10 +121,20 @@ def _cc_toolchain_config_impl(ctx):
         ],
     ))
 
-    if ctx.attr.linkopts:
-        linkops_fgroups = [flag_group(flags = ctx.attr.linkopts)]
-    else:
-        linkops_fgroups = []
+    features.append(feature(
+        name = "link_flags",
+        enabled = True,
+        flag_sets = [
+            flag_set(
+                actions = EXECUTABLE_LINK_ACTIONS,
+                flag_groups = [
+                    flag_group(
+                        flags = ctx.attr.linkopts,
+                    ),
+                ],
+            ),
+        ],
+    ))
 
     if len(ctx.attr.builtin_library_directories) > 0:
         features.append(feature(
@@ -131,7 +143,7 @@ def _cc_toolchain_config_impl(ctx):
             flag_sets = [
                 flag_set(
                     actions = EXECUTABLE_LINK_ACTIONS,
-                    flag_groups = linkops_fgroups + [
+                    flag_groups = [
                         # flag_group(flags = ["-arch", "x86_64", "-platform_version", "macos", "13.3", "13.3"]),
                         flag_group(flags = [
                             "-L" + d
@@ -153,7 +165,7 @@ def _cc_toolchain_config_impl(ctx):
         flag_sets = [
             flag_set(
                 actions = LIBRARY_LINK_ACTIONS,
-                flag_groups = linkops_fgroups + [
+                flag_groups = [
                     flag_group(flags = ["r"]),
                     flag_group(flags = ["%{output_execpath}"]),
                     flag_group (
@@ -196,8 +208,8 @@ def _cc_toolchain_config_impl(ctx):
         ctx = ctx,
         toolchain_identifier = "hermetic_cc_toolchain",
         host_system_name = "local",
-        target_system_name = "aarch64",
-        target_cpu = "aarch64",
+        target_system_name = "xx",
+        target_cpu = "xx",
         target_libc = ctx.attr.target_libc,
         compiler = "bin/clang++",
         abi_version = "unknown",
@@ -225,19 +237,6 @@ def _cc_toolchain_config_impl(ctx):
 cc_toolchain_config = rule(
     implementation = _cc_toolchain_config_impl,
     attrs = {
-        # "_tool_paths": attr.string_dict(
-        #     default = {
-        #         "gcc": "wrappers/gcc",
-        #         "cpp": "wrappers/cpp",
-        #         "ld": "wrappers/posix/ld",
-        #         "ar": "wrappers/posix/ar",
-        #         "gcov": "wrappers/posix/gcov",
-        #         "llvm-cov": "wrappers/posix/llvm-cov",
-        #         "nm": "wrappers/posix/nm",
-        #         "objdump": "wrappers/posix/objdump",
-        #         "strip": "wrappers/posix/strip",
-        #     },
-        # ),
         # "compiler_features": attr.label_list(
         #     providers = [FeatureInfo],
         #     doc = "A list of features that are used by the toolchain.",

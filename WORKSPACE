@@ -31,65 +31,65 @@ load("//toolchain:toolchain.bzl", "register_cc_toolchain")
 #     "@zig_sdk//toolchain:windows_arm64",
 # )
 
-TOOL_PREFIX = "x86_64-linux-"
+# TOOL_PREFIX = "x86_64-linux-"
 
-http_archive(
-    name = "gcc_glibc_x86_64",
-    sha256 = "6fe812add925493ea0841365f1fb7ca17fd9224bab61a731063f7f12f3a621b0",
-    strip_prefix = "x86-64--glibc--stable-2021.11-5",
-    url = "https://toolchains.bootlin.com/downloads/releases/toolchains/x86-64/tarballs/x86-64--glibc--stable-2021.11-5.tar.bz2",
-    build_file_content = """package(default_visibility = ["//visibility:public"])
+# http_archive(
+#     name = "gcc_glibc_x86_64",
+#     sha256 = "6fe812add925493ea0841365f1fb7ca17fd9224bab61a731063f7f12f3a621b0",
+#     strip_prefix = "x86-64--glibc--stable-2021.11-5",
+#     url = "https://toolchains.bootlin.com/downloads/releases/toolchains/x86-64/tarballs/x86-64--glibc--stable-2021.11-5.tar.bz2",
+#     build_file_content = """package(default_visibility = ["//visibility:public"])
 
-filegroup(
-    name = "all",
-    srcs = glob(["**"]),
-)
+# filegroup(
+#     name = "all",
+#     srcs = glob(["**"]),
+# )
 
-filegroup(
-    name = "includes",
-    srcs = glob([
-        "x86_64-buildroot-linux-gnu/include/c++/10.3.0/**",
-        "x86_64-buildroot-linux-gnu/sysroot/usr/include/**",
-        "x86_64-buildroot-linux-gnu/include/c++/10.3.0/x86_64-buildroot-linux-gnu/**",
-        "lib/gcc/x86_64-buildroot-linux-gnu/10.3.0/include/**",
-        "lib/gcc/x86_64-buildroot-linux-gnu/10.3.0/include-fixed/**",
-    ]),
-)
+# filegroup(
+#     name = "includes",
+#     srcs = glob([
+#         "x86_64-buildroot-linux-gnu/include/c++/10.3.0/**",
+#         "x86_64-buildroot-linux-gnu/sysroot/usr/include/**",
+#         "x86_64-buildroot-linux-gnu/include/c++/10.3.0/x86_64-buildroot-linux-gnu/**",
+#         "lib/gcc/x86_64-buildroot-linux-gnu/10.3.0/include/**",
+#         "lib/gcc/x86_64-buildroot-linux-gnu/10.3.0/include-fixed/**",
+#     ]),
+# )
 
-filegroup(
-  name = "compiler_files",
-  srcs = [
-    ":includes",
-    ":bin/{tool_prefix}gcc",
-    ":bin/{tool_prefix}g++",
-    ":bin/{tool_prefix}cpp",
-  ],
-)
+# filegroup(
+#   name = "compiler_files",
+#   srcs = [
+#     ":includes",
+#     ":bin/{tool_prefix}gcc",
+#     ":bin/{tool_prefix}g++",
+#     ":bin/{tool_prefix}cpp",
+#   ],
+# )
 
-filegroup(
-    name = "linker_files",
-    srcs = [
-        ":bin/{tool_prefix}ar",
-        ":bin/{tool_prefix}gcc",
-        ":bin/{tool_prefix}ld",
-    ],
-)
+# filegroup(
+#     name = "linker_files",
+#     srcs = [
+#         ":bin/{tool_prefix}ar",
+#         ":bin/{tool_prefix}gcc",
+#         ":bin/{tool_prefix}ld",
+#     ],
+# )
 
-filegroup(
-    name = "libtool_files",
-    srcs = [
-        ":bin/libtool",
-    ],
-)
+# filegroup(
+#     name = "libtool_files",
+#     srcs = [
+#         ":bin/libtool",
+#     ],
+# )
 
-filegroup(
-    name = "nm_files",
-    srcs = [
-        ":bin/nm",
-    ],
-)
-    """.format(tool_prefix = TOOL_PREFIX)
-)
+# filegroup(
+#     name = "nm_files",
+#     srcs = [
+#         ":bin/nm",
+#     ],
+# )
+#     """.format(tool_prefix = TOOL_PREFIX)
+# )
 
 # register_cc_toolchain(
 #     name = "linux_gcc_x86_64_cc_toolchain",
@@ -155,11 +155,39 @@ filegroup(
 #     ],
 # )
 
+# http_archive(
+#   name = "zig_cc",
+#   url = "https://ziglang.org/download/0.11.0/zig-linux-x86_64-0.11.0.tar.xz",
+#   sha256 = "2d00e789fec4f71790a6e7bf83ff91d564943c5ee843c5fd966efc474b423047",
+#   strip_prefix = "zig-linux-x86_64-0.11.0",
+#   build_file_content = """package(default_visibility = ["//visibility:public"])
+
+
+# filegroup(
+#     name = "includes",
+#     srcs = glob([
+#       "lib/libcxx/include/**",
+#       "lib/libcxxabi/include/**",
+#       "lib/include/**",
+#       "lib/libc/include/x86_64-linux-gnu/**",
+#       "lib/libc/include/generic-glibc/**",
+#       "lib/libc/include/x86-linux-any/**",
+#       "lib/libc/include/any-linux-any/**",
+#     ]),
+# )
+
+# filegroup(
+#   name = "all",
+#   srcs = glob(["**"]),
+# )
+# """
+# )
+
 http_archive(
   name = "zig_cc",
-  url = "https://ziglang.org/download/0.11.0/zig-linux-x86_64-0.11.0.tar.xz",
-  sha256 = "2d00e789fec4f71790a6e7bf83ff91d564943c5ee843c5fd966efc474b423047",
-  strip_prefix = "zig-linux-x86_64-0.11.0",
+  url = "https://ziglang.org/download/0.11.0/zig-macos-x86_64-0.11.0.tar.xz",
+  sha256 = "1c1c6b9a906b42baae73656e24e108fd8444bb50b6e8fd03e9e7a3f8b5f05686",
+  strip_prefix = "zig-macos-x86_64-0.11.0",
   build_file_content = """package(default_visibility = ["//visibility:public"])
 
 
@@ -201,7 +229,7 @@ register_cc_toolchain(
     "args": ["cc"],
     "files": [
       "@zig_cc//:all",
-      "@gcc_glibc_x86_64//:all"
+      # "@gcc_glibc_x86_64//:all"
     ],
   },
   cc_compiler = {
@@ -231,6 +259,10 @@ register_cc_toolchain(
   symbol_list = {
     "executable": "@zig_cc//:zig",
   },
+  linkopts = [
+    "-v",
+    "-target", "x86_64-linux-gnu.2.28",
+  ],
   copts = [
     # "-v",
     # "-nostdlibinc",

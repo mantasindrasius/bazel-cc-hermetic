@@ -48,7 +48,7 @@ done
         substitutions = {
           "{name}": _quote(rctx.attr.name),
           "{copts}": ", ".join(_quote_list(rctx.attr.copts)),
-          "{linkopts}": ", ".join(_quote_list(rctx.attr.copts)),
+          "{linkopts}": ", ".join(_quote_list(rctx.attr.linkopts)),
           "{cxx_builtin_include_directories}": ", ".join(_quote_list(rctx.attr.cxx_builtin_include_directories)),
           "{builtin_library_directories}": ", ".join(_quote_list(rctx.attr.builtin_library_directories)),
           "{c_compiler_files}": ", ".join(_quote_list(depset([toolchain_files, rctx.attr.c_compiler['executable'], rctx.attr.cc_compiler['executable']] + rctx.attr.c_compiler_files).to_list())),
