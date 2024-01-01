@@ -15,7 +15,7 @@ http_archive(
 
 load("@hermetic_cc_toolchain//toolchain:defs.bzl", zig_toolchains = "toolchains")
 
-load("//toolchain:toolchain.bzl", "cc_toolchain_config", "cc_toolchain_targets", "cc_include_targets", "register_cc_toolchain")
+load("//toolchain:toolchain.bzl", "cc_toolchain_config", "cc_toolchain_targets", "cc_include_target_selectors", "register_cc_toolchain")
 
 # # Plain zig_toolchains() will pick reasonable defaults. See
 # # toolchain/defs.bzl:toolchains on how to change the Zig SDK version and
@@ -224,7 +224,10 @@ cc_toolchain_config(
         "GCC_INSTALL_PREFIX": "$OS_TOOLCHAIN_PATH",
     },
     targets = [
-        cc_include_targets()
+        cc_include_target_selectors(),
+    ],
+    export_targets = [
+        "x86_64-linux-gnu_includes",
     ],
 )
 
@@ -253,23 +256,24 @@ cc_toolchain_config(
 
 register_cc_toolchain(
     name = "cc_target_linux_x86_64",
-    target = "x86_64-linux-gnu.2.28",
+    target = "x86_64-linux-gnu",
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",
     ],
     toolchain = "@zig_cc",
-    include_files = ["@zig_cc//:all_include_files"],
+    include_files = ["@zig_cc//:x86_64-linux-gnu_includes"],
     cxx_builtin_include_directories = [
-        "external/zig_cc/lib/libcxx/include",
-        "external/zig_cc/lib/libcxxabi/include",
-        "external/zig_cc/lib/include",
-        "external/zig_cc/lib/libc/include/x86_64-linux-gnu",
-        "external/zig_cc/lib/libc/include/generic-glibc",
-        "external/zig_cc/lib/libc/include/x86-linux-any",
-        "external/zig_cc/lib/libc/include/any-linux-any",
+        # "external/zig_cc/lib/libcxx/include",
+        # "external/zig_cc/lib/libcxxabi/include",
+        # "external/zig_cc/lib/include",
+        # "external/zig_cc/lib/libc/include/x86_64-linux-gnu",
+        # "external/zig_cc/lib/libc/include/generic-glibc",
+        # "external/zig_cc/lib/libc/include/x86-linux-any",
+        # "external/zig_cc/lib/libc/include/any-linux-any",
     ],
     builtin_library_directories = [],
+    # linkopts = ['-v'],
 )
 
 # http_archive(

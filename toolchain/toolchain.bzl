@@ -29,11 +29,56 @@ def _cc_toolchain_repository_impl(rctx):
 
         _append_tool_wrappers(toolchain_wrappers, export_files, toolchain_dir, tool, script_path)
 
+    toolchain_wrappers.extend(_resolve_selected_targets(rctx))
+
     toolchain_wrappers.append("""
 filegroup(
     name = "all_include_files",
     srcs = glob(["lib/**/*"]),
 )
+
+filegroup(
+    name = "libcxxabi_include_files",
+    srcs = glob(["lib/libcxxabi/include/**/*"]),
+)
+
+filegroup(
+    name = "libcxx_include_files",
+    srcs = glob(["lib/libcxx/include/**/*"]),
+)
+
+filegroup(
+    name = "include_files",
+    srcs = glob(["lib/include/**/*"]),
+)
+
+# filegroup(
+#     name = "generic-glibc_include_files",
+#     srcs = glob(["lib/libc/include/generic-glibc/**/*"]),
+# )
+
+# filegroup(
+#     name = "x86-linux-any_include_files",
+#     srcs = glob(["lib/libc/include/x86-linux-any/**/*"]),
+# )
+
+# filegroup(
+#     name = "any-linux-any_include_files",
+#     srcs = glob(["lib/libc/include/any-linux-any/**/*"]),
+# )
+
+# filegroup(
+#     name = "x86_64-linux-gnu_include",
+#     srcs = [
+#         ":include_files",
+#         ":libcxx_include_files",
+#         ":libcxxabi_include_files",
+#         ":x86_64-linux-gnu_include_files",
+#         ":generic-glibc_include_files",
+#         # ":x86-linux-any_include_files",
+#         # ":any-linux-any_include_files",
+#     ],
+# )
 
 filegroup(
     name = "compiler_files",
@@ -138,7 +183,7 @@ _cc_toolchain_repository = repository_rule(
         "sha256": attr.string(mandatory = False),
         "strip_prefix": attr.string(mandatory = False, default = ""),
         "toolchain_dir_name": attr.string(mandatory = True),
-        # "targets": attr.string_dict(mandatory = False, default = {}),
+        "targets": attr.string_list(mandatory = False, default = []),
     },
     doc = "A repository rule for a sysroot.",
 )
@@ -152,9 +197,15 @@ def cc_toolchain_config(
     targets = [],
     env = {},
     directories = {},
+    export_targets = [],
 ):
     os_repos = {}
     toolchain_dir_name = "%s_bin" % name
+
+    serialized_targets = []
+
+    for target in _flatten_extend(targets):
+        serialized_targets.append(target.to_json())
 
     for os_name in os_archives:
         os_archive = os_archives[os_name]
@@ -177,14 +228,23 @@ def cc_toolchain_config(
             strip_prefix = os_archive.get('strip_prefix'),
             directories = directories,
             env = env,
-            # targets = targets,
+            targets = serialized_targets,
         )
 
     _cc_toolchain_select_host(
         name = name,
         os_repos = os_repos,
         toolchain_dir_name = toolchain_dir_name,
+        export_targets = export_targets,
     )
+
+def _flatten_extend(matrix):
+    flat_list = []
+
+    for row in matrix:
+        flat_list.extend(row)
+
+    return flat_list
 
 def _cc_toolchain_select_host_impl(rctx):
     os_repo_name = None
@@ -279,10 +339,25 @@ alias(
     name = "all_include_files",
     actual = "@{os_repo_name}//:all_include_files",
 )
+
+{export_targets}
 """.format(
     os_repo_name = os_repo_name,
     toolchain_dir_name = toolchain_dir_name,
+    export_targets = '\n'.join([_format_alias(target, '@{os_repo_name}//:{target}'.format(
+        os_repo_name = os_repo_name,
+        target = target,
+    )) for target in rctx.attr.export_targets]),
 ))
+
+def _format_alias(target, actual):
+    return """alias(
+    name = "{target}",
+    actual = "{actual}",
+)""".format(
+    target = target,
+    actual = actual,
+)
 
 def _format_os_repo_name(name, os_name):
     return "%s_%s" % (name, os_name.replace(' ', '_').replace(":", "_"))
@@ -292,6 +367,7 @@ _cc_toolchain_select_host = repository_rule(
     attrs = {
         "os_repos": attr.string_dict(mandatory = True),
         "toolchain_dir_name": attr.string(mandatory = True),
+        "export_targets": attr.string_list(mandatory = False, default = [])
     },
     doc = "A repository rule for a sysroot.",
 )
@@ -299,8 +375,90 @@ _cc_toolchain_select_host = repository_rule(
 def cc_toolchain_targets(c = None, cc = None, ar = None, env = {}):
     pass
 
-def cc_include_targets(c = None, cc = None, ar = None, env = {}):
-    pass
+def cc_include_target_selectors():
+    return [
+        struct(
+            name = "generic_includes",
+            glob = [
+                "lib/include/**",
+                "lib/libcxx/include/**",
+                "lib/libcxxabi/include/**",
+                "lib/libc/include/generic-glibc/**",
+            ],
+        ),
+        struct(
+            ls = "lib/libc/include",
+            name = "{matched_value}_include_files",
+        ),
+        struct(
+            ls = "lib/libc/include",
+            name_suffix = "_includes",
+            srcs = [
+                ":{matched_value}_include_files",
+                ":generic_includes",
+            ],
+        )
+    ]
+
+def _resolve_selected_targets(rctx):
+    parts = []
+
+    for target_selector_json in rctx.attr.targets:
+        target_selector = json.decode(target_selector_json)
+
+        if 'ls' in target_selector:
+            stdout = rctx.execute(["ls", "-A1", target_selector['ls']]).stdout
+
+            for target_name in stdout.strip().split('\n'):
+                parts.append(_format_target(target_selector, {
+                    'selector_path': target_selector['ls'],
+                    'matched_value': target_name,
+                }))
+
+        else:
+            parts.append(_format_target(target_selector, {
+                'name': target_selector['name'],
+            }))
+
+    return parts
+
+def _format_target(target_selector, values):
+    if 'name' in target_selector:
+        return _format_filegroup(target_selector['name'].format(**values), _format_srcs(target_selector, values))
+    elif 'name_suffix' in target_selector:
+        return _format_filegroup("{matched_value}{name_suffix}".format(
+            matched_value = values['matched_value'],
+            name_suffix = target_selector['name_suffix'],
+        ), _format_srcs(target_selector, values))
+
+    fail("Either name or name_suffix must be defined for target: %s" % target_selector)
+
+def _format_srcs(target_selector, values):
+    if 'srcs' in target_selector:
+        return "[%s]" % _comma_separated_quoted_list(_formatted_str_list(target_selector['srcs'], values))
+    elif 'glob' in target_selector:
+        return "glob([%s])" % _comma_separated_quoted_list(_formatted_str_list(target_selector['glob'], values))
+
+    return "glob(['{selector_path}/{matched_value}/**'])".format(**values)
+
+def _formatted_str_list(list, values):
+    formatted = []
+
+    for item in list:
+        formatted.append(item.format(**values))
+
+    return formatted
+
+def _format_filegroup(name, srcs):
+    return """
+filegroup(
+    name = {name},
+    srcs = {srcs},
+)
+""".format(
+            name = _quote(name),
+            srcs = srcs,
+        )
 
 ###########
 
