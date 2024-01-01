@@ -1,16 +1,143 @@
 package(default_visibility = ["//visibility:public"])
 
-load("@bazel_hermetic//toolchain:toolchain_declaration.bzl", "declare_cc_toolchain")
+load("@rules_cc//cc:defs.bzl", "cc_toolchain")
+load("@bazel_hermetic//toolchain:toolchain_config.bzl", "cc_toolchain_config")
 
-declare_cc_toolchain(
-  name = {name},
-  copts = [{copts}],
-  linkopts = [{linkopts}],
-  cxx_builtin_include_directories = [{cxx_builtin_include_directories}],
-  builtin_library_directories = [{builtin_library_directories}],
-  c_compiler_files = [{c_compiler_files}],
-  libtool_files = [{libtool_files}],
-  linker_files = [{linker_files}],
-  ar_files = [{ar_files}],
-  symbol_list_files = [{symbol_list_files}],
+filegroup(
+    name = "compiler_files",
+    srcs = [{compiler_files}],
+)
+
+filegroup(
+    name = "linker_files",
+    srcs = [{linker_files}],
+)
+
+filegroup(
+    name = "ar_files",
+    srcs = [{ar_files}],
+)
+
+filegroup(
+    name = "all_files",
+    srcs = [
+      ":compiler_files",
+      ":linker_files",
+      ":ar_files",
+    ],
+)
+
+filegroup(
+    name = "empty",
+    srcs = [],
+)
+
+# declare_cc_toolchain(
+#     name = {name},
+#     toolchain_identifier = {name},
+#     toolchain_config = ":toolchain_config",
+#     copts = [{copts}],
+#     linkopts = [{linkopts}],
+#     cxx_builtin_include_directories = [{cxx_builtin_include_directories}],
+#     builtin_library_directories = [{builtin_library_directories}],
+#     compiler_files = ":compiler_files",
+#     # libtool_files = [{libtool_files}],
+#     linker_files = ":linker_files",
+#     ar_files = ":ar_files",
+#     # symbol_list_files = [{symbol_list_files}],
+#     all_files = ":all_files",
+#     linker_files = ":linker_files",
+#     ar_files = ":ar_files",
+#     dwp_files = ":empty",
+#     objcopy_files = ":empty",
+#     strip_files = ":empty",
+#     supports_param_files = 0,
+# )
+
+cc_toolchain(
+    name = "cc_toolchain",
+    visibility = ["//visibility:private"],
+    compiler_files = ":compiler_files",
+    # libtool_files = [{libtool_files}],
+    linker_files = ":linker_files",
+    ar_files = ":ar_files",
+    all_files = ":all_files",
+    toolchain_identifier = "{name}",
+    toolchain_config = ":toolchain_config",
+    dwp_files = ":empty",
+    objcopy_files = ":empty",
+    strip_files = ":empty",
+    supports_param_files = 0,
+)
+
+cc_toolchain_config(
+    name = "toolchain_config",
+    ar = "{ar}",
+    # ar_wrapper = "ar_wrapper",
+    ld = "{ld}",
+    # ld_wrapper = "ld_wrapper",
+    nm = "{nm}",
+    # nm_wrapper = "nm_wrapper",
+    gcc = "{c}",
+    # gcc_wrapper = "c_wrapper",
+    cpp = "{cc}",
+    # cpp_wrapper = "cc_wrapper",
+    objdump = "{objdump}",
+    # objdump_wrapper = "objdump_wrapper",
+    strip = "{strip}",
+    # strip_wrapper = "strip_wrapper",
+    cxx_builtin_include_directories = [{cxx_builtin_include_directories}],
+    builtin_library_directories = [{builtin_library_directories}],
+    toolchain_dir_name = "{toolchain_dir_name}",
+    target = "{target}",
+    # compiler_features = [
+        # Hermetic libraries feature required before import.
+        # "//cc_toolchain/features:hermetic_libraries",
+        # "//cc_toolchain/features:toolchain_import",
+
+        # Toolchain configuration
+        # "//cc_toolchain/features:garbage_collect_symbols",
+        # "//cc_toolchain/features:warnings",
+        # "//cc_toolchain/features:errors",
+        # "//cc_toolchain/features:reproducible",
+        # "//cc_toolchain/features:language",
+        # "//cc_toolchain/features:use_lld",
+        # "//cc_toolchain/features:sysroot",
+        # "//cc_toolchain/features:dbg",
+        # "//cc_toolchain/features:opt",
+        # "//cc_toolchain/features:fastbuild",
+        # "//cc_toolchain/features:position_independent_code",
+        # "//cc_toolchain/features:supports_pic",
+        # "//cc_toolchain/features:startup_libs",
+        # "//cc_toolchain/features:coverage",
+
+        # C++ standard configuration
+        # "//cc_toolchain/features:c++11",
+        # "//cc_toolchain/features:c++14",
+        # "//cc_toolchain/features:c++17",
+        # "//cc_toolchain/features:c++20",
+    # ],
+    # linker = "//bin:ld",
+    # object_dump_tool = "@llvm_project//:bin/llvm-objdump",
+    # symbol_list_tool = "//bin:symbol_list",
+    # libtool = "//bin:libtool",
+    copts = [{copts}],
+    linkopts = [{linkopts}],
+    env = {
+        "TOOLCHAIN_NAME": {toolchain_name},
+    },
+    # targets = targets,
+)
+
+toolchain(
+    name = "toolchain",
+    # exec_compatible_with = [
+    #     "@platforms//cpu:aarch64",
+    #     "@platforms//os:macos",
+    # ],
+    target_compatible_with = [{target_compatible_with}],
+        # "@platforms//cpu:x86_64",
+        # "@platforms//os:linux",
+    toolchain = ":cc_toolchain",
+    toolchain_type = "@rules_cc//cc:toolchain_type",
 )

@@ -1,24 +1,70 @@
 
-def _sysroot_repository_impl(rctx):
-    rctx.file("bin/BUILD", """filegroup(
-    name = "all",
-    srcs = [
-        "c_compiler",
-        "cc_compiler",
-        "ar",
-        "libtool",
-        "symbol_list",
-        "setup.sh",
-    ],
-    visibility = ["//visibility:public"],
+def _cc_toolchain_repository_impl(rctx):
+    result = rctx.download_and_extract(
+        url = rctx.attr.url,
+        sha256 = rctx.attr.sha256,
+        stripPrefix = rctx.attr.strip_prefix,
+    )
+
+    if rctx.attr.sha256 == None and result.success:
+        print("No sha256 provided for %s. Downloaded hash: $s" % (rctx.attr.name, result.sha256))
+
+    toolchain_dir = rctx.attr.toolchain_dir_name
+    toolchain_wrappers = []
+    export_files = []
+
+    for tool in ['objdump', 'strip']:
+        script_path = "%s/%s" % (toolchain_dir, tool)
+
+        _write_unconfigured_command(rctx, script_path, tool)
+
+        _append_tool_wrappers(toolchain_wrappers, export_files, toolchain_dir, tool, script_path)
+
+    for tool in ['c', 'cc', 'ar', 'ld', 'nm']:
+        script_path = "%s/%s" % (toolchain_dir, tool)
+
+        _write_command_wrapper(rctx, script_path,
+            _enrich_with_run_before_script(getattr(rctx.attr, tool), ". $(dirname $0)/setup"),
+            script_dir = "external/%s/%s" % (rctx.attr.name, toolchain_dir))
+
+        _append_tool_wrappers(toolchain_wrappers, export_files, toolchain_dir, tool, script_path)
+
+    toolchain_wrappers.append("""
+filegroup(
+    name = "all_include_files",
+    srcs = glob(["lib/**/*"]),
 )
 
-exports_files(["c_compiler", "cc_compiler", "ar", "libtool", "ld", "symbol_list"])
+filegroup(
+    name = "compiler_files",
+    srcs = [
+        ":c_files",
+        ":cc_files",
+    ],
+)
+
+filegroup(
+    name = "linker_files",
+    srcs = [
+        ":c_files",
+        ":cc_files",
+        ":ar_files",
+        ":ld_files",
+        ":all_include_files",
+    ],
+)
 """)
 
-    # rctx.symlink(rctx.path(Label("@llvm_project//:bin/llvm-ar")), 'bin/ar')
+    directories = rctx.attr.directories.values()
+    env = {}
 
-    rctx.file("bin/setup.sh", """#!/bin/bash
+    env.update({
+        'OS_TOOLCHAIN_PATH': 'external/%s' % rctx.attr.name,
+    })
+    env.update(rctx.attr.directories)
+    env.update(rctx.attr.env)
+
+    rctx.file("%s/setup" % toolchain_dir, """#!/bin/bash
 
 directories=({directories})
 
@@ -28,109 +74,383 @@ done
 
 {env_exports}
 """.format(
-  directories = ' '.join(_quote_list(rctx.attr.directories)),
-  env_exports = '\n'.join(_mk_env_export_list(rctx.attr.env))
-), executable=True)
+        directories = " ".join(_quote_list(directories)),
+        env_exports = "\n".join(_mk_env_export_list(env)),
+    ), executable = True)
 
-    _write_command_wrapper(rctx, "bin/c_compiler", rctx.attr.c_compiler)
-    _write_command_wrapper(rctx, "bin/cc_compiler", rctx.attr.cc_compiler)
-    _write_command_wrapper(rctx, "bin/ar", rctx.attr.ar)
-    _write_command_wrapper(rctx, "bin/libtool", rctx.attr.libtool)
-    _write_command_wrapper(rctx, "bin/symbol_list", rctx.attr.symbol_list)
-    _write_command_wrapper(rctx, "bin/ld", rctx.attr.linker)
+    export_files.append("%s/setup" % toolchain_dir)
 
-    toolchain_files = "@%s//bin:all" % rctx.attr.name
+    toolchain_wrappers.append("""exports_files([%s])""" % _comma_separated_quoted_list(export_files))
+
+    rctx.template(
+        "BUILD",
+        Label("//toolchain:BUILD.cc_toolchain.bazel"),
+        executable = False,
+        substitutions = {
+            "{toolchain_wrappers}": '\n'.join(toolchain_wrappers),
+        },
+    )
+
+def _append_tool_wrappers(toolchain_wrappers, export_files, toolchain_dir, tool, script_path):
+    export_files.append(script_path)
+
+    toolchain_wrappers.append("""sh_binary(
+    name = "{tool}",
+    srcs = ["{script_path}"],
+    data = ["{toolchain_dir}/setup"],
+)
+""".format(
+    tool = tool,
+    script_path = script_path,
+    toolchain_dir = toolchain_dir,
+))
+
+    toolchain_wrappers.append("""
+filegroup(
+    name = "{tool}_files",
+    srcs = ["{script_path}", "{toolchain_dir}/setup"],
+)
+    """.format(
+        tool = tool,
+        script_path = script_path,
+        toolchain_dir = toolchain_dir,
+    ))
+
+
+def _enrich_with_run_before_script(command_desc, script):
+    return {
+        "executable": command_desc["executable"],
+        "run_before": "%s && %s" % (command_desc.get("run_before") or ':', script),
+        "args": command_desc.get("args") or "",
+    }
+
+_cc_toolchain_repository = repository_rule(
+    implementation = _cc_toolchain_repository_impl,
+    attrs = {
+        "c": attr.string_dict(mandatory = True),
+        "cc": attr.string_dict(mandatory = True),
+        "ar": attr.string_dict(mandatory = True),
+        "ld": attr.string_dict(mandatory = True),
+        "nm": attr.string_dict(mandatory = True),
+        "directories": attr.string_dict(mandatory = False, default = {}),
+        "env": attr.string_dict(mandatory = False, default = {}),
+        "url": attr.string(mandatory = True),
+        "sha256": attr.string(mandatory = False),
+        "strip_prefix": attr.string(mandatory = False, default = ""),
+        "toolchain_dir_name": attr.string(mandatory = True),
+        # "targets": attr.string_dict(mandatory = False, default = {}),
+    },
+    doc = "A repository rule for a sysroot.",
+)
+
+def cc_toolchain_config(
+    name,
+    c,
+    cc,
+    ar,
+    os_archives = [],
+    targets = [],
+    env = {},
+    directories = {},
+):
+    os_repos = {}
+    toolchain_dir_name = "%s_bin" % name
+
+    for os_name in os_archives:
+        os_archive = os_archives[os_name]
+        os_repo_name = _format_os_repo_name(name, os_name)
+
+        os_repos.update({
+            os_name: os_repo_name,
+        })
+
+        _cc_toolchain_repository(
+            name = os_repo_name,
+            toolchain_dir_name = toolchain_dir_name,
+            c = _mk_command_desc(c),
+            cc = _mk_command_desc(cc),
+            ar = _mk_command_desc(ar),
+            ld = _mk_failing_desc('ld'),
+            nm = _mk_failing_desc('nm'),
+            url = os_archive['url'],
+            sha256 = os_archive.get('sha256'),
+            strip_prefix = os_archive.get('strip_prefix'),
+            directories = directories,
+            env = env,
+            # targets = targets,
+        )
+
+    _cc_toolchain_select_host(
+        name = name,
+        os_repos = os_repos,
+        toolchain_dir_name = toolchain_dir_name,
+    )
+
+def _cc_toolchain_select_host_impl(rctx):
+    os_repo_name = None
+    os_name = '%s:%s' % (rctx.os.name, rctx.os.arch)
+    toolchain_dir_name = rctx.attr.toolchain_dir_name
+
+    if os_name in rctx.attr.os_repos:
+        os_repo_name = rctx.attr.os_repos[os_name]
+    elif rctx.os.name in rctx.attr.os_repos:
+        os_repo_name = rctx.attr.os_repos[rctx.os.name]
+    else:
+        fail("No os archive found for %s" % os_name)
+
+    rctx.file("BUILD", """package(default_visibility = ["//visibility:public"])
+
+alias(
+    name = "c",
+    actual = "@{os_repo_name}//:c",
+)
+
+alias(
+    name = "cc",
+    actual = "@{os_repo_name}//:cc",
+)
+
+alias(
+    name = "ar",
+    actual = "@{os_repo_name}//:ar",
+)
+
+alias(
+    name = "ld",
+    actual = "@{os_repo_name}//:ld",
+)
+
+alias(
+    name = "nm",
+    actual = "@{os_repo_name}//:nm",
+)
+
+alias(
+    name = "objdump",
+    actual = "@{os_repo_name}//:objdump",
+)
+
+alias(
+    name = "strip",
+    actual = "@{os_repo_name}//:strip",
+)
+
+alias(
+    name = "compiler_files",
+    actual = "@{os_repo_name}//:compiler_files",
+)
+
+alias(
+    name = "ar_files",
+    actual = "@{os_repo_name}//:ar_files",
+)
+
+alias(
+    name = "linker_files",
+    actual = "@{os_repo_name}//:linker_files",
+)
+
+alias(
+    name = "{toolchain_dir_name}/ar",
+    actual = "@{os_repo_name}//:{toolchain_dir_name}/ar",
+)
+
+alias(
+    name = "{toolchain_dir_name}/c",
+    actual = "@{os_repo_name}//:{toolchain_dir_name}/c",
+)
+
+alias(
+    name = "{toolchain_dir_name}/cc",
+    actual = "@{os_repo_name}//:{toolchain_dir_name}/cc",
+)
+
+alias(
+    name = "{toolchain_dir_name}/ld",
+    actual = "@{os_repo_name}//:{toolchain_dir_name}/ld",
+)
+
+alias(
+    name = "{toolchain_dir_name}/nm",
+    actual = "@{os_repo_name}//:{toolchain_dir_name}/nm",
+)
+
+alias(
+    name = "all_include_files",
+    actual = "@{os_repo_name}//:all_include_files",
+)
+""".format(
+    os_repo_name = os_repo_name,
+    toolchain_dir_name = toolchain_dir_name,
+))
+
+def _format_os_repo_name(name, os_name):
+    return "%s_%s" % (name, os_name.replace(' ', '_').replace(":", "_"))
+
+_cc_toolchain_select_host = repository_rule(
+    implementation = _cc_toolchain_select_host_impl,
+    attrs = {
+        "os_repos": attr.string_dict(mandatory = True),
+        "toolchain_dir_name": attr.string(mandatory = True),
+    },
+    doc = "A repository rule for a sysroot.",
+)
+
+def cc_toolchain_targets(c = None, cc = None, ar = None, env = {}):
+    pass
+
+def cc_include_targets(c = None, cc = None, ar = None, env = {}):
+    pass
+
+###########
+
+TOOL_TO_ENV = {
+    "c": "GCC_TOOL_PATH",
+    "cc": "CPP_TOOL_PATH",
+    "ld": "LD_TOOL_PATH",
+    "ar": "AR_TOOL_PATH",
+    "nm": "NN_TOOL_PATH",
+    "objdump": "OBJDUMP_TOOL_PATH",
+    "strip": "STRIP_TOOL_PATH",
+}
+
+def _sysroot_repository_impl(rctx):
+    toolchain = rctx.attr.toolchain
+    toolchain_dir_name = rctx.attr.toolchain_dir_name
+
+    for tool in ['c', 'cc', 'ar', 'ld', 'nm', 'objdump', 'strip']:
+        script_path = "%s/%s" % (toolchain_dir_name, tool)
+
+        _write_command_invoker(rctx, script_path, TOOL_TO_ENV[tool])
 
     rctx.template(
         "BUILD",
         Label("//toolchain:BUILD.sysroot.bazel"),
         executable = False,
         substitutions = {
-          "{name}": _quote(rctx.attr.name),
-          "{copts}": ", ".join(_quote_list(rctx.attr.copts)),
-          "{linkopts}": ", ".join(_quote_list(rctx.attr.linkopts)),
-          "{cxx_builtin_include_directories}": ", ".join(_quote_list(rctx.attr.cxx_builtin_include_directories)),
-          "{builtin_library_directories}": ", ".join(_quote_list(rctx.attr.builtin_library_directories)),
-          "{c_compiler_files}": ", ".join(_quote_list(depset([toolchain_files, rctx.attr.c_compiler['executable'], rctx.attr.cc_compiler['executable']] + rctx.attr.c_compiler_files).to_list())),
-          "{libtool_files}": ", ".join(_quote_list(depset([toolchain_files, rctx.attr.libtool['executable']] + rctx.attr.libtool_files).to_list())),
-          "{linker_files}": ", ".join(_quote_list(depset([toolchain_files, rctx.attr.linker['executable']] + rctx.attr.linker_files).to_list())),
-          "{ar_files}": ", ".join(_quote_list(depset([toolchain_files, rctx.attr.ar['executable']] + rctx.attr.ar_files).to_list())),
-          "{symbol_list_files}": ", ".join(_quote_list([toolchain_files, rctx.attr.symbol_list['executable']])),
-          "{targets}": str(rctx.attr.targets),
+            "{name}": _quote(rctx.attr.name),
+            "{toolchain_dir_name}": rctx.attr.toolchain_dir_name,
+            "{target}": rctx.attr.target,
+            "{copts}": _comma_separated_quoted_list(rctx.attr.copts),
+            "{linkopts}": _comma_separated_quoted_list(rctx.attr.linkopts),
+            "{cxx_builtin_include_directories}": _comma_separated_quoted_list(rctx.attr.cxx_builtin_include_directories),
+            "{builtin_library_directories}": _comma_separated_quoted_list(rctx.attr.builtin_library_directories),
+            "{c}": "%s//:c" % (toolchain),
+            "{cc}": "%s//:cc" % (toolchain),
+            "{ar}": "%s//:ar" % (toolchain),
+            "{ld}": "%s//:ld" % (toolchain),
+            "{nm}": "%s//:nm" % (toolchain),
+            "{objdump}": "%s//:objdump" % (toolchain),
+            "{strip}": "%s//:strip" % (toolchain),
+            "{compiler_files}": _comma_separated_quoted_list([
+                ":%s/%s" % (toolchain_dir_name, 'c'),
+                ":%s/%s" % (toolchain_dir_name, 'cc'),
+                "%s//:compiler_files" % toolchain,
+            ] + rctx.attr.include_files),
+            # "{libtool_files}": ", ".join(_quote_list(depset([toolchain_files, rctx.attr.libtool["executable"]] + rctx.attr.libtool_files).to_list())),
+            "{linker_files}": _comma_separated_quoted_list([
+                ":%s/%s" % (toolchain_dir_name, 'c'),
+                ":%s/%s" % (toolchain_dir_name, 'cc'),
+                "%s//:linker_files" % rctx.attr.toolchain,
+            ]),
+            "{ar_files}": _comma_separated_quoted_list(["%s//:ar_files" % rctx.attr.toolchain]),
+            # "{symbol_list_files}": ", ".join(_quote_list([toolchain_files, rctx.attr.symbol_list["executable"]])),
+            "{target_compatible_with}": _comma_separated_quoted_list(rctx.attr.target_compatible_with),
+            "{toolchain_name}": _quote(rctx.attr.toolchain.lstrip('@')),
         },
     )
 
 _sysroot_repository = repository_rule(
     implementation = _sysroot_repository_impl,
     attrs = {
-      "c_compiler": attr.string_dict(mandatory=True),
-      "cc_compiler": attr.string_dict(mandatory=True),
-      "libtool": attr.string_dict(mandatory=True),
-      "ar": attr.string_dict(mandatory=True),
-      "linker": attr.string_dict(mandatory=True),
-      "symbol_list": attr.string_dict(mandatory=True),
-
-      "c_compiler_files": attr.string_list(mandatory=False, default = []),
-      "libtool_files": attr.string_list(mandatory=False, default = []),
-      "linker_files": attr.string_list(mandatory=False, default = []),
-      "ar_files": attr.string_list(mandatory=False, default = []),
-
-      "copts": attr.string_list(mandatory=False, default=[]),
-      "linkopts": attr.string_list(mandatory=False, default=[]),
-
-      "cxx_builtin_include_directories": attr.string_list(mandatory=False, default=[]),
-      "builtin_library_directories": attr.string_list(mandatory=False, default=[]),
-
-      "directories": attr.string_list(mandatory=False, default=[]),
-      "env": attr.string_dict(mandatory=False, default={}),
-      "targets": attr.string_dict(mandatory=False, default={}),
+        "target": attr.string(mandatory = True),
+        "toolchain": attr.string(mandatory = True),
+        "toolchain_dir_name": attr.string(mandatory = True),
+        "include_files": attr.string_list(mandatory = False, default = []),
+        "copts": attr.string_list(mandatory = False, default = []),
+        "linkopts": attr.string_list(mandatory = False, default = []),
+        "cxx_builtin_include_directories": attr.string_list(mandatory = False, default = []),
+        "builtin_library_directories": attr.string_list(mandatory = False, default = []),
+        "target_compatible_with": attr.label_list(mandatory = False, default = []),
     },
     doc = "A repository rule for a sysroot.",
 )
 
 def register_cc_toolchain(
-  name,
-  c_compiler,
-  cc_compiler,
-  linker,
-  libtool,
-  ar,
-  symbol_list,
-  copts = [],
-  linkopts = [],
-  cxx_builtin_include_directories = [],
-  builtin_library_directories = [],
-  directories = [],
-  env = {},
-  targets = {},
+    name,
+    target,
+    toolchain,
+    target_compatible_with,
+    include_files = [],
+    copts = [],
+    linkopts = [],
+    cxx_builtin_include_directories = [],
+    builtin_library_directories = [],
 ):
-  _sysroot_repository(
-    name = name,
-    c_compiler = _mk_command_desc(c_compiler),
-    cc_compiler = _mk_command_desc(cc_compiler),
-    ar = _mk_command_desc(ar),
-    linker = _mk_command_desc(linker),
-    libtool = _mk_command_desc(libtool),
-    symbol_list = _mk_command_desc(symbol_list),
-    c_compiler_files = c_compiler.get('files') or [],
-    libtool_files = libtool.get('files') or [],
-    linker_files = linker.get('files') or [],
-    ar_files = ar.get('files') or [],
-    copts = copts,
-    linkopts = linkopts,
-    cxx_builtin_include_directories = cxx_builtin_include_directories,
-    builtin_library_directories = builtin_library_directories,
-    directories = directories,
-    env = env,
-    targets = targets,
-  )
+    toolchain_dir_name = "%s_bin" % toolchain.lstrip('@')
 
-  native.register_toolchains("@%s//:toolchain" % name)
+    _sysroot_repository(
+        name = name,
+        toolchain = toolchain,
+        toolchain_dir_name = toolchain_dir_name,
+        copts = copts,
+        linkopts = linkopts,
+        cxx_builtin_include_directories = cxx_builtin_include_directories,
+        builtin_library_directories = builtin_library_directories,
+        target = target,
+        target_compatible_with = target_compatible_with,
+        include_files = include_files,
+    )
 
-def _write_command_wrapper(rctx, filepath, command_desc):
-    run_before = ''
+    native.register_toolchains("@%s//:toolchain" % name)
 
-    if 'run_before' in command_desc:
+def _write_command_invoker(rctx, filepath, env_var):
+    rctx.file(filepath, """#!/bin/bash
+
+set -euo pipefail
+
+# echo "== Running {command_env} $@"
+
+{command_env} $@""".format(
+    command_env = "$%s" % env_var,
+))
+
+def _write_command_wrapper(rctx, filepath, command_desc, script_dir = ""):
+    run_before = ""
+
+    if "run_before" in command_desc:
+        run_before = "{} &&".format(run_before)
+
+    rctx.file(filepath, """#!/bin/bash
+
+EXECUTABLE={executable}
+
+# echo "== Running $EXECUTABLE {args} $@"
+
+set -euo pipefail
+
+{run_before} && $EXECUTABLE {args} $@
+""".format(
+        executable = rctx.path(command_desc["executable"]),
+        run_before = command_desc["run_before"],
+        args = command_desc.get("args") or "",
+        script_dir = script_dir,
+    ), executable = True)
+
+def _write_unconfigured_command(rctx, filepath, command, script_dir = ""):
+    rctx.file(filepath, """#!/bin/bash
+
+echo "No {command} command configured"
+
+exit 1
+""".format(
+        command = command,
+    ), executable = True)
+
+def _write_command_label_wrapper(rctx, filepath, command_desc):
+    run_before = ""
+
+    if "run_before" in command_desc:
         run_before = "{} &&".format(run_before)
 
     rctx.file(filepath, """#!/bin/bash
@@ -144,33 +464,50 @@ set -euo pipefail
 
 {run_before} && $EXECUTABLE {args} $@
 """.format(
-  executable = rctx.path(Label(command_desc['executable'])),
-  run_before = command_desc['run_before'],
-  args = command_desc.get('args') or '',
-), executable=True)
+        executable = rctx.path(Label(command_desc["executable"])),
+        run_before = command_desc["run_before"],
+        args = command_desc.get("args") or "",
+    ), executable = True)
 
 def _mk_command_desc(command_input):
-  return  {
-    'executable': command_input['executable'],
-    'run_before': command_input.get('run_before') or ':',
-    'args': ' '.join(command_input.get('args') or []),
-  }
+    return {
+        "executable": command_input["executable"],
+        "run_before": command_input.get("run_before") or ":",
+        "args": " ".join(command_input.get("args") or []),
+    }
+
+def _mk_failing_desc(name):
+    return {
+        "executable": name,
+        "run_before": "echo 'No %s command configured'" % name,
+    }
 
 def _mk_env_export_list(env):
-  result = []
+    result = []
 
-  for name in env:
-      result.append('export %s="%s"' % (name, env[name]))
+    for name in env:
+        result.append('export %s="%s"' % (name, env[name]))
 
-  return result
+    return result
+
+def _comma_separated_quoted_list(list):
+  return ", ".join(_quoted_label_list(list))
+
+def _quoted_label_list(list):
+    quoted = []
+
+    for item in list:
+        quoted.append(_quote(str(item)))
+
+    return quoted
 
 def _quote_list(list):
-  quoted = []
+    quoted = []
 
-  for item in list:
-    quoted.append(_quote(item))
+    for item in list:
+        quoted.append(_quote(item))
 
-  return quoted
+    return quoted
 
 def _quote(s):
     return "'" + s.replace("'", "'\\''") + "'"

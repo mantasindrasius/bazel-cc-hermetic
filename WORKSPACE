@@ -15,7 +15,7 @@ http_archive(
 
 load("@hermetic_cc_toolchain//toolchain:defs.bzl", zig_toolchains = "toolchains")
 
-load("//toolchain:toolchain.bzl", "register_cc_toolchain")
+load("//toolchain:toolchain.bzl", "cc_toolchain_config", "cc_toolchain_targets", "cc_include_targets", "register_cc_toolchain")
 
 # # Plain zig_toolchains() will pick reasonable defaults. See
 # # toolchain/defs.bzl:toolchains on how to change the Zig SDK version and
@@ -183,106 +183,93 @@ load("//toolchain:toolchain.bzl", "register_cc_toolchain")
 # """
 # )
 
-http_archive(
-  name = "zig_cc",
-  url = "https://ziglang.org/download/0.11.0/zig-macos-x86_64-0.11.0.tar.xz",
-  sha256 = "1c1c6b9a906b42baae73656e24e108fd8444bb50b6e8fd03e9e7a3f8b5f05686",
-  strip_prefix = "zig-macos-x86_64-0.11.0",
-  build_file_content = """package(default_visibility = ["//visibility:public"])
-
-
-filegroup(
-    name = "includes",
-    srcs = glob([
-      "lib/libcxx/include/**",
-      "lib/libcxxabi/include/**",
-      "lib/include/**",
-      "lib/libc/include/x86_64-linux-gnu/**",
-      "lib/libc/include/generic-glibc/**",
-      "lib/libc/include/x86-linux-any/**",
-      "lib/libc/include/any-linux-any/**",
-    ]),
+cc_toolchain_config(
+    name = "zig_cc",
+    os_archives = {
+        "mac os x:aarch64": {
+            "url": "https://ziglang.org/download/0.11.0/zig-macos-aarch64-0.11.0.tar.xz",
+            "sha256": "c6ebf927bb13a707d74267474a9f553274e64906fd21bf1c75a20bde8cadf7b2",
+            "strip_prefix": "zig-macos-aarch64-0.11.0",
+        },
+        "mac os x:x86_64": {
+            "url": "https://ziglang.org/download/0.11.0/zig-macos-x86_64-0.11.0.tar.xz",
+            "sha256": "1c1c6b9a906b42baae73656e24e108fd8444bb50b6e8fd03e9e7a3f8b5f05686",
+            "strip_prefix": "zig-macos-x86_64-0.11.0",
+        },
+        "linux:x86_64": {
+            "url": "https://ziglang.org/download/0.11.0/zig-linux-x86_64-0.11.0.tar.xz",
+            "sha256": "2d00e789fec4f71790a6e7bf83ff91d564943c5ee843c5fd966efc474b423047",
+            "strip_prefix": "zig-linux-x86_64-0.11.0",
+        },
+    },
+    c = {
+        "executable": "zig",
+        "args": ["cc"],
+    },
+    cc = {
+        "executable": "zig",
+        "args": ["c++"],
+    },
+    ar = {
+        "executable": "zig",
+        "args": ["ar"],
+    },
+    directories = {
+        "XDG_DATA_HOME": "$TMPDIR/$TOOLCHAIN_NAME/xdg_data_home",
+        "ZIG_LOCAL_CACHE_DIR": "$TMPDIR/$TOOLCHAIN_NAME/zig_cache",
+        "ZIG_GLOBAL_CACHE_DIR": "$TMPDIR/$TOOLCHAIN_NAME/zig_global_cache",
+    },
+    env = {
+        "ZIG_LIB_DIR": "$OS_TOOLCHAIN_PATH/lib",
+        "GCC_INSTALL_PREFIX": "$OS_TOOLCHAIN_PATH",
+    },
+    targets = [
+        cc_include_targets()
+    ],
 )
 
-filegroup(
-  name = "all",
-  srcs = glob(["**"]),
-)
-"""
-)
+# cc_toolchain_config(
+#     name = "llvm_cc",
+#     os_archives = {
+#         "mac os x:aarch64": {
+#             "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-17.0.6/clang+llvm-17.0.6-arm64-apple-darwin22.0.tar.xz",
+#             # "sha256": "6b45be6c0483b7ee3f63981678093b731fd9f4ea6987b4ceb6efde21890ffca7",
+#             "strip_prefix": "clang+llvm-17.0.6-arm64-apple-darwin22.0",
+#         },
+#     },
+#     c = {
+#         "executable": "bin/clang",
+#     },
+#     cc = {
+#         "executable": "bin/clang++",
+#     },
+#     ar = {
+#         "executable": "bin/llvm-ar",
+#     },
+#     targets = [
+#         cc_include_targets()
+#     ],
+# )
 
 register_cc_toolchain(
-  name = "linux_x86_64_zig_toolchain",
-  directories = ["$TMPDIR/$TOOLCHAIN_NAME/xdg_data_home"],
-  targets = {
-    "default": "x86_64-linux-gnu.2.28",
-  },
-  env = {
-    "XDG_DATA_HOME": "$TMPDIR/$TOOLCHAIN_NAME/xdg_data_home",
-    "ZIG_LIB_DIR": "external/zig_cc/lib",
-    "GCC_INSTALL_PREFIX": "external/zig_cc",
-    "ZIG_LOCAL_CACHE_DIR": "/tmp/zig_cache",
-    "ZIG_GLOBAL_CACHE_DIR": "/tmp/zig_cache",
-  },
-  c_compiler = {
-    "executable": "@zig_cc//:zig",
-    "args": ["cc"],
-    "files": [
-      "@zig_cc//:all",
-      # "@gcc_glibc_x86_64//:all"
+    name = "cc_target_linux_x86_64",
+    target = "x86_64-linux-gnu.2.28",
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
     ],
-  },
-  cc_compiler = {
-    "executable": "@zig_cc//:zig",
-    "args": ["c++"],
-    "files": [
-      "@zig_cc//:includes",
-      # "@gcc_glibc_x86_64//:all"
-      # "@gcc_glibc_x86_64//:compiler_files"
+    toolchain = "@zig_cc",
+    include_files = ["@zig_cc//:all_include_files"],
+    cxx_builtin_include_directories = [
+        "external/zig_cc/lib/libcxx/include",
+        "external/zig_cc/lib/libcxxabi/include",
+        "external/zig_cc/lib/include",
+        "external/zig_cc/lib/libc/include/x86_64-linux-gnu",
+        "external/zig_cc/lib/libc/include/generic-glibc",
+        "external/zig_cc/lib/libc/include/x86-linux-any",
+        "external/zig_cc/lib/libc/include/any-linux-any",
     ],
-  },
-  linker = {
-    "executable": "@zig_cc//:zig",
-    "args": ["lib"],
-  },
-  libtool = {
-    "executable": "@zig_cc//:zig",
-    "args": ["dlltool"],
-  },
-  ar = {
-    "executable": "@zig_cc//:zig",
-    "args": ["ar"],
-    "files": [
-      "@zig_cc//:all",
-    ],
-  },
-  symbol_list = {
-    "executable": "@zig_cc//:zig",
-  },
-  linkopts = [
-    "-v",
-    "-target", "x86_64-linux-gnu.2.28",
-  ],
-  copts = [
-    # "-v",
-    # "-nostdlibinc",
-    # "--gcc-install-dir", "external/zig_cc/",
-      # "-I", "external/macosx_sdk/usr/include/c++/v1",
-      # "-I", "external/macosx_sdk/usr/include/",
-      # "-I", "external/macosx_sdk/System/Library/Frameworks/Kernel.framework/Versions/A/Headers/",
-  ],
-  cxx_builtin_include_directories = [
-    "external/zig_cc/lib/libcxx/include",
-    "external/zig_cc/lib/libcxxabi/include",
-    "external/zig_cc/lib/include",
-    "external/zig_cc/lib/libc/include/x86_64-linux-gnu",
-    "external/zig_cc/lib/libc/include/generic-glibc",
-    "external/zig_cc/lib/libc/include/x86-linux-any",
-    "external/zig_cc/lib/libc/include/any-linux-any",
-  ],
-  builtin_library_directories = [
-    # "external/macosx_sdk/usr/lib/",
-  ],
+    builtin_library_directories = [],
 )
 
 # http_archive(
