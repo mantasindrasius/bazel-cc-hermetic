@@ -231,29 +231,6 @@ cc_toolchain_config(
     ],
 )
 
-# cc_toolchain_config(
-#     name = "llvm_cc",
-#     os_archives = {
-#         "mac os x:aarch64": {
-#             "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-17.0.6/clang+llvm-17.0.6-arm64-apple-darwin22.0.tar.xz",
-#             # "sha256": "6b45be6c0483b7ee3f63981678093b731fd9f4ea6987b4ceb6efde21890ffca7",
-#             "strip_prefix": "clang+llvm-17.0.6-arm64-apple-darwin22.0",
-#         },
-#     },
-#     c = {
-#         "executable": "bin/clang",
-#     },
-#     cc = {
-#         "executable": "bin/clang++",
-#     },
-#     ar = {
-#         "executable": "bin/llvm-ar",
-#     },
-#     targets = [
-#         cc_include_targets()
-#     ],
-# )
-
 register_cc_toolchain(
     name = "cc_target_linux_x86_64",
     target = "x86_64-linux-gnu",
@@ -274,6 +251,43 @@ register_cc_toolchain(
     ],
     builtin_library_directories = [],
     # linkopts = ['-v'],
+)
+
+cc_toolchain_config(
+    name = "llvm_cc",
+    os_archives = {
+        "mac os x:aarch64": {
+            "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-17.0.6/clang+llvm-17.0.6-arm64-apple-darwin22.0.tar.xz",
+            "sha256": "1264eb3c2a4a6d5e9354c3e5dc5cb6c6481e678f6456f36d2e0e566e9400fcad",
+            "strip_prefix": "clang+llvm-17.0.6-arm64-apple-darwin22.0",
+        },
+    },
+    c = {
+        "executable": "bin/clang",
+    },
+    cc = {
+        "executable": "bin/clang++",
+    },
+    ar = {
+        "executable": "bin/llvm-ar",
+    },
+    targets = [
+        # cc_include_targets()
+    ],
+)
+
+register_cc_toolchain(
+    name = "cc_target_wasm32",
+    target = "wasm32",
+    target_compatible_with = [
+        "@platforms//cpu:wasm32",
+    ],
+    toolchain = "@llvm_cc",
+    # include_files = ["@zig_cc//:x86_64-linux-gnu_includes"],
+    cxx_builtin_include_directories = [],
+    builtin_library_directories = [],
+    copts = ['-Os', '-nostdlib'],
+    linkopts = ['-v'],
 )
 
 # http_archive(

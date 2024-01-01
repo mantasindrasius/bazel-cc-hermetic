@@ -27,6 +27,11 @@ cc_binary(
 )
 
 cc_binary(
+  name = "hello_world_wasm",
+  srcs = ["hello_world_wasm.cc"],
+)
+
+cc_binary(
     name = "hello_esp32",
     srcs = ["hello_esp32.cc"],
     visibility = ["//visibility:public"],
@@ -38,5 +43,12 @@ platform(
     constraint_values = [
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
+    ],
+)
+
+platform(
+    name = "wasm32",
+    constraint_values = [
+        "@platforms//cpu:wasm32",
     ],
 )

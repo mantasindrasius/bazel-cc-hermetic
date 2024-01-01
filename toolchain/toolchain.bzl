@@ -113,9 +113,11 @@ filegroup(
 
 directories=({directories})
 
-for directory in "${{directories[@]}}"; do
-  mkdir -p "$directory"
-done
+if [ ${{#directories[@]}} -gt 0 ]; then
+    for directory in "${{directories[@]}}"; do
+        mkdir -p "$directory"
+    done
+fi
 
 {env_exports}
 """.format(
