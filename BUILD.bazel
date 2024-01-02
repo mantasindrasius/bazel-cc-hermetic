@@ -1,4 +1,5 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+load("//toolchain:wasm_adapter.bzl", "wasm_adapter")
 
 cc_binary(
     name = "hello_world",
@@ -27,8 +28,8 @@ cc_binary(
 )
 
 cc_binary(
-  name = "hello_world_wasm",
-  srcs = ["hello_world_wasm.cc"],
+    name = "hello_world_wasm",
+    srcs = ["hello_world_wasm.cc"],
 )
 
 cc_binary(
@@ -51,4 +52,9 @@ platform(
     constraint_values = [
         "@platforms//cpu:wasm64",
     ],
+)
+
+wasm_adapter(
+    name = "hello_world_wasm_adapt",
+    dep = ":hello_world_wasm",
 )

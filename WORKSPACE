@@ -296,8 +296,8 @@ register_cc_toolchain(
     linker_files = ["@llvm_cc//:libraries"],
     cxx_builtin_include_directories = [],
     builtin_library_directories = [],
-    copts = ['-Os'],
-    linkopts = ['-nostdlib', '-Wl,--no-entry'],
+    copts = ['-v', '-Os'],
+    linkopts = ['-v', '-nostdlib', '-Wl,--no-entry'],
     # linkopts = ['-lc++', '-lc++abi', '-lc', '-lm', '-lcrt1.o'],
 )
 
