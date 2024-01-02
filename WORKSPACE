@@ -15,7 +15,13 @@ http_archive(
 
 load("@hermetic_cc_toolchain//toolchain:defs.bzl", zig_toolchains = "toolchains")
 
-load("//toolchain:toolchain.bzl", "cc_toolchain_config", "cc_toolchain_targets", "cc_include_target_selectors", "register_cc_toolchain")
+load("//toolchain:toolchain.bzl",
+    "cc_toolchain_config",
+    "cc_toolchain_targets",
+    "cc_include_target_selectors",
+    "register_cc_toolchain",
+    "cc_libs_target_selectors",
+)
 
 # # Plain zig_toolchains() will pick reasonable defaults. See
 # # toolchain/defs.bzl:toolchains on how to change the Zig SDK version and
@@ -272,22 +278,27 @@ cc_toolchain_config(
         "executable": "bin/llvm-ar",
     },
     targets = [
-        # cc_include_targets()
+        cc_libs_target_selectors(),
+    ],
+    export_targets = [
+        "libraries",
     ],
 )
 
 register_cc_toolchain(
-    name = "cc_target_wasm32",
-    target = "wasm32",
+    name = "cc_target_wasm64",
+    target = "wasm64",
     target_compatible_with = [
-        "@platforms//cpu:wasm32",
+        "@platforms//cpu:wasm64",
     ],
     toolchain = "@llvm_cc",
     # include_files = ["@zig_cc//:x86_64-linux-gnu_includes"],
+    linker_files = ["@llvm_cc//:libraries"],
     cxx_builtin_include_directories = [],
     builtin_library_directories = [],
-    copts = ['-Os', '-nostdlib'],
-    linkopts = ['-v'],
+    copts = ['-Os'],
+    linkopts = ['-nostdlib', '-Wl,--no-entry'],
+    # linkopts = ['-lc++', '-lc++abi', '-lc', '-lm', '-lcrt1.o'],
 )
 
 # http_archive(

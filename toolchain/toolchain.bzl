@@ -13,6 +13,15 @@ def _cc_toolchain_repository_impl(rctx):
     toolchain_wrappers = []
     export_files = []
 
+    toolchain_wrappers.append("""sh_binary(
+    name = "setup",
+    srcs = ["{toolchain_dir}/setup"],
+)""".format(
+    toolchain_dir = toolchain_dir,
+))
+
+    export_files.append("%s/setup" % (toolchain_dir))
+
     for tool in ['objdump', 'strip']:
         script_path = "%s/%s" % (toolchain_dir, tool)
 
@@ -119,10 +128,13 @@ if [ ${{#directories[@]}} -gt 0 ]; then
     done
 fi
 
+export TOOLCHAIN_NAME="${{TOOLCHAIN_NAME:-{name}}}"
+
 {env_exports}
 """.format(
         directories = " ".join(_quote_list(directories)),
         env_exports = "\n".join(_mk_env_export_list(env)),
+        name = rctx.attr.name,
     ), executable = True)
 
     export_files.append("%s/setup" % toolchain_dir)
@@ -144,12 +156,12 @@ def _append_tool_wrappers(toolchain_wrappers, export_files, toolchain_dir, tool,
     toolchain_wrappers.append("""sh_binary(
     name = "{tool}",
     srcs = ["{script_path}"],
-    data = ["{toolchain_dir}/setup"],
+    data = [":setup"],
 )
 """.format(
     tool = tool,
     script_path = script_path,
-    toolchain_dir = toolchain_dir,
+    # toolchain_dir = toolchain_dir,
 ))
 
     toolchain_wrappers.append("""
@@ -402,6 +414,16 @@ def cc_include_target_selectors():
         )
     ]
 
+def cc_libs_target_selectors():
+    return [
+        struct(
+            name = "libraries",
+            glob = [
+                "lib/**/*.a",
+            ],
+        ),
+    ]
+
 def _resolve_selected_targets(rctx):
     parts = []
 
@@ -512,7 +534,7 @@ def _sysroot_repository_impl(rctx):
                 ":%s/%s" % (toolchain_dir_name, 'c'),
                 ":%s/%s" % (toolchain_dir_name, 'cc'),
                 "%s//:linker_files" % rctx.attr.toolchain,
-            ]),
+            ] + rctx.attr.linker_files),
             "{ar_files}": _comma_separated_quoted_list(["%s//:ar_files" % rctx.attr.toolchain]),
             # "{symbol_list_files}": ", ".join(_quote_list([toolchain_files, rctx.attr.symbol_list["executable"]])),
             "{target_compatible_with}": _comma_separated_quoted_list(rctx.attr.target_compatible_with),
@@ -527,6 +549,7 @@ _sysroot_repository = repository_rule(
         "toolchain": attr.string(mandatory = True),
         "toolchain_dir_name": attr.string(mandatory = True),
         "include_files": attr.string_list(mandatory = False, default = []),
+        "linker_files": attr.string_list(mandatory = False, default = []),
         "copts": attr.string_list(mandatory = False, default = []),
         "linkopts": attr.string_list(mandatory = False, default = []),
         "cxx_builtin_include_directories": attr.string_list(mandatory = False, default = []),
@@ -542,6 +565,7 @@ def register_cc_toolchain(
     toolchain,
     target_compatible_with,
     include_files = [],
+    linker_files = [],
     copts = [],
     linkopts = [],
     cxx_builtin_include_directories = [],
@@ -560,6 +584,7 @@ def register_cc_toolchain(
         target = target,
         target_compatible_with = target_compatible_with,
         include_files = include_files,
+        linker_files = linker_files,
     )
 
     native.register_toolchains("@%s//:toolchain" % name)
@@ -585,7 +610,8 @@ def _write_command_wrapper(rctx, filepath, command_desc, script_dir = ""):
 
 EXECUTABLE={executable}
 
-# echo "== Running $EXECUTABLE {args} $@"
+# echo "== Running" $EXECUTABLE "{args} $@" "from" $PWD
+# echo "== Script" $(dirname $0)
 
 set -euo pipefail
 

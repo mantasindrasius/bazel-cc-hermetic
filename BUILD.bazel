@@ -47,8 +47,8 @@ platform(
 )
 
 platform(
-    name = "wasm32",
+    name = "wasm64",
     constraint_values = [
-        "@platforms//cpu:wasm32",
+        "@platforms//cpu:wasm64",
     ],
 )
