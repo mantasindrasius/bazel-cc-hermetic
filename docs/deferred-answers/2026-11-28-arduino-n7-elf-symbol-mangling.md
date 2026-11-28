@@ -4,8 +4,12 @@
 **Source:** `docs/1-WIP/2026-11-28-arduino-n7-arduino-stm32duino.md` (PR #28, stack `#arduino` node 7/8)
 **Asked by:** `/green` row 3 — n7 implementer
 **Touches:** `examples/arduino_stm32/BUILD.bazel` (`sketch_elf_test` args)
-**Status:** Awaiting supervisor
+**Status:** Answered
 **Decision:** b) expect the C-linkage names (`setup`, `loop`) — the binary the red test asked for is correct; the expectation was written for the ESP cores' mangling
+
+## Supervisor review
+**Decision:** Answered → correct the expected symbols to the unmangled `setup`/`loop`. **Reviewed by:** /yolo-pr-stack orchestrator, 2026-11-28.
+Verified against the pinned archive (stm32duino/ArduinoCore-API bce6000b5b1aaa6cc15374ecdc0ba5c80136e93c): `Common.h` opens `extern "C"{` at line 25 and closes it at line 143; `void setup(void);` (line 139) and `void loop(void);` (line 140) are inside it. So every STM32duino 3.1.0 sketch defines them with C linkage, and `_Z5setupv`/`_Z4loopv` can never exist — the same case as the ESP8266 core (docs/deferred-answers/2026-11-28-esp8266-sketch-symbols-unmangled.md). The assertion set is unchanged: not a weakening.
 
 ## Question
 
