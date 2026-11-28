@@ -27,6 +27,8 @@
   - [x] Acceptance: `//:wasm32_module_test`
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
+  - [ ] `docs/architecture.md` — add a `## CI checks` section: `.github/workflows/ci.yml` runs `extension errors` (the tag-validation fixtures) and one `example (<name>)` check per `examples/*/MODULE.bazel` workspace, listed by a `discover examples` job, so a new example becomes its own check with no workflow edit; least privilege (`contents: read`), superseded runs cancelled, Bazelisk v1.31.0 pinned and checksum-verified when the runner has no `bazel`, only the repository cache cached
+  - [ ] CI checks `extension errors`, `discover examples`, `example (zig)`, `example (clang)` green on the head SHA
   - [ ] `docs/features/toolchains.md` — add the clang family and sysroots
   - [ ] `docs/changesets/2026-11-28-bzlmod-n3-clang-sysroot-wasm32.md` — write the history entry
 
@@ -90,6 +92,7 @@ Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or a
 | `cc/private/families.bzl` | clang row |
 | `cc/private/*.bzl` | sysroot args + data |
 | `examples/clang/**` | new |
+| `.github/workflows/ci.yml` | one check per example (`discover examples` matrix), `extension errors` check, `permissions`, `concurrency`, pinned Bazelisk, repository-cache-only cache — developer request 2026-11-28 |
 
 ## Related Feature Documentation
 
@@ -185,6 +188,7 @@ re-verifies that before implementing (step 1).
 
 ## Decisions & Trade-offs
 
+- **The per-example CI checks ship in this node** (developer request on 2026-11-28, after n2 had merged): the workflow change was written for n2 (#3) but #3 merged first, so it moved to the lowest open node, which merges next. The workflow file comes unchanged from that work; its doc paragraph is applied at this node's wrap (Wrap TODO).
 - **Chromium's prebuilt clang** (59 MB) instead of the 2 GB official LLVM release — deferred answer `docs/deferred-answers/2026-11-28-chromium-clang-package.md`. The clang family uses only the tools in that package: `clang`, `clang++`, `ld.lld`, `wasm-ld`, `llvm-ar`, `llvm-strip`, `llvm-objcopy`, `llvm-nm`, `llvm-readelf`.
 - **Chromium's Debian bullseye amd64 sysroot** (object `f851add7…934e`, 19 MB): glibc headers report 2.26 (Chromium patch), libstdc++ headers and `.so`, no `libstdc++.a` → `static_cxx_runtime = False` (deferred answer `2026-11-28-static-cxx-runtime-attribute.md`); no static-runtime test in this example.
 - **Archives without an extension in the URL** use `type = "tar.xz"` (n2's `cc.archive` attribute).
