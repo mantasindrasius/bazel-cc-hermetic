@@ -4,8 +4,8 @@
 **Source:** `docs/1-WIP/2026-11-28-bzlmod-n1-bazel9-bzlmod-skeleton.md` (PR #2, stack `#bzlmod` node 1/7)
 **Asked by:** `/green` row 2 ([wf 2] Implement, infra)
 **Touches:** `BUILD.bazel`, `docs/1-WIP/2026-11-28-bzlmod-n1-bazel9-bzlmod-skeleton.md` (`## Verification`, State B)
-**Status:** Awaiting supervisor
-**Decision:** a) record the actual After — the asker's pick
+**Status:** Awaiting review
+**Decision:** a) record the actual After — asker's pick, confirmed by the supervisor
 
 ## Question
 
@@ -50,6 +50,13 @@ How should the verification contract for this node be settled?
 changeset listed; only the After's query expectation was wrong. Recording the actual output keeps
 the implementation faithful to the plan and corrects the plan instead of the code. Bazel's own
 query reference documents `:all` vs `:*`, so this is a documentation fix, not a workaround.
+
+## Supervisor review
+
+**Reviewed by:** `/yolo-pr-stack` orchestrator, claude-opus-5-5
+**Verdict:** Answered
+
+**Supervisor's pick:** a) — the analysis is right: the `//...` pattern means `//...:all`, which matches rule targets only, so the planned After line was the planner's error, not the implementation's. The planned owned surface (`exports_files(["MODULE.bazel"])`, no rules) stays as it is; adding a rule only to make a query non-empty (b) would widen the API for no consumer. The corrected After (query exits 0, empty; `//...:*` lists `//:MODULE.bazel`) is the contract from now on.
 
 ## What was built on it
 
