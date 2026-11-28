@@ -50,9 +50,9 @@ def arduino_library(name, deps = [], copts = [], defines = [], visibility = None
       visibility: the target's visibility.
     """
     layout = arduino_library_layout(
-        src_glob = native.glob(["src/**"]),
-        root_glob = native.glob(["*"]),
-        utility_glob = native.glob(["utility/**"]),
+        src_glob = native.glob(["src/**"], allow_empty = True),
+        root_glob = native.glob(["*"], allow_empty = True),
+        utility_glob = native.glob(["utility/**"], allow_empty = True),
     )
     cc_library(
         name = name,
