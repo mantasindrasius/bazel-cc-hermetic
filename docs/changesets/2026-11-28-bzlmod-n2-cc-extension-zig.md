@@ -23,3 +23,19 @@ Linux CI and the `README.md` API reference.
 **Deferred answers** — decided under `#yolo`, awaiting review at wrap:
 
 - `docs/deferred-answers/2026-11-28-static-cxx-runtime-attribute.md` — a sysroot may lack `libstdc++.a`, so how should the C++ runtime be linked? → added the `static_cxx_runtime` attribute to `cc.target` (default `True`; n3 sets `False` for the Debian sysroot) (asker)
+
+## Post-wrap: one CI check per example, hardened workflow
+
+**Date:** 2026-11-28 (post-wrap change on PR #3, requested by the developer after the wrap)
+
+Added a CI check per example: `extension errors` runs the tag-validation
+fixtures in its own job; `discover examples` lists the
+`examples/*/MODULE.bazel` workspaces into a JSON array, and one
+`example (<name>)` matrix job (`fail-fast: false`) runs
+`tests/run_examples.sh <name>` per example — a new example workspace becomes
+its own check with no workflow edit. Hardened the workflow: `contents: read`
+permissions, a per-PR concurrency group with `cancel-in-progress`, Bazelisk
+pinned to v1.31.0 and verified by sha256 (no `latest` URL), and the cache
+narrowed to the Bazel repository cache, keyed per job/example by the
+`MODULE.bazel` files — never an output base. Documented under *CI checks* in
+`docs/architecture.md`.
