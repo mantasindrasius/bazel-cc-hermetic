@@ -8,12 +8,12 @@
 
 ## Workflow
 
-- [wf 1] ⏳ `/plan-pr-stack` Plan — changeset with a V3 `## Verification` and its before-state ·
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — changeset with a V3 `## Verification` and its before-state · before-state recorded (commit 2)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] State A, State B, Delta
   - [x] Milestones and Testing Plan
-  - [ ] Verification rung chosen and the V3 before-output recorded
+  - [x] Verification rung chosen and the V3 before-output recorded
   - [x] Rows and their TODOs written
 - [wf 2] ⬜ `/green #glm` Implement — the recorded command produces the planned after-state ·
   - [ ] Milestone 1: x86_64 macOS archives with sha256 in zig, clang, wasi
@@ -35,7 +35,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 ## Stack Context
 
 **Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **12 of 13** · #pending
-**Branch**: `pr-12-bzlmod` · **Base**: `pr-11-bzlmod`
+**Branch**: `pr-12-bzlmod` · **Base**: `pr-11-bzlmod` (restacked onto n11's red after #11 and #12 landed)
 **Successor**: `pr-13-bzlmod`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: infra · behaviour-preserves — the `Type` from the header
 **Workflow**: preset `infra` · planned by `/plan-pr-stack` (run by `/yolo-pr-stack #glm`) · pass-2 = the V3 command with its before-output recorded — the rows themselves are this changeset's `## Workflow`
@@ -127,7 +127,17 @@ In: x86_64 macOS archives in three examples, the CI runner matrix. Out: macOS ta
 
 **Method:** V1-fail→pass, on GitHub Actions only (no local macOS host)
 **Command:** checks `example (zig, macos-15-intel)`, `example (clang, macos-15-intel)`, `example (wasi, macos-15-intel)` running `tests/run_examples.sh <name>`
-**Before:** recorded in commit 2: no `macos-x86_64` archive is declared, so toolchain resolution on an x86_64 macOS host finds no C++ toolchain.
+**Before:** (commit 2) no `macos-x86_64` archive is declared and no x86_64 macOS runner exists, so toolchain resolution on an x86_64 macOS host finds no C++ toolchain and no check covers it:
+
+```
+$ grep -n 'host = "macos' examples/*/MODULE.bazel; grep -n 'runs-on: macos' .github/workflows/ci-macos.yml
+examples/wasi/MODULE.bazel:26:    host = "macos-aarch64",
+examples/zig/MODULE.bazel:25:    host = "macos-aarch64",
+examples/clang/MODULE.bazel:27:    host = "macos-aarch64",
+36:    runs-on: macos-latest
+```
+
+Note for green: `examples/wasi/BUILD.bazel` selects `@wasmtime_macos` (aarch64) for every macOS host (`:macos_host`); the x86_64 macOS host needs its own `config_setting` on `@platforms//cpu:x86_64`.
 **After:** the three checks green on the head SHA; Linux checks unchanged.
 
 ## Testing Plan
