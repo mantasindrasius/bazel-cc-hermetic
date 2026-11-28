@@ -8,15 +8,15 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file — `411be63` (commit 1)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — root `bazel build //...` passes (now incl. the Go stubs, go_deps resolved with `go.sum`)
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 6 go_tests failing on the boardgen stubs (`not implemented`) — commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: rules_go + gazelle + go_deps in MODULE.bazel; `go.mod`
   - [ ] Milestone 2: `board_gen` parsing (1.x, 2.x, menus, board list)
@@ -24,6 +24,7 @@
   - [ ] Milestone 4: regenerated arduino_esp32 core builds
   - [ ] Acceptance: `//arduino:board_gen_1x_test`
   - [ ] Acceptance: `//arduino:board_gen_2x_test`
+  - [ ] Acceptance: `//arduino:board_gen_3x_test`
   - [ ] Acceptance: `//arduino:board_gen_menu_test`
   - [ ] Acceptance: `//arduino:board_gen_shared_variant_test`
   - [ ] Acceptance: `//arduino:board_gen_list_test`
@@ -41,7 +42,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **2 of 5** · #pending
+**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **2 of 5** · [#15](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/15)
 **Branch**: `pr-2-arduino` · **Base**: `pr-1-arduino`
 **Successor**: `pr-3-arduino`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -53,7 +54,8 @@ Why the boundary falls here: Generation is a tool the developer runs, not a repo
 
 - `arduino/` package: Go tool `board_gen` (`bazel run @bazel_cc_hermetic//arduino:board_gen -- --core <dir> --board <id> [--menu <menu>=<option> …] [--list-boards] --out <file>`), parsing with `github.com/arduino/go-properties-orderedmap` and `go-paths-helper`
 - its output: a BUILD file for the core repo with `:core` (cores/<core> + `variants/<build.variant>`, SDK includes, defines incl. `F_CPU`, `ARDUINO`, `ARDUINO_<board>`, `ARDUINO_ARCH_*`, `build.extra_flags`, prebuilt libs), `:ld_scripts`, one `cc_library` per bundled `libraries/<name>`, the chosen menu options recorded, and the `cc.target(copts/cxxopts/linkopts)` snippet printed for MODULE.bazel
-- 1.x layout and 2.x layout (`tools/sdk/<chip>/{include,lib,ld,flags}`, `@{…}/flags/*` response files)
+- 1.x layout; **2.x: inline chip keys** in platform.txt (`compiler.*.flags.<chip>`, `build.memory_type = {build.boot}_qspi`, SDK under `tools/sdk/<chip>/{include,lib,ld}`); **3.x: `flags/*` response files** (`@{compiler.sdk.path}/flags/*`)
+- `arduino/boardgen` (Go package: `Options`, `Result`, `Board`, `Generate`, `ListBoards`), `arduino/cmd/board_gen` (the binary), `arduino/testdata/**` (1.x/2.x/3.x fixture cores, golden outputs + format README, `arduino_library` fixtures)
 - `//arduino:defs.bzl`: `arduino_library(name, …)` macro for third-party libraries (Arduino layout: `src/` recursive, or flat root + `utility/`)
 - `MODULE.bazel`: `bazel_dep(rules_go)`, `bazel_dep(gazelle)`, `go_deps` for the two Arduino Go modules; `go.mod`/`go.sum`
 
@@ -92,7 +94,7 @@ Real dependency edges, as opposed to the branch line:
 
 ## Summary
 
-Add `board_gen`, a Go tool run with `bazel run`, that reads an Arduino core's `boards.txt` and `platform.txt` exactly as arduino-cli does and writes the core's BUILD file and the matching `cc.target` flags, for any board id and any menu options, in the 1.x and 2.x core layouts; plus `arduino_library` for third-party libraries.
+Add `board_gen`, a Go tool run with `bazel run`, that reads an Arduino core's `boards.txt` and `platform.txt` exactly as arduino-cli does and writes the core's BUILD file and the matching `cc.target` flags, for any board id and any menu options, in the 1.x, 2.x and 3.x core layouts; plus `arduino_library` for third-party libraries.
 
 ## Background
 
@@ -126,20 +128,21 @@ In: the tool, its tests, `arduino_library`, the two `bazel_dep`s. Out: firmware/
 
 **Method:** V1-fail→pass
 **Command:** `bazel test //arduino/...` and `tests/run_examples.sh arduino_esp32`
-**Before:** recorded in pass 2 (commit 2).
+**Before:** recorded 2026-11-28 (commit 2): `bazel --nohome_rc test //arduino/...` — 6/6 FAILED, every one on the stubs, e.g. `boardgen_menu_test.go:10: Generate({CoreDir:testdata/core_1x Board:esp32 Menu:map[PartitionScheme:min_spiffs]}): not implemented`; `bazel run //arduino:board_gen -- --list-boards` prints `board_gen: not implemented` and exits 1.
 **After:** all `go_test`s pass against the fixtures and golden files; the generator's output for arduino-esp32 1.0.6 / `esp32` builds the same sketch ELF as the hand-written BUILD.
 
 ## Testing Plan
 
 ### Testing Strategy
 
-**The PR's tests** (`AGENTS.md` § Toolchain): `go_test`s with fixture cores under `arduino/testdata/` (a 1.x and a 2.x layout, a board whose wanted menu option is not the first, two boards sharing a variant) and golden outputs; an example-level test that regenerates `examples/arduino_esp32`'s core BUILD.
+**The PR's tests** (`AGENTS.md` § Toolchain): `go_test`s with fixture cores under `arduino/testdata/` (1.x, 2.x inline-key and 3.x response-file layouts, a board whose wanted menu option is the third, two boards sharing a variant) and golden outputs; an example-level test that regenerates `examples/arduino_esp32`'s core BUILD.
 
 ## Acceptance Tests
 
 - **go_test**: 1.x fixture, board `esp32`: generated BUILD equals the golden file (`//arduino:board_gen_1x_test`)
-- **go_test**: 2.x fixture: flags from `tools/sdk/<chip>/flags/*` response files land in `:core` (`//arduino:board_gen_2x_test`)
-- **go_test**: `--menu PartitionScheme=min_spiffs` picks that option, not the first (`//arduino:board_gen_menu_test`)
+- **go_test**: 2.x (2.0.14) fixture: inline chip keys and `dio_qspi` resolved into `:core` (`//arduino:board_gen_2x_test`)
+- **go_test**: 3.x fixture: `flags/*` response files expanded into `:core` (`//arduino:board_gen_3x_test`)
+- **go_test**: `--menu PartitionScheme=min_spiffs` (the third option) is applied and recorded; an unset menu records its default (the first option, as in Arduino); an unknown option fails naming it (`//arduino:board_gen_menu_test`)
 - **go_test**: two boards sharing one `variants/` folder generate different defines (`//arduino:board_gen_shared_variant_test`)
 - **go_test**: `--list-boards` lists `boards.txt` board ids, not variant folders (`//arduino:board_gen_list_test`)
 - **sh_test**: the generated core BUILD for arduino-esp32 1.0.6 builds the `examples/arduino_esp32` sketch into an Xtensa ELF (`examples/arduino_esp32` `//:generated_core_elf_test`)
@@ -150,6 +153,13 @@ In: the tool, its tests, `arduino_library`, the two `bazel_dep`s. Out: firmware/
 
 ## Decisions & Trade-offs
 
+- **Core layouts corrected at red** (verified against the real archives): 2.0.14 keeps its flags inline as chip keys; the `flags/*` response files issue #13 attributes to 2.x are the 3.x layout. Both are covered.
+- **Menu default = the first listed option** (Arduino/arduino-cli semantics; `boards.txt` has no default key). The improvement over woodstalk is that any option is selectable and the chosen ones are recorded in the output.
+- **`ARDUINO=10607`** (arduino-cli's `runtime.ide.version`); **`ARDUINO_ARCH_*`** from upper-cased `build.mcu`.
+- **Link flags**: `-L` dropped; `-T`/`-l` resolved at generation time to repo-relative inputs (`cc_import`, `$(execpath …)` with `:ld_scripts` as linker inputs), so no `external/…` path.
+- **`-O*`/`-g*`** left to Bazel's compilation mode; C-only flags only in a comment (no C-only `cc.target` attribute).
+- **`alwayslink = True`** on `:core` (start-up code reached only through the linker scripts).
+- **gazelle 0.54.0** (newest non-beta), Go SDK 1.26.11; `go.sum` committed with the red step so go_deps resolves.
 - **Go** (developer's choice) with `go-properties-orderedmap` (the arduino-cli parser).
 - **`bazel run`, output checked in** (developer's direction): no fetch-time or build-time parsing.
 - **gazelle `go_deps`** pulls the Go modules; both rules_go and gazelle become public `bazel_dep`s of `bazel_cc_hermetic` (accepted in the interview).
