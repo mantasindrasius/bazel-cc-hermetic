@@ -99,6 +99,13 @@ Prove macOS x86_64 hosts: the zig, clang and wasi examples declare x86_64 macOS 
 
 The developer answered the `#bzlmod` open-records gate on 2026-11-28: continue all three open todo records ("let's fix those issues even if something is being retired"). This node closes `docs/todo/2026-11-28-macos-x86-64-hosts-untested.md`: `macos-x86_64` is a declared host but no CI job ran on one.
 
+**Green note (2026-11-28, #yolo run):** the `CI` run triggered by the step-0
+rebase push ran on a merge ref that still contained `examples/multi_toolchain`
+(from main, via the stale PR-#20 merge ref) and failed there — n11's
+sysroot-relative include dirs against main's multi_toolchain wasi test. That
+example does not exist on this branch or on `pr-11-bzlmod`; on this PR's head
+merge ref the job does not run. It belongs to PR #20 (base `main`), not here.
+
 ## Scope
 
 In: x86_64 macOS archives in three examples, the CI runner matrix. Out: macOS targets (no hermetic Apple SDK), Rosetta, self-hosted runners.
