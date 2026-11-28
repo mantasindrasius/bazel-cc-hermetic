@@ -10,10 +10,47 @@ AARCH64 = [
     "@platforms//os:linux",
 ]
 
-platform(
-    name = "linux_aarch64",
-    constraint_values = AARCH64,
+TOOLCHAINS = [
+    "zig",
+    "clang",
+    "gcc",
+]
+
+PROGRAMS = [
+    "hello",
+    "selftest",
+]
+
+# Which toolchain builds a linux aarch64 binary: three toolchains target the same platform, so each
+# platform() below adds one value of this example-local constraint.
+# Public: the generated toolchains in @cc_toolchains (another repository) reference these values.
+constraint_setting(
+    name = "compiler",
+    visibility = ["//visibility:public"],
 )
+
+constraint_value(
+    name = "zig",
+    constraint_setting = ":compiler",
+    visibility = ["//visibility:public"],
+)
+
+constraint_value(
+    name = "clang",
+    constraint_setting = ":compiler",
+    visibility = ["//visibility:public"],
+)
+
+constraint_value(
+    name = "gcc",
+    constraint_setting = ":compiler",
+    visibility = ["//visibility:public"],
+)
+
+[platform(
+    name = "linux_aarch64_" + toolchain,
+    constraint_values = AARCH64 + [":" + toolchain],
+) for toolchain in TOOLCHAINS]
 
 cc_library(
     name = "greeting",
@@ -34,36 +71,20 @@ cc_binary(
     deps = [":greeting"],
 )
 
-# The binaries the arm64 CI job runs (bazel build //:hello_linux_aarch64 //:selftest_linux_aarch64).
-platform_binary(
-    name = "hello_linux_aarch64",
-    binary = ":hello",
-    platform = ":linux_aarch64",
-)
+# The binaries the arm64 CI job runs: <program>_linux_aarch64_<toolchain>.
+[platform_binary(
+    name = program + "_linux_aarch64_" + toolchain,
+    binary = ":" + program,
+    platform = ":linux_aarch64_" + toolchain,
+) for program in PROGRAMS for toolchain in TOOLCHAINS]
 
-platform_binary(
-    name = "selftest_linux_aarch64",
-    binary = ":selftest",
-    platform = ":linux_aarch64",
-)
-
-# On the x86_64 build host: both are aarch64 ELF executables.
-sh_test(
-    name = "hello_aarch64_elf_test",
+# On the x86_64 build host: every one of them is an aarch64 ELF executable.
+[sh_test(
+    name = program + "_aarch64_" + toolchain + "_elf_test",
     srcs = [CHECKS + ":elf_machine.sh"],
     args = [
-        "$(rootpath :hello_linux_aarch64)",
+        "$(rootpath :" + program + "_linux_aarch64_" + toolchain + ")",
         "183",
     ],
-    data = [":hello_linux_aarch64"],
-)
-
-sh_test(
-    name = "selftest_aarch64_elf_test",
-    srcs = [CHECKS + ":elf_machine.sh"],
-    args = [
-        "$(rootpath :selftest_linux_aarch64)",
-        "183",
-    ],
-    data = [":selftest_linux_aarch64"],
-)
+    data = [":" + program + "_linux_aarch64_" + toolchain],
+) for program in PROGRAMS for toolchain in TOOLCHAINS]

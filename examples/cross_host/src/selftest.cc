@@ -14,6 +14,26 @@
 #error "selftest is built for aarch64 only"
 #endif
 
+// Each linux_aarch64_* target defines which toolchain built it; check the compiler agrees.
+#if defined(CROSS_TOOLCHAIN_ZIG)
+#if !defined(__clang__) || __clang_major__ >= 24
+#error "linux_aarch64_zig was not built by zig's clang"
+#endif
+static const char* kToolchain = "zig";
+#elif defined(CROSS_TOOLCHAIN_CLANG)
+#if !defined(__clang__) || __clang_major__ < 24
+#error "linux_aarch64_clang was not built by Chromium's clang 24"
+#endif
+static const char* kToolchain = "clang";
+#elif defined(CROSS_TOOLCHAIN_GCC)
+#if defined(__clang__) || __GNUC__ != 14
+#error "linux_aarch64_gcc was not built by gcc 14"
+#endif
+static const char* kToolchain = "gcc";
+#else
+#error "no CROSS_TOOLCHAIN_* define: not built by a linux_aarch64_* target"
+#endif
+
 int main() {
   struct utsname host;
   if (uname(&host) != 0 || std::strcmp(host.machine, "aarch64") != 0) {
@@ -34,6 +54,6 @@ int main() {
     std::cerr << "C++ runtime check failed" << std::endl;
     return 1;
   }
-  std::cout << "cross-host selftest ok: " << host.machine << std::endl;
+  std::cout << "cross-host selftest ok: " << kToolchain << " on " << host.machine << std::endl;
   return 0;
 }
