@@ -250,8 +250,9 @@ superseded runs (a `ci-<PR-or-ref>` concurrency group with
 checksum-verified — only when the runner has no `bazel`, and caches only the
 Bazel repository cache (the archives are what is expensive to re-download).
 
-`.github/workflows/ci-macos.yml` is the same shape on a macOS (arm64) host,
-for the examples whose archives exist there:
+`.github/workflows/ci-macos.yml` is the same shape on macOS hosts — it runs
+on two runners, `macos-latest` (arm64) and `macos-15-intel` (x86_64), for
+the examples whose archives exist there:
 
 - **`discover macOS examples`** — lists every `examples/*/MODULE.bazel`
   workspace minus the Linux-only ones (`gcc`, `arduino_esp32`, `esp_idf`,
@@ -259,10 +260,11 @@ for the examples whose archives exist there:
   have no macOS variant) and feeds the matrix of the next
   job, so a new example workspace becomes its own check with no workflow
   edit.
-- **`example (<name>, macos-latest)`** — one check per remaining example,
-  each running `tests/run_examples.sh <name>` on the `macos-latest` runner;
-  targets whose toolchain has no macOS variant are skipped as incompatible
-  by their `target_compatible_with`.
+- **`example (<name>, <runner>)`** — one check per remaining example per
+  runner (a two-entry `runner` matrix: `macos-latest`, `macos-15-intel`),
+  each running `tests/run_examples.sh <name>`; targets whose toolchain has
+  no macOS variant are skipped as incompatible by their
+  `target_compatible_with`.
 
 It carries the same least-privilege permissions and
 `ci-macos-<PR-or-ref>` cancel-in-progress concurrency group, and caches the

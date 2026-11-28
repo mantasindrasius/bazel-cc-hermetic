@@ -28,6 +28,14 @@ cc.archive(
     urls = ["https://ziglang.org/download/0.17.1/zig-aarch64-macos-0.17.1.tar.xz"],
 )
 
+cc.archive(
+    name = "zig",
+    host = "macos-x86_64",
+    sha256 = "9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7",
+    strip_prefix = "zig-x86_64-macos-0.17.1",
+    urls = ["https://ziglang.org/download/0.17.1/zig-x86_64-macos-0.17.1.tar.xz"],
+)
+
 cc.compiler(
     name = "zig",
     archive = "zig",
