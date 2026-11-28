@@ -1,0 +1,94 @@
+module(name = "example_conformance")
+
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_cc_hermetic",
+    path = "../..",
+)
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.28")
+bazel_dep(name = "rules_shell", version = "0.10.0")
+
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+
+cc.archive(
+    name = "zig",
+    host = "linux-x86_64",
+    sha256 = "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
+    strip_prefix = "zig-x86_64-linux-0.17.1",
+    urls = ["https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz"],
+)
+
+cc.archive(
+    name = "clang",
+    host = "linux-x86_64",
+    sha256 = "dbe6c42aa42f11a5c1d487af5bb26bfc91cdada27c195a5914fdcd1505151477",
+    type = "tar.xz",
+    urls = ["https://commondatastorage.googleapis.com/chromium-browser-clang/Linux_x64/clang-llvmorg-24-init-17044-gc3223914-69.tar.xz"],
+)
+
+cc.compiler(
+    name = "zig",
+    archive = "zig",
+    family = "zig",
+)
+
+# A second compiler in the same module.
+cc.compiler(
+    name = "clang",
+    archive = "clang",
+    family = "clang",
+)
+
+# Host target: every per-target flag kind is set, so its tests can see each one arrive.
+cc.target(
+    name = "linux_x86_64",
+    compiler = "zig",
+    copts = [
+        "-DCONF_TARGET_COPT=1",
+        "-DCONF_ORDER=1",
+    ],
+    cxxopts = [
+        "-std=c++20",
+        "-DCONF_TARGET_CXXOPT=1",
+    ],
+    # A header directory inside the compiler archive that is not on zig's default include path.
+    include_dirs = ["lib/libc/include/any-windows-any"],
+    # Forces the otherwise unused conf_linkopt_marker archive member into every link of this target.
+    linkopts = ["-Wl,-u,conf_linkopt_marker"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    triple = "x86_64-linux-gnu.2.28",
+)
+
+# Same compiler, second target, its own flags only.
+cc.target(
+    name = "linux_aarch64",
+    compiler = "zig",
+    copts = ["-DCONF_AARCH64=1"],
+    target_compatible_with = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+    ],
+    triple = "aarch64-linux-gnu.2.28",
+)
+
+# Second compiler, third target.
+cc.target(
+    name = "wasm32",
+    compiler = "clang",
+    copts = ["-DCONF_WASM=1"],
+    freestanding = True,
+    target_compatible_with = [
+        "@platforms//cpu:wasm32",
+        "@platforms//os:none",
+    ],
+    triple = "wasm32-unknown-unknown",
+)
+
+use_repo(cc, "cc_toolchains")
+
+register_toolchains("@cc_toolchains//:all")

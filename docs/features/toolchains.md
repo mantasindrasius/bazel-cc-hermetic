@@ -117,6 +117,10 @@ and produces registered toolchains for any number of target platforms.
   recipe `idf.py` would produce. As in the arduino_esp32 example, the
   binary declares the linker scripts as `additional_linker_inputs` and
   `run_examples.modes` drops the `--force_pic` mode.
+- A conformance example: [`examples/conformance`](../../examples/conformance) —
+  one test per aspect of the toolchain API (see
+  [Conformance](#conformance) below), across two compilers and three
+  targets in one module.
 
 ### Hermeticity
 
@@ -125,6 +129,40 @@ and produces registered toolchains for any number of target platforms.
   `--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1` so Bazel never detects a
   host toolchain.
 - Compiler include/library paths point only into the downloaded archive.
+
+### Conformance
+
+[`examples/conformance`](../../examples/conformance) pins each aspect of the
+toolchain API with its own test — one aspect per test, with a compile-time or
+byte-level assertion — across two compilers in one module (zig for the linux
+x86_64 and linux aarch64 targets, Chromium clang for wasm32) and five run
+modes: `tests/run_examples.sh conformance` runs the suite in `fastbuild`,
+`-c opt`, `-c dbg`, a `--force_pic` build, and a command-line-flags mode.
+The aspects the API guarantees, and the test that pins each:
+
+| Guaranteed aspect | Test(s) |
+|---|---|
+| Per-target `copts` reach C and C++, `cxxopts` reach C++ only (`-std=c++20`), and `include_dirs` are on the include path — and no other target's flags leak in | `//:target_flags_cxx_test`, `//:target_flags_c_test` |
+| Per-target `linkopts` reach the link (`-Wl,-u` pulls an otherwise unreferenced archive member in) | `//:target_linkopts_test` |
+| A second target of the same compiler gets only its own flags (cross target, ELF aarch64) | `//:aarch64_target_test` |
+| A second compiler in the same module builds its own target with its own flags (clang 24, wasm32) | `//:second_compiler_test` |
+| A `cc_library`'s `copts` stay private, `defines` propagate to dependents, `local_defines` do not, and `strip_include_prefix` works | `//:rule_flags_test` |
+| Flag order is toolchain < target < rule: a rule's `-UNDEBUG` beats opt's `-DNDEBUG` | `//:flag_order_test` |
+| `--copt`/`--cxxopt`/`--conlyopt` reach the right languages | `//:cmdline_flags_cxx_test`, `//:cmdline_flags_c_test` |
+| `NDEBUG` is defined exactly in opt, across fastbuild/dbg/opt | `//:compilation_mode_test` |
+| A `cc_binary` built in the exec configuration runs in a genrule | `//:exec_tool_test` |
+| `select()` on `@platforms//cpu` picks per platform — on the host and through `platform_binary` | `//:arch_host_test`, `//:arch_select_test` |
+| A zig fastbuild binary keeps its symbol table | `//:keeps_symbol_table_test` |
+
+**zig fastbuild keeps the symbol table.** Bazel's default `--strip=sometimes`
+passes `-Wl,-S` (strip debug information only) to the link in fastbuild, but
+zig's driver maps every strip-flavoured linker flag — `-Wl,-S` and
+`-Wl,--strip-debug` alike — to lld's strip-all `-s`. The zig family's launcher
+therefore drops the strip-debug flag instead of passing it through: a zig
+fastbuild binary keeps its `.symtab` and its debug info, where a clang or gcc
+binary in the same mode has its debug sections stripped. Only
+`//:keeps_symbol_table_test` depends on this; the other zig tests are
+indifferent to stripping.
 
 ### Supported hosts
 
@@ -141,8 +179,8 @@ and produces registered toolchains for any number of target platforms.
 - **Examples on a macOS host:** `tests/run_examples.sh zig clang wasi`
   passes on macOS arm64 — `.github/workflows/ci-macos.yml` lists every
   example workspace and runs one `example (<name>, macos-latest)` check per
-  example, minus `gcc`, `arduino_esp32` and `esp_idf`, whose compiler
-  archives are Linux-only.
+  example, minus `gcc`, `arduino_esp32`, `esp_idf` and `conformance`, whose
+  compiler archives are Linux-only.
 - **Host-only tests are marked incompatible, not failing.** A target whose
   toolchain exists only on one host declares `target_compatible_with` for
   that host's constraints (for example `examples/clang`'s `:greeting`
@@ -249,6 +287,13 @@ register_toolchains("@cc_toolchains//:all")
   `.symtab` defines `app_main`, the IDF start-up `call_start_cpu0` and
   `esp_log_write` — the app is linked with the IDF libraries — and whose
   `e_entry` is non-zero (ELF32 executable).
+- ✅ **Completed**: the conformance example `examples/conformance/` builds
+  and all its 14 tests pass in every mode (`tests/run_examples.sh
+  conformance`: fastbuild, `-c opt`, `-c dbg`, a `--force_pic` build, and
+  a command-line-flags mode) — each aspect of the toolchain API pinned by
+  its own test (the table under
+  [Conformance](#conformance)), including the reproduction that a zig
+  fastbuild binary keeps its symbol table (`//:keeps_symbol_table_test`).
 
 ### Hermeticity
 

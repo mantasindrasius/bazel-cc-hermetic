@@ -1,0 +1,238 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "platform_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+LINUX_X86_64 = [
+    "@platforms//cpu:x86_64",
+    "@platforms//os:linux",
+]
+
+platform(
+    name = "linux_aarch64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+    ],
+)
+
+platform(
+    name = "wasm32",
+    constraint_values = [
+        "@platforms//cpu:wasm32",
+        "@platforms//os:none",
+    ],
+)
+
+# 1. Per-target flags: copts (C and C++), cxxopts (C++ only), include_dirs, linkopts.
+cc_test(
+    name = "target_flags_cxx_test",
+    srcs = ["src/target_flags_test.cc"],
+    target_compatible_with = LINUX_X86_64,
+)
+
+cc_test(
+    name = "target_flags_c_test",
+    srcs = ["src/target_flags_c_test.c"],
+    target_compatible_with = LINUX_X86_64,
+)
+
+cc_library(
+    name = "linkopt_marker",
+    srcs = ["src/linkopt_marker.c"],
+)
+
+cc_binary(
+    name = "linkopt_main",
+    srcs = ["src/linkopt_main.c"],
+    target_compatible_with = LINUX_X86_64,
+    deps = [":linkopt_marker"],
+)
+
+sh_test(
+    name = "target_linkopts_test",
+    srcs = ["tests/contains_string.sh"],
+    args = [
+        "$(rootpath :linkopt_main)",
+        "conf-linkopt-marker",
+    ],
+    data = [":linkopt_main"],
+    target_compatible_with = LINUX_X86_64,
+)
+
+# Bazel's default --strip=sometimes strips only debug information (-Wl,-S) in fastbuild:
+# the symbol table stays, in every mode.
+sh_test(
+    name = "keeps_symbol_table_test",
+    srcs = ["tests/elf_symbols.sh"],
+    args = [
+        "$(rootpath :linkopt_main)",
+        "main",
+    ],
+    data = [":linkopt_main"],
+    target_compatible_with = LINUX_X86_64,
+)
+
+# 2. Multi-target: the same compiler for a second target, with its own flags only.
+cc_binary(
+    name = "aarch64_scope",
+    srcs = ["src/aarch64_scope.c"],
+    target_compatible_with = ["@platforms//cpu:aarch64"],
+)
+
+platform_binary(
+    name = "aarch64_scope_bin",
+    binary = ":aarch64_scope",
+    platform = ":linux_aarch64",
+)
+
+sh_test(
+    name = "aarch64_target_test",
+    srcs = [CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :aarch64_scope_bin)",
+        "183",
+    ],
+    data = [":aarch64_scope_bin"],
+)
+
+# 3. A second compiler in the same module, for a third target.
+cc_binary(
+    name = "wasm_second_compiler",
+    srcs = ["src/wasm_second_compiler.c"],
+    linkopts = ["-Wl,--no-entry"],
+    target_compatible_with = ["@platforms//cpu:wasm32"],
+)
+
+platform_binary(
+    name = "wasm_second_compiler_bin",
+    binary = ":wasm_second_compiler",
+    platform = ":wasm32",
+)
+
+sh_test(
+    name = "second_compiler_test",
+    srcs = [CHECKS + ":wasm_module.sh"],
+    args = [
+        "$(rootpath :wasm_second_compiler_bin)",
+        "add",
+    ],
+    data = [":wasm_second_compiler_bin"],
+)
+
+# 4. Rule-level flags: copts private, defines propagate, local_defines do not, strip_include_prefix.
+cc_library(
+    name = "lib",
+    srcs = ["src/lib/lib.c"],
+    hdrs = ["src/lib/include/conf/api.h"],
+    copts = ["-DLIB_PRIVATE=1"],
+    defines = ["LIB_PUBLIC=1"],
+    local_defines = ["LIB_LOCAL=1"],
+    strip_include_prefix = "src/lib/include",
+)
+
+cc_test(
+    name = "rule_flags_test",
+    srcs = ["src/rule_flags_test.c"],
+    target_compatible_with = LINUX_X86_64,
+    deps = [":lib"],
+)
+
+# 5. Order: toolchain defaults < target flags < rule flags.
+cc_test(
+    name = "flag_order_test",
+    srcs = ["src/flag_order_test.c"],
+    copts = [
+        "-UNDEBUG",
+        "-UCONF_ORDER",
+        "-DCONF_ORDER=2",
+    ],
+    target_compatible_with = LINUX_X86_64,
+)
+
+# 6. Command-line flags (--copt, --cxxopt, --conlyopt) reach the right languages.
+cc_test(
+    name = "cmdline_flags_cxx_test",
+    srcs = ["src/cmdline_flags_cxx_test.cc"],
+    env = {"EXPECT": "$(EXPECT_CMDLINE)"},
+    target_compatible_with = LINUX_X86_64,
+)
+
+cc_test(
+    name = "cmdline_flags_c_test",
+    srcs = ["src/cmdline_flags_c_test.c"],
+    env = {"EXPECT": "$(EXPECT_CMDLINE)"},
+    target_compatible_with = LINUX_X86_64,
+)
+
+# 7. Compilation modes: fastbuild, dbg and opt are all run (run_examples.modes).
+cc_test(
+    name = "compilation_mode_test",
+    srcs = ["src/compilation_mode_test.cc"],
+    env = {"MODE": "$(COMPILATION_MODE)"},
+    target_compatible_with = LINUX_X86_64,
+)
+
+# 8. A cc_binary built in the exec configuration and run by a genrule.
+cc_binary(
+    name = "gen_header",
+    srcs = ["src/tool/gen_header.c"],
+)
+
+genrule(
+    name = "generated_header",
+    outs = ["generated.h"],
+    cmd = "$(execpath :gen_header) $@",
+    tools = [":gen_header"],
+)
+
+cc_test(
+    name = "exec_tool_test",
+    srcs = [
+        "src/exec_tool_test.c",
+        ":generated_header",
+    ],
+    target_compatible_with = LINUX_X86_64,
+)
+
+# 9. select() on the target platform inside platform_binary.
+cc_library(
+    name = "arch",
+    srcs = select({
+        "@platforms//cpu:aarch64": ["src/arch_aarch64.c"],
+        "//conditions:default": ["src/arch_default.c"],
+    }),
+)
+
+cc_test(
+    name = "arch_host_test",
+    srcs = ["src/arch_test.c"],
+    target_compatible_with = LINUX_X86_64,
+    deps = [":arch"],
+)
+
+cc_binary(
+    name = "arch_main",
+    srcs = ["src/arch_main.c"],
+    target_compatible_with = ["@platforms//cpu:aarch64"],
+    deps = [":arch"],
+)
+
+platform_binary(
+    name = "arch_main_aarch64",
+    binary = ":arch_main",
+    platform = ":linux_aarch64",
+)
+
+sh_test(
+    name = "arch_select_test",
+    srcs = ["tests/contains_string.sh"],
+    args = [
+        "$(rootpath :arch_main_aarch64)",
+        "conf-arch-aarch64",
+    ],
+    data = [":arch_main_aarch64"],
+)

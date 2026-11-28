@@ -146,7 +146,7 @@ The launcher:
   allowlisted directories;
 - `exec`s the zig binary with the role's subcommand and the arguments.
 
-Two incompatibilities between zig and Bazel's legacy features are normalized
+Three incompatibilities between zig and Bazel's legacy features are normalized
 in the launcher's per-role preambles, so the generated `cc_args` stay plain:
 
 - **`ar` flag normalization** — zig's archiver only understands llvm-ar
@@ -157,6 +157,17 @@ in the launcher's per-role preambles, so the generated `cc_args` stay plain:
 - **Dropping `-pie`** — Bazel's force-PIC feature passes `-pie`/`-Wl,-pie`
   at link, which zig's driver rejects as unsupported linker args; the `cxx`
   preamble filters them out.
+- **Dropping the strip-debug flag** — Bazel's default `--strip=sometimes`
+  passes `-Wl,-S` (strip debug information only) at link in fastbuild, but
+  zig's driver maps every strip-flavoured linker flag — `-Wl,-S` and
+  `-Wl,--strip-debug` alike — to lld's strip-all `-s`, which removes the
+  symbol table along with the debug sections. zig offers no strip-debug-only
+  path (`zig objcopy --strip-debug` is unimplemented for ELF, and no flag
+  spelling reaches lld undisguised), so the `cxx` preamble drops the flag
+  the same way it drops `-pie`: a zig fastbuild binary keeps its symbol
+  table and its debug info, where clang and gcc strip only the debug
+  sections (`examples/conformance`'s `//:keeps_symbol_table_test` pins the
+  behaviour).
 
 ## `platform_binary`
 
