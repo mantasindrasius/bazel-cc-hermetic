@@ -15,11 +15,11 @@
   - [x] Milestones and Testing Plan
   - [x] Verification rung chosen and the V3 before-output recorded
   - [x] Rows and their TODOs written
-- [wf 2] ⬜ `/green #glm` Implement — the recorded command produces the planned after-state ·
-  - [ ] Milestone 1: `.bazelversion` 9.3.3, `MODULE.bazel` with the four pinned `bazel_dep`s, `MODULE.bazel.lock` generated
-  - [ ] Milestone 2: `.bazelrc` rewritten; root `BUILD.bazel` reduced to `exports_files(["MODULE.bazel"])`
-  - [ ] Milestone 3: `WORKSPACE`, `toolchain/`, `qemu/`, `requirements.*`, root hello sources deleted; `.gitignore` cleaned
-  - [ ] Milestone 4: the V3 command produces the After output; record it in `## Verification`
+- [wf 2] ✅ 2026-11-28 `/green #yolo` Implement — the recorded command produces the planned after-state · Result: V3 After produced — `Build label: 9.3.3`, `build //...` exit 0, `query //...` exit 0 (empty — see `## Verification` and the deferred answer), `mod graph` lists the four direct deps; implementation, row close and the deferred answer are in commit 1 of this row
+  - [x] Milestone 1: `.bazelversion` 9.3.3, `MODULE.bazel` with the four pinned `bazel_dep`s, `MODULE.bazel.lock` generated
+  - [x] Milestone 2: `.bazelrc` rewritten; root `BUILD.bazel` reduced to `exports_files(["MODULE.bazel"])`
+  - [x] Milestone 3: `WORKSPACE`, `toolchain/`, `qemu/`, `requirements.*`, root hello sources deleted; `.gitignore` cleaned
+  - [x] Milestone 4: the V3 command produces the After output; record it in `## Verification` (actual output recorded; the planned query line was unachievable — [deferred answer](../deferred-answers/2026-11-28-query-wildcard-vs-module-bazel.md))
 - [wf 3] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/changesets/2026-11-28-bzlmod-n1-bazel9-bzlmod-skeleton.md` — write the history entry
@@ -115,7 +115,7 @@ In: Bazel version, `MODULE.bazel` + lockfile, `.bazelrc`, deletions, the design 
 - `.bazelversion` 9.3.3; `MODULE.bazel` declares `bazel_cc_hermetic` with four `bazel_dep`s; `MODULE.bazel.lock` committed.
 - `.bazelrc`: `common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1` (no host C++ toolchain is ever configured in this repo).
 - No `WORKSPACE`, no `toolchain/`, no `qemu/`, no Python requirements, no root C++ sources.
-- `bazel build //...` and `bazel query //...` succeed; `bazel mod graph` shows exactly the four direct deps.
+- `bazel build //...` succeeds; `bazel query //...` succeeds (empty — `//...` matches rules only; the `exports_files` source-file target shows under `//...:*`); `bazel mod graph` shows exactly the four direct deps.
 
 ### Delta (What's Changing)
 
@@ -156,7 +156,37 @@ Command 'mod' not found. Try 'bazel help'.             exit 2
 So on `main` today neither `bazel build //...` nor `bazel query //...` succeeds; the change is
 from red to green, not green to green. Local runs on this machine use `bazel --nohome_rc` because
 `~/.bazelrc` sets an undefined `--config=coder`.
-**After:** `Bazelisk version: … / Build label: 9.3.3`; `bazel build //...` exits 0; `bazel query //...` prints exactly `//:MODULE.bazel`; `bazel mod graph` lists `rules_cc`, `platforms`, `bazel_skylib`, `rules_shell` as the direct deps of `<root> (bazel_cc_hermetic@0.0.0)`.
+**After:** recorded 2026-11-28 on `pr-1-bzlmod` with Bazel 9.3.3, `bazel --nohome_rc`:
+
+```
+$ bazel version | head -1
+Build label: 9.3.3                                     exit 0
+
+$ bazel build //...
+INFO: Build completed successfully, 1 total action     exit 0
+
+$ bazel query //...
+INFO: Empty results                                    exit 0
+
+$ bazel mod graph
+<root> (bazel_cc_hermetic@0.0.0)
+├───bazel_skylib@1.9.2
+├───platforms@1.1.0
+├───rules_cc@0.2.28
+└───rules_shell@0.10.0
+    … transitive deps elided                             exit 0
+```
+
+(The full `bazel mod graph` also lists each dep's transitive subtree; the four lines above are its
+direct deps.)
+
+The planned query line ("prints exactly `//:MODULE.bazel`") was a planning error: `//...` is
+`//...:all` and matches rule targets only (Bazel query reference — unchanged behaviour, not a
+Bazel 9 regression), while `//:MODULE.bazel` is the `exports_files` **source-file** target. A rule
+cannot take the name `MODULE.bazel` (it conflicts with the source file), so the query's empty
+output with exit 0 is the correct after-state. The target is visible under the `:*` wildcard:
+`bazel query //...:*` prints `//:BUILD.bazel` and `//:MODULE.bazel`. Recorded as deferred answer
+[2026-11-28-query-wildcard-vs-module-bazel.md](../deferred-answers/2026-11-28-query-wildcard-vs-module-bazel.md).
 
 V1 is not reachable: this node adds no behaviour and keeps no C++ target to test.
 
@@ -179,8 +209,13 @@ V1 is not reachable: this node adds no behaviour and keeps no C++ target to test
 - **One node for version + bzlmod + deletions**: Bazel 9 cannot load `WORKSPACE`, so they cannot be split.
 - **`MODULE.bazel.lock` committed**: reproducible dependency resolution for consumers of the examples and CI.
 - **The design doc ships in this node**: it is the reference every later node's changeset links to.
+- **The After's query line was corrected during the green row**: `//...` matches rules only, so the planned "prints exactly `//:MODULE.bazel`" was unachievable; the actual output is recorded in `## Verification` and the decision is a deferred answer (see below).
 
 ## References
 
 - Design: `docs/superpowers/specs/2026-11-28-bzlmod-modernization-design.md`
 - rules_cc rule-based toolchain API: `@rules_cc//cc/toolchains` (rules_cc `docs/toolchain_api.md`)
+
+## Deferred Answers
+
+- [2026-11-28-query-wildcard-vs-module-bazel.md](../deferred-answers/2026-11-28-query-wildcard-vs-module-bazel.md) — `bazel query //...` cannot print `//:MODULE.bazel`; recorded the actual After instead (pick a). Status: Awaiting supervisor.
