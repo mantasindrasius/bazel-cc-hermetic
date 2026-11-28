@@ -148,6 +148,32 @@ and produces registered toolchains for any number of target platforms.
   model; F405 shares USART1 at `0x40011000`) on every host, and Renode
   (`stm32f412`, Linux hosts only) where it passes when the printed line
   appears on USART1.
+- An nRF52 example: [`examples/nrf52_nrfx`](../../examples/nrf52_nrfx) —
+  an nRF52840 firmware built from Nordic's nrfx v4.7.1 drivers and their
+  MDK (the GCC startup, the system file and the linker scripts) with the
+  same xPack arm-none-eabi gcc 15.2.1 as the STM32 example (a `gcc`
+  -family compiler, `tool_prefix = "arm-none-eabi-"`, the constraints
+  `@platforms//cpu:armv7e-mf` + `@platforms//os:none`, the same
+  `GCC_EXEC_PREFIX` `env`). The target is not `freestanding`: the MDK
+  startup calls newlib's crt0. The MDK's `nrf52840_xxaa.ld` is spliced
+  with `nrf_common.ld` by a genrule (ld would not find the `INCLUDE`
+  target on its own). nrfx 4 leaves its integration headers to the
+  application: the example provides `nrfx_config.h`, `nrfx_glue.h` and
+  `nrfx_log.h` under `src/`, and nrfx's own `templates/` directory stays
+  off the include path so its placeholder glue does not shadow them; the
+  nrfx 4 drivers return errno-style ints (`0` on success). The firmware
+  prints `nrf52_nrfx: hello from nRF52840 (nrfx + MDK)` on UARTE0
+  (P0.06, 115200 8N1) with the nrfx UARTE driver in blocking mode — the
+  printed line lives in Data RAM, not flash, because UARTE is an
+  EasyDMA peripheral and cannot transfer from flash. Its tests execute
+  the firmware: ELF checks through `platform_binary` (`e_machine` 40,
+  the vector table at `0x00000000` with initial SP `0x20040000` and a
+  Thumb reset vector — the shared
+  `tests/checks/elf_cortexm_vectors.sh` — and the
+  `main`/`Reset_Handler`/`SystemInit`/`nrfx_uarte_init` symbols), and a
+  Renode UART test (`nrf52840` platform, `uart0` at `0x40002000`,
+  Linux hosts only — QEMU has no nRF52 machine model) that passes when
+  the printed line appears on `uart0`.
 - A conformance example: [`examples/conformance`](../../examples/conformance) —
   one test per aspect of the toolchain API (see
   [Conformance](#conformance) below), across two compilers and three
@@ -310,7 +336,10 @@ indifferent to stripping.
   `cross_host` and `multi_toolchain`, whose compiler archives are
   Linux-x86_64-only. The `stm32_cube` example runs on macOS too (its gcc
   and QEMU archives have macOS variants); there its Renode UART test is
-  skipped as incompatible — Renode publishes Linux builds only.
+  skipped as incompatible — Renode publishes Linux builds only. The
+  `nrf52_nrfx` example runs on macOS too (its gcc archives have macOS
+  variants); there its Renode UART test is skipped as incompatible for
+  the same reason.
 - **Host-only tests are marked incompatible, not failing.** A target whose
   toolchain exists only on one host declares `target_compatible_with` for
   that host's constraints (for example `examples/clang`'s `:greeting`
@@ -453,6 +482,15 @@ register_toolchains("@cc_toolchains//:all")
   (`netduinoplus2`) and, on Linux, in Renode (`stm32f412`). On a macOS host
   CI runs the ELF and QEMU tests; the Renode test is skipped as
   incompatible.
+- ✅ **Completed**: the nRF52 example `examples/nrf52_nrfx/` builds and
+  all its tests pass (`tests/run_examples.sh nrf52_nrfx`): an nRF52840
+  ELF (`e_machine` 40) with its vector table at `0x00000000`, initial SP
+  `0x20040000` and a Thumb reset vector, defining `main`,
+  `Reset_Handler`, `SystemInit` and `nrfx_uarte_init`, which prints
+  `nrf52_nrfx: hello from nRF52840 (nrfx + MDK)` on `uart0` in Renode
+  (`nrf52840`, Linux hosts only; QEMU has no nRF52 machine model). On a
+  macOS host CI runs the ELF tests; the Renode test is skipped as
+  incompatible.
 
 ### Hermeticity
 
@@ -493,7 +531,11 @@ register_toolchains("@cc_toolchains//:all")
   "arm-none-eabi-"`), ST's `cmsis_device_f4` 2.6.11 and
   `stm32f4xx_hal_driver` 1.8.6 and CMSIS 6.3.0, and as test tools the
   xPack QEMU arm 9.2.4 for all three hosts and the Renode 1.17.0 portable
-  build for Linux.
+  build for Linux. The nRF52 example pins the same xPack arm-none-eabi
+  gcc 15.2.1 for linux x86_64, macOS arm64 and macOS x86_64 (with the
+  same `GCC_EXEC_PREFIX` `env`), Nordic's nrfx v4.7.1 (MDK and UARTE
+  driver) and CMSIS 6.3.0, and as its test tool the Renode 1.17.0
+  portable build for linux x86_64 and linux aarch64.
 - Bazel 9, `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
 
 ## Related Documentation
