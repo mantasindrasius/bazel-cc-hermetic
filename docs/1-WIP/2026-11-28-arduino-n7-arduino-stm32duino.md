@@ -17,7 +17,7 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · red commit
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 6/6 green @ <sha>
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 6/6 green @ 86a8c3a
   - [x] Milestone 1: board_gen generates the STM32duino core (`Nucleo_64`, `pnum=NUCLEO_F411RE`); goldens added for it; n2 goldens unchanged — commit `77212f9` (`//arduino/...` 12/12, the n2 goldens byte-identical, `board_gen_2x_recipe_test` wired in)
   - [x] Milestone 2: the sketch links with the xPack gcc — the generated core + SrcWrapper + `@arduino_api` compile and link (`:sketch_elf`, commit of this row)
   - [x] Milestone 3: Renode and QEMU UART runs green — the sketch stays on the reset clock via the board's weak `SystemClock_Config` override (see Decisions); both emulators print the line
