@@ -15,9 +15,9 @@
   - [x] Milestones and Testing Plan
   - [x] Verification rung chosen and the V3 before-output recorded
   - [x] Rows and their TODOs written
-- [wf 2] ⬜ `/green #glm` Implement — the recorded command produces the planned after-state ·
-  - [ ] Milestone 1: x86_64 macOS archives with sha256 in zig, clang, wasi
-  - [ ] Milestone 2: `macos-15-intel` in the `ci-macos.yml` matrix
+- [wf 2] ⏳ 2026-11-28 `/green #glm` Implement — the recorded command produces the planned after-state ·
+  - [x] Milestone 1: x86_64 macOS archives with sha256 in zig, clang, wasi
+  - [x] Milestone 2: `macos-15-intel` in the `ci-macos.yml` matrix
   - [ ] Milestone 3: checks green on the PR head; todo record deleted
   - [ ] Acceptance: CI `example (<name>, macos-15-intel)`
 - [wf 3] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·

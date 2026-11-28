@@ -29,6 +29,14 @@ cc.archive(
     urls = ["https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-arm64-macos.tar.gz"],
 )
 
+cc.archive(
+    name = "wasi_sdk",
+    host = "macos-x86_64",
+    sha256 = "87d27fa8adc68dee59bfbf2e22a6d34ef717c34d6bf1d8af2a56fc929d9ce0eb",
+    strip_prefix = "wasi-sdk-34.0-x86_64-macos",
+    urls = ["https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-x86_64-macos.tar.gz"],
+)
+
 # The WASI libc, libc++ and headers, as a separate sysroot archive (any host).
 cc.archive(
     name = "wasi_sysroot",
@@ -89,4 +97,12 @@ http_archive(
     sha256 = "61dd882b44bcf854b301518781f407b9f6db4c6bd157a55f8f44b1f1357f93dc",
     strip_prefix = "wasmtime-v51.0.0-aarch64-macos",
     urls = ["https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.0/wasmtime-v51.0.0-aarch64-macos.tar.xz"],
+)
+
+http_archive(
+    name = "wasmtime_macos_x86_64",
+    build_file_content = 'exports_files(["wasmtime"])',
+    sha256 = "51767ef35ea3c2653205c09892f174b75e507cf8ffccfcba00ed557832f0e72d",
+    strip_prefix = "wasmtime-v51.0.0-x86_64-macos",
+    urls = ["https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.0/wasmtime-v51.0.0-x86_64-macos.tar.xz"],
 )

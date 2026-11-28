@@ -9,14 +9,16 @@ WASI = [
     "@platforms//os:wasi",
 ]
 
-# wasmtime is a host tool: the macOS host runs the macOS (aarch64) build, the
-# Linux host the x86_64 one. Only the selected archive is ever fetched.
+# wasmtime is a host tool: each host runs its own build (Linux x86_64, macOS
+# aarch64, macOS x86_64). Only the selected archive is ever fetched.
 WASMTIME_DATA = select({
+    ":macos_host_x86_64": ["@wasmtime_macos_x86_64//:wasmtime"],
     ":macos_host": ["@wasmtime_macos//:wasmtime"],
     "//conditions:default": ["@wasmtime//:wasmtime"],
 })
 
 WASMTIME_ARG = select({
+    ":macos_host_x86_64": ["$(rootpath @wasmtime_macos_x86_64//:wasmtime)"],
     ":macos_host": ["$(rootpath @wasmtime_macos//:wasmtime)"],
     "//conditions:default": ["$(rootpath @wasmtime//:wasmtime)"],
 })
@@ -24,6 +26,14 @@ WASMTIME_ARG = select({
 config_setting(
     name = "macos_host",
     constraint_values = ["@platforms//os:macos"],
+)
+
+config_setting(
+    name = "macos_host_x86_64",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
 )
 
 platform(

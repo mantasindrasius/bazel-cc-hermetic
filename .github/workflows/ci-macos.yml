@@ -1,4 +1,5 @@
-# The example workspaces on a macOS (arm64) host, one check per example. Linux runs them in ci.yml.
+# The example workspaces on macOS hosts (arm64 on macos-latest, x86_64 on
+# macos-15-intel), one check per example per runner. Linux runs them in ci.yml.
 # gcc, arduino_esp32, esp_idf, conformance, cross_host and multi_toolchain have Linux-only compiler
 # archives (all of their targets' toolchains are linux-x86_64 hosts) and are not run here.
 
@@ -32,14 +33,15 @@ jobs:
           echo "examples=$examples" >> "$GITHUB_OUTPUT"
 
   example:
-    name: example (${{ matrix.example }}, macos-latest)
+    name: example (${{ matrix.example }}, ${{ matrix.runner }})
     needs: discover
-    runs-on: macos-latest
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         example: ${{ fromJSON(needs.discover.outputs.examples) }}
+        runner: [macos-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,8 +50,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/Library/Caches/bazel/_bazel_runner/cache/repos
-          key: bazel-repos-macos-${{ matrix.example }}-${{ hashFiles(format('examples/{0}/MODULE.bazel', matrix.example)) }}
-          restore-keys: bazel-repos-macos-${{ matrix.example }}-
+          key: bazel-repos-${{ matrix.runner }}-${{ matrix.example }}-${{ hashFiles(format('examples/{0}/MODULE.bazel', matrix.example)) }}
+          restore-keys: bazel-repos-${{ matrix.runner }}-${{ matrix.example }}-
 
       - name: Run the example
         run: tests/run_examples.sh ${{ matrix.example }}
