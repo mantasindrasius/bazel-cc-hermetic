@@ -113,6 +113,7 @@ alias(
     name = "qemu",
     actual = select({
         ":host_linux_x86_64": "@qemu_arm_linux_x86_64//:bin/qemu-system-arm",
+        ":host_linux_aarch64": "@qemu_arm_linux_aarch64//:bin/qemu-system-arm",
         ":host_macos_aarch64": "@qemu_arm_macos_aarch64//:bin/qemu-system-arm",
         ":host_macos_x86_64": "@qemu_arm_macos_x86_64//:bin/qemu-system-arm",
     }),
@@ -122,9 +123,18 @@ alias(
     name = "qemu_files",
     actual = select({
         ":host_linux_x86_64": "@qemu_arm_linux_x86_64//:files",
+        ":host_linux_aarch64": "@qemu_arm_linux_aarch64//:files",
         ":host_macos_aarch64": "@qemu_arm_macos_aarch64//:files",
         ":host_macos_x86_64": "@qemu_arm_macos_x86_64//:files",
     }),
+)
+
+# Renode publishes portable builds for Linux only. On a macOS host these aliases
+# resolve to an empty stub so the example still analyzes; the Renode test itself
+# is marked incompatible there and never builds.
+filegroup(
+    name = "renode_stub",
+    srcs = [],
 )
 
 alias(
@@ -132,6 +142,7 @@ alias(
     actual = select({
         ":host_linux_x86_64": "@renode_linux_x86_64//:renode",
         ":host_linux_aarch64": "@renode_linux_aarch64//:renode",
+        "//conditions:default": ":renode_stub",
     }),
 )
 
@@ -140,6 +151,7 @@ alias(
     actual = select({
         ":host_linux_x86_64": "@renode_linux_x86_64//:files",
         ":host_linux_aarch64": "@renode_linux_aarch64//:files",
+        "//conditions:default": ":renode_stub",
     }),
 )
 
@@ -161,6 +173,7 @@ sh_test(
     ],
     target_compatible_with = select({
         ":host_linux_x86_64": [],
+        ":host_linux_aarch64": [],
         ":host_macos_aarch64": [],
         ":host_macos_x86_64": [],
         "//conditions:default": ["@platforms//:incompatible"],

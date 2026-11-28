@@ -141,6 +141,14 @@ http_archive(
     urls = ["https://github.com/xpack-dev-tools/qemu-arm-xpack/releases/download/v9.2.4-1/xpack-qemu-arm-9.2.4-1-darwin-x64.tar.gz"],
 )
 
+http_archive(
+    name = "qemu_arm_linux_aarch64",
+    build_file_content = _EMULATOR_BUILD,
+    sha256 = "50fc7ccace24982bcf964a1b5286a05b63f185421f5e1018fb6cbaf78b42277b",
+    strip_prefix = "xpack-qemu-arm-9.2.4-1",
+    urls = ["https://github.com/xpack-dev-tools/qemu-arm-xpack/releases/download/v9.2.4-1/xpack-qemu-arm-9.2.4-1-linux-arm64.tar.gz"],
+)
+
 # Renode publishes portable builds for Linux only.
 http_archive(
     name = "renode_linux_x86_64",
