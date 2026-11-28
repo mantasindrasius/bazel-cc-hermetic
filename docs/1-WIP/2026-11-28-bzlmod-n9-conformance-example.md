@@ -50,9 +50,9 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **9 of 9** · [#11](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/11)
-**Branch**: `pr-9-bzlmod` · **Base**: `pr-8-bzlmod`
-**Successor**: `none — top of stack`. This PR's own GitHub URL is recorded here after submit.
+**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **9 of 10** · [#11](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/11)
+**Branch**: `pr-9-bzlmod` · **Base**: `main` (restacked by GitHub after n1–n8 merged; the changeset originally named `pr-8-bzlmod`)
+**Successor**: n10 — [#12](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/12), based on this branch
 **Kind**: bug fix · behaviour-changes — the `Type` from the header
 **Workflow**: preset `bugfix` · planned by `/add-to-pr-stack` (in the `/yolo-pr-stack #glm` run) · pass-2 = the reproduction test, red for the defect, with the characterization tests — the rows themselves are this changeset's `## Workflow`
 
