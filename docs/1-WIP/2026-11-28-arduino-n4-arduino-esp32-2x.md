@@ -8,20 +8,21 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file — `32cb4ed` (commit 1)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — root `bazel build //...` passes (n1–n3 stubs inherited)
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 4 tests in `examples/arduino_esp32_2x`, red on the placeholder `core.BUILD` and the inherited n2/n3 stubs — commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: archives (core 2.0.14, toolchain, both hosts)
   - [ ] Milestone 2: generated core BUILD checked in
   - [ ] Milestone 3: sketch via `arduino_project` + PubSubClient via `arduino_library`
   - [ ] Milestone 4: green
+  - [ ] Acceptance: `//:sketch_elf_machine_test`
   - [ ] Acceptance: `//:sketch_elf_test`
   - [ ] Acceptance: `//:firmware_image_test`
   - [ ] Acceptance: `//:generated_core_up_to_date_test`
@@ -38,7 +39,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **4 of 5** · #pending
+**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **4 of 5** · [#18](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/18)
 **Branch**: `pr-4-arduino` · **Base**: `pr-3-arduino`
 **Successor**: `pr-5-arduino`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -124,7 +125,7 @@ In: the example, its archives on both hosts. Out: OTA in CI.
 
 **Method:** V1-fail→pass
 **Command:** `tests/run_examples.sh arduino_esp32_2x`
-**Before:** recorded in pass 2 (commit 2).
+**Before:** recorded 2026-11-28 (commit 2): `bazel --nohome_rc test //...` in `examples/arduino_esp32_2x` fails at loading — today on the inherited `arduino_project` stub (`Error in fail: not implemented`, `TODO(pr-3)`); with n2/n3 green it fails on this node's own gap: `core.BUILD` is a placeholder with no `:core` until `board_gen` output is checked in.
 **After:** exits 0.
 
 ## Testing Plan
@@ -135,7 +136,8 @@ In: the example, its archives on both hosts. Out: OTA in CI.
 
 ## Acceptance Tests
 
-- **sh_test**: the sketch ELF is Xtensa and defines `app_main`, `_Z5setupv`, `_Z4loopv` and a WiFi + PubSubClient symbol (`//:sketch_elf_test`)
+- **sh_test**: the sketch ELF is Xtensa (`//:sketch_elf_machine_test`)
+- **sh_test**: the ELF's symbol table defines `_Z5setupv`, `_Z4loopv`, `_ZN12PubSubClient7publishEPKcS1_` and the SDK's `esp_wifi_start` (`//:sketch_elf_test`)
 - **sh_test**: the `.bin` has a valid ESP image header (`//:firmware_image_test`)
 - **sh_test**: re-running `board_gen` with the recorded arguments reproduces the checked-in core BUILD (`//:generated_core_up_to_date_test`)
 
@@ -145,7 +147,10 @@ In: the example, its archives on both hosts. Out: OTA in CI.
 
 ## Decisions & Trade-offs
 
-- **Pins** from the arduino-esp32 2.0.14 package index (core, `esp-2021r2-patch5-8.4.0`), chosen in pass 2.
+- **Pins** (arduino-esp32 2.0.14 package index): core `esp32-2.0.14.zip` `77c71eba…0a58` (verified by download); `xtensa-esp32-elf-gcc8_4_0-esp-2021r2-patch5` for linux-amd64 `8ef14e04…2d37`, macos-arm64 `b1418977…6b1d`, macos-x86_64 `19af109f…5dc4`; PubSubClient v2.8 tag archive `f94bdfdc…3b3d` (computed). Tool prefix `xtensa-esp32-elf-`.
+- **2.0.14 keeps its flags inline** in platform.txt (`.esp32` keys), not in `flags/*` files (that is 3.x); n2 reads both.
+- **Board `esp32`**, menu `PartitionScheme=default`; the symbol test uses the SDK's `esp_wifi_start` instead of a guessed mangled WiFi class name.
+- **esptool**: the index pins esptool_py 4.5.1 for this core; n3 uses esptool v5.7.0 standalone — n3's green checks `elf2image --chip esp32` compatibility.
 
 ## References
 
