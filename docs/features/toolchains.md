@@ -73,6 +73,20 @@ and produces registered toolchains for any number of target platforms.
   `cxxopts = ["-fno-exceptions"]` (the noeh libc++ the driver links defines
   no `__cxa_throw`), and `static_cxx_runtime = False` (WASI ships only
   static libraries, so the family's `-static-libstdc++` is a no-op warning).
+- An Arduino ESP32 example: [`examples/arduino_esp32`](../../examples/arduino_esp32)
+  — a full sketch linked into a complete Xtensa ELF. The target uses the
+  gcc family with `tool_prefix = "xtensa-esp32-elf-"` on the xtensa ESP32
+  gcc 5.2.0 archive, `freestanding = True` and the constraints
+  `@platforms//cpu:xtensa` + `@platforms//os:none`; the Arduino core 1.0.6
+  is an `http_archive` whose `esp32_core.BUILD` wires the core from the
+  core's own `platform.txt`: the core sources and board variant as a
+  `cc_library` with the SDK include directories, defines and quoted defines,
+  the prebuilt ESP-IDF SDK libraries as `cc_import`s linked inside a
+  `--start-group`/`--end-group` group, and the linker scripts passed with
+  `-T` (the binary declares them as `additional_linker_inputs`, since a
+  dep's linkopts cannot add link inputs). `run_examples.modes` drops the
+  `--force_pic` mode (an ESP32 ELF is not a PIE) and never strips (`-g3`
+  keeps the plain source names in the ELF beside the mangled ones).
 
 ### Hermeticity
 
@@ -152,6 +166,14 @@ register_toolchains("@cc_toolchains//:all")
   `wasm32-wasip1`, each run by wasmtime in the test printing its expected
   line, and a module check that the output starts with `\0asm` v1 and
   imports from `wasi_snapshot_preview1`.
+- ✅ **Completed**: the Arduino ESP32 example `examples/arduino_esp32/`
+  builds and all its tests pass (`tests/run_examples.sh arduino_esp32`):
+  a sketch (`setup`/`loop` over `Arduino.h`) compiled with the xtensa ESP32
+  gcc and linked with the Arduino core and the ESP-IDF SDK libraries and
+  linker scripts into a complete ELF whose `e_machine` is 94 (Xtensa),
+  whose `.symtab` defines `app_main`, `_Z5setupv` (setup) and `_Z4loopv`
+  (loop) — core and sketch linked together — and whose `e_entry` is
+  non-zero inside the ranges the linker scripts set.
 
 ### Hermeticity
 
@@ -173,7 +195,12 @@ register_toolchains("@cc_toolchains//:all")
   `libstdc++.a` ship inside the compiler archive; the WASI example pins
   wasi-sdk 34 (`wasi-sdk-34.0-x86_64-linux.tar.gz`) and the matching
   wasi-sysroot 34 as a separate sysroot archive (any host), plus wasmtime
-  v51.0.0 as a test-only tool.
+  v51.0.0 as a test-only tool; the Arduino ESP32 example pins the xtensa
+  ESP32 gcc 5.2.0
+  (`xtensa-esp32-elf-linux64-1.22.0-97-gc752ad5-5.2.0.tar.gz`, tool prefix
+  `xtensa-esp32-elf-`) and the arduino-esp32 core 1.0.6
+  (`esp32-1.0.6.zip`), whose `esp32_core.BUILD` wires the core from its
+  `platform.txt`.
 - Bazel 9, `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
 
 ## Related Documentation
