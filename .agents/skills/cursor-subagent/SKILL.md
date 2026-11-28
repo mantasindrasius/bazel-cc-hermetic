@@ -150,6 +150,13 @@ wasted, and a smaller tier misjudges "done". Announce it in one line before the 
 ▶ #3301 [G] /green → glm-5p3-flash, driven by sonnet · low — #glm
 ```
 
+**Tag every driver.** Fill the brief's `<TAG>` with the node and stage — `#<slug> n<k> [<G|W|F>]`
+in a stack, `#<PR> [<G|W|F>]` outside one — and start the Agent call's `description` with the same
+tag (`#arduino n5 [G] driver`). The brief makes the driver begin every Bash `description` with it and
+a status (`turn 2: running — fixing board_gen`), so the host's list of running subagents reads as a
+per-node status board. When the main agent continues a driver into another stage (`[W]` → `[F]`),
+its `SendMessage` names the new tag.
+
 **Names.** One `<name>` per Cursor session, reused only to continue it, unique on this machine:
 `<command>-<branch>-<yyyymmddHHMM>` standalone (`green-pr-3-foo-202610141130`); under `/yolo`,
 `G` is `yolo-<branch>-G`, and `W` and `F` share `yolo-<branch>-W`; under `/yolo-pr-stack`,
