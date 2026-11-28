@@ -1,0 +1,32 @@
+docs(bzlmod): wrap n1 — Bazel 9.3.3 and MODULE.bazel skeleton
+
+Wrap /wrap-context-docs for PR #2 (stack #bzlmod 1/7): history entry
+written to docs/changesets/, the n1 changeset and its initial-discovery
+companion deleted from docs/1-WIP/. The two deferred-answer records
+stay open in docs/deferred-answers/ for the developer's review and are
+carried into the history entry.
+
+Verified this run: bazel --nohome_rc version → Build label: 9.3.3;
+build //... exit 0; query //... exit 0 (empty; //...:* lists
+//:BUILD.bazel, //:MODULE.bazel); mod graph lists rules_cc 0.2.28,
+platforms 1.1.0, bazel_skylib 1.9.2, rules_shell 0.10.0. buildifier is
+not installed on this machine (not installed tools are not installed).
+
+Workflow:
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — changeset with a V3 `## Verification` and its before-state · plan `6cff7ea` (commit 1) · V3 before-output recorded — commit 2
+  - [x] Record initial discovery
+  - [x] Cross-check docs/todo/ and docs/code-issues/
+  - [x] State A, State B, Delta
+  - [x] Milestones and Testing Plan
+  - [x] Verification rung chosen and the V3 before-output recorded
+  - [x] Rows and their TODOs written
+- [wf 2] ✅ 2026-11-28 `/green #yolo` Implement — the recorded command produces the planned after-state · Result: V3 After produced — `Build label: 9.3.3`, `build //...` exit 0, `query //...` exit 0 (empty — see `## Verification` and the deferred answer), `mod graph` lists the four direct deps; implementation, row close and the deferred answer are in commit 1 of this row
+  - [x] Milestone 1: `.bazelversion` 9.3.3, `MODULE.bazel` with the four pinned `bazel_dep`s, `MODULE.bazel.lock` generated
+  - [x] Milestone 2: `.bazelrc` rewritten; root `BUILD.bazel` reduced to `exports_files(["MODULE.bazel"])`
+  - [x] Milestone 3: `WORKSPACE`, `toolchain/`, `qemu/`, `requirements.*`, root hello sources deleted; `.gitignore` cleaned
+  - [x] Milestone 4: the V3 command produces the After output; record it in `## Verification` (actual output recorded; the planned query line was unachievable — deferred answer 2026-11-28-query-wildcard-vs-module-bazel.md)
+- [wf 3] ✅ 2026-11-28 `/pr-wrap #yolo` Wrap — validate, clean up, verification, docs, then open the PR ready · Result: docs wrapped
+  - [x] Verification executed — result recorded
+  - [x] `docs/changesets/2026-11-28-bzlmod-n1-bazel9-bzlmod-skeleton.md` — write the history entry
+
+Docs-Wrap: /wrap-context-docs
