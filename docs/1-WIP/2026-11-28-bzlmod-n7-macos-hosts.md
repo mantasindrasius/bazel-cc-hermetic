@@ -21,7 +21,7 @@
   - [ ] Milestone 1: macOS archives in zig, clang, wasi examples
   - [ ] Milestone 2: macOS CI job
   - [ ] Milestone 3: CI green on macOS and Linux
-  - [ ] Acceptance: CI `examples (macos-latest)`
+  - [ ] Acceptance: CI `example (zig, macos-latest)`, `example (clang, macos-latest)`, `example (wasi, macos-latest)`
   - [ ] Acceptance: `examples/clang` `//:linux_x86_64_elf_test` on both hosts
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
@@ -47,7 +47,7 @@ Why the boundary falls here: Host support is proven only by running on that host
 ### Owned API surface
 
 - macOS (`macos-aarch64`) `cc.archive` entries in `examples/zig`, `examples/clang`, `examples/wasi`
-- `.github/workflows/ci-macos.yml` — a separate workflow (job `examples (macos-latest)`, runs `tests/run_examples.sh zig clang wasi`), so n2's `ci.yml` is not edited here
+- `.github/workflows/ci-macos.yml` — a separate workflow with one check per example, `example (<name>, macos-latest)`, from a discovered list minus `gcc` and `arduino_esp32` (developer request 2026-11-28: each example its own PR check), so n2's `ci.yml` is not edited here
 - `tests/run_examples.sh` skip handling per host, if needed
 
 ### Green wave
@@ -127,7 +127,7 @@ After n6: every example runs on Linux only.
 ## Verification
 
 **Method:** V1-fail→pass, on the GitHub Actions `macos-latest` runner only (no local macOS host)
-**Command:** the CI job `examples (macos-latest)` running `tests/run_examples.sh zig clang wasi`
+**Command:** the CI checks `example (<name>, macos-latest)` for zig, clang and wasi, each running `tests/run_examples.sh <name>`
 **Before:** recorded 2026-11-28 in pass 2 (commit 2): the workflow is added in this commit and runs on PR #9; today it fails on n2's extension stub (inherited). Once n2, n3 and n5 are green, what is left red on macOS is this node's own work: host-compatibility of targets that have no `target_compatible_with` (for example `examples/clang` `:greeting` has no macOS toolchain) and a `wasmtime` that runs on macOS (`@wasmtime_macos` is declared; the BUILD must pick it per host).
 **After:** the job passes on the PR head SHA.
 
@@ -139,7 +139,7 @@ After n6: every example runs on Linux only.
 
 ## Acceptance Tests
 
-- **CI job**: `examples (macos-latest)` passes on the head SHA (`.github/workflows/ci.yml`)
+- **CI checks**: `example (zig, macos-latest)`, `example (clang, macos-latest)`, `example (wasi, macos-latest)` pass on the head SHA (`.github/workflows/ci-macos.yml`)
 - **sh_test**: `examples/clang` builds `hello` for linux x86_64 through `platform_binary` and checks ELF `e_machine` = 62 (`//:linux_x86_64_elf_test`) — the cross build the design requires on macOS
 
 ## Technical Debt & Production Readiness
