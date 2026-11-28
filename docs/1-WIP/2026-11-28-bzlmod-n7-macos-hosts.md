@@ -1,0 +1,155 @@
+# Changeset: macOS hosts: macOS archives in the zig, clang and wasi examples, and a macOS CI job
+
+**Date**: 2026-11-28
+**Status**: 🚧 In Progress
+**Type**: Feature
+**Behaviour**: adds
+**Complexity**: 4 — a second host platform across three examples (row-4: more than one platform)
+
+## Workflow
+
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+  - [x] Record initial discovery
+  - [x] Cross-check docs/todo/ and docs/code-issues/
+  - [x] Create/update PRD documentation
+  - [x] Create changeset
+  - [ ] Build and baseline healthy (Step 7)
+- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
+  - [ ] Failing tests written and failing for the right reason
+  - [ ] Tests committed with the changeset
+- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
+  - [ ] Milestone 1: macOS archives in zig, clang, wasi examples
+  - [ ] Milestone 2: macOS CI job
+  - [ ] Milestone 3: CI green on macOS and Linux
+  - [ ] Acceptance: CI `examples (macos-latest)`
+- [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
+  - [ ] Verification executed — result recorded
+  - [ ] `docs/features/toolchains.md` — supported hosts
+  - [ ] `docs/changesets/2026-11-28-bzlmod-n7-macos-hosts.md` — write the history entry
+
+## Initial Discovery
+
+Full codebase exploration that grounded this plan: [initial-discovery.md](./2026-11-28-bzlmod-n7-macos-hosts-initial-discovery.md).
+
+State A below is distilled from that file. Do not duplicate grep traces or file dumps here.
+
+## Stack Context
+
+**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **7 of 7** · #pending
+**Branch**: `pr-7-bzlmod` · **Base**: `pr-6-bzlmod`
+**Successor**: `none — top of stack`. This PR's own GitHub URL is recorded here after submit.
+**Kind**: feature · behaviour-adds — the `Type` from the header
+**Workflow**: preset `feature` · planned by `/plan-pr-stack` (run by `/yolo-pr-stack #glm`) · pass-2 = stubs + failing acceptance tests (`/plan-red` steps 7–9) — the rows themselves are this changeset's `## Workflow`
+
+Why the boundary falls here: Host support is proven only by running on that host; it touches every example that has macOS archives, so it sits on top.
+
+### Owned API surface
+
+- macOS (`macos-aarch64`) `cc.archive` entries in `examples/zig`, `examples/clang`, `examples/wasi`
+- the `macos` job of `.github/workflows/ci.yml` (skips `gcc`, `arduino_esp32`)
+- `tests/run_examples.sh` skip handling per host, if needed
+
+### Green wave
+
+**Wave:** 5 of 5
+**Node:** n7 — this PR's position in the stack, the identity the rest of this section uses
+**Concurrent with:** none — this node is alone in its wave
+**Blocks:** nothing
+
+Real dependency edges, as opposed to the branch line:
+
+    n1 → n2      n2 → n3, n4      n3 → n5, n7      n4 → n6      n5 → n7
+
+### Greenable independently?
+
+**no — blocked by n3 and n5** (`pr-3-bzlmod`, `pr-5-bzlmod`): it adds macOS archives to `examples/clang` and `examples/wasi`.
+
+### Trunk-merge safety
+
+**When this PR merges alone:** Linux CI and `tests/run_examples.sh` on Linux are unchanged; the macOS archives download only on macOS hosts (lazy fetch, exec constraints).
+
+## Inherited Dependencies — do not implement here
+
+Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or as finished code depending on the predecessor's state; implementing them here would collide with the PR that owns them.
+
+| Symbol / module | Owned by | State during this PR's green | What this PR does |
+|---|---|---|---|
+| extension, hub, `exec_compatible_with` per host | n2 | finished | relies on host selection by exec constraints |
+| `examples/clang` | n3 | finished | adds archives |
+| `examples/wasi` | n5 | finished | adds archives |
+
+**Greenable independently?** **no — blocked by n3 and n5** (`pr-3-bzlmod`, `pr-5-bzlmod`): it adds macOS archives to `examples/clang` and `examples/wasi`.
+
+## Affected Files and Docs
+
+| File | Change |
+|---|---|
+| `examples/{zig,clang,wasi}/MODULE.bazel` | macOS archives |
+| `.github/workflows/ci.yml` | macos job |
+| `tests/run_examples.sh` | host skip list (if needed) |
+
+## Related Feature Documentation
+
+- Design (approved 2026-11-28): [bzlmod modernization design](../superpowers/specs/2026-11-28-bzlmod-modernization-design.md)
+- PRD: [PRD-2026-11-28-bzlmod-n7-macos-hosts.md](./PRD-2026-11-28-bzlmod-n7-macos-hosts.md)
+
+## Summary
+
+Prove macOS hosts: the zig, clang and wasi examples build on macOS arm64 in CI, with Linux host tests marked incompatible there.
+
+## Background
+
+Host selection by exec constraints (not `rctx.os`) is a design anti-goal fix; only a real second host proves it.
+
+## Scope
+
+In: macOS archives in three examples, macOS CI. Out: macOS targets (the Apple SDK is not hermetic — design decision 3).
+
+## Technical Changes
+
+### State A (Current)
+
+After n6: every example runs on Linux only.
+
+### State B (Target)
+
+- `tests/run_examples.sh zig clang wasi` passes on `macos-latest` in CI; Linux-only tests are skipped as incompatible there.
+
+### Delta (What's Changing)
+
+#### `examples/*/MODULE.bazel`
+- macOS archives.
+
+#### `.github/workflows/ci.yml`
+- macOS job.
+
+## Verification
+
+**Method:** V1-fail→pass, on the GitHub Actions `macos-latest` runner only (no local macOS host)
+**Command:** the CI job `examples (macos-latest)` running `tests/run_examples.sh zig clang wasi`
+**Before:** recorded in pass 2 (commit 2): the job exists and fails (no macOS archive → no toolchain for the macOS exec platform).
+**After:** the job passes on the PR head SHA.
+
+## Testing Plan
+
+### Testing Strategy
+
+**The PR's tests** (`AGENTS.md` § Toolchain): CI only for macOS; Linux examples re-run locally to prove nothing regressed.
+
+## Acceptance Tests
+
+- **CI job**: `examples (macos-latest)` passes on the head SHA (`.github/workflows/ci.yml`)
+- **sh_test**: on macOS, `examples/zig` cross-builds the linux x86_64 binary (existing `//:linux_aarch64_elf_test`-style checks run there unchanged)
+
+## Technical Debt & Production Readiness
+
+- macOS x86_64 hosts are declared but not tested in CI.
+
+## Decisions & Trade-offs
+
+- **V1 on CI only** (accepted in the interview): no local macOS host.
+
+## References
+
+- Design: `docs/superpowers/specs/2026-11-28-bzlmod-modernization-design.md`
+- rules_cc rule-based toolchain API: `@rules_cc//cc/toolchains` (rules_cc `docs/toolchain_api.md`)
