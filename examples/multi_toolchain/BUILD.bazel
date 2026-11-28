@@ -210,6 +210,9 @@ sh_test(
     args = [
         "$(rootpath :shared_esp32)",
         "esp32",
+        # The app image sits at 0x10000 inside the merged flash image (the offset the
+        # arduino_esp32 example's firmware_image_test checks too); 0x0 is 0xFF padding.
+        "0x10000",
     ],
     data = [":shared_esp32"],
 )

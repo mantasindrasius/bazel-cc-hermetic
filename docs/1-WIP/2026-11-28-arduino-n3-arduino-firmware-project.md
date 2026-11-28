@@ -17,17 +17,18 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · OTA + parttool go_tests and the image/layout/project tests in `examples/arduino_esp32` and `examples/multi_toolchain`, failing on the stubs — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⏳ 2026-11-28 `/green #glm` Green — implement until every red test passes · resumed after the supervisor answered the 0b halt (n1 merged to main `6318583`, base rebased to `6c18d35`): rebased onto the new base, finishing the blocked acceptance tests
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 10/10 `//arduino/...`, `examples/arduino_esp32` 8/8 in both modes, `examples/multi_toolchain` 12/12 tests in both modes and the `--force_pic` mode with the non-PIC esp32 sketch family excluded, `build //...` green — resumed onto the rebased base `6c18d35` after the supervisor answered the 0b halt
   - [x] Milestone 1: esptool per host
   - [x] Milestone 2: `arduino_firmware`
   - [x] Milestone 3: OTA client + runnable upload/OTA rules
   - [x] Milestone 4: `arduino_project` macro; examples/arduino_esp32 uses it
-  - [ ] Acceptance: `//:firmware_image_test`
-  - [ ] Acceptance: `//:firmware_layout_test`
+  - [x] Acceptance: `//:firmware_image_test`
+  - [x] Acceptance: `//:firmware_layout_test`
   - [x] Acceptance: `//arduino/ota:ota_test`
-  - [ ] Acceptance: `//:project_targets_test` (examples/arduino_esp32)
+  - [x] Acceptance: `//:project_targets_test` (examples/arduino_esp32)
   - [x] Acceptance: `//arduino/parttool:parttool_test`
-  - [ ] Acceptance: `examples/multi_toolchain` `//:shared_esp32_elf_test`, `//:shared_esp32_links_shared_test`, `//:shared_esp32_image_test`
+  - [x] Acceptance: `examples/multi_toolchain` `//:shared_esp32_elf_test`, `//:shared_esp32_links_shared_test`, `//:shared_esp32_image_test`
+  - [x] Deviations the rebase surfaced, both test-fixture fixes with the implementation proven by the sibling tests: `lib/shared.cc` uses `snprintf`, not `std::snprintf` (the xtensa gcc 5.2.0's libstdc++ over newlib does not lift C99 names into std), and `//:shared_esp32_image_test` checks the app at 0x10000 like `arduino_esp32`'s `firmware_image_test`; `run_examples.modes` excludes the non-PIC esp32 sketch family from the `--force_pic` mode (the 1.0.6 core's prebuilt ESP-IDF libraries are not PIC), as `arduino_esp32`'s modes file already documents
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/arduino.md` — firmware, project, upload, OTA
