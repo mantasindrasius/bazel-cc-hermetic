@@ -13,10 +13,10 @@
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7)
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · red commit
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: board_gen generates the Adafruit core (`feather52840`); submodules wired; n2 goldens unchanged
   - [ ] Milestone 2: the sketch links (SoftDevice S140 linker script)
@@ -37,7 +37,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **8 of 8** · #pending
+**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **8 of 8** · #29
 **Branch**: `pr-8-arduino` · **Base**: `pr-7-arduino`
 **Successor**: `none — top of stack`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -127,7 +127,7 @@ In: the core and its two submodules, the generator changes, the sketch, ELF and 
 
 ### State B (Target)
 
-- `examples/arduino_nrf52`: `core.BUILD` generated and up to date; `:sketch_elf` is ARM with its vectors at the SoftDevice application start (0x27000 for S140 6.1.1) and defines `setup`/`loop`; it prints `arduino_nrf52: hello from Feather nRF52840` on `uart0` in Renode with the bootloader+SoftDevice hex loaded first.
+- `examples/arduino_nrf52`: `core.BUILD` generated and up to date; `:sketch_elf` is ARM with its vectors at the SoftDevice application start (0x26000 for S140 6.1.1) and defines `setup`/`loop`; it prints `arduino_nrf52: hello from Feather nRF52840` on `uart0` in Renode with the bootloader+SoftDevice hex loaded first.
 
 ### Delta (What's Changing)
 
@@ -144,6 +144,12 @@ In: the core and its two submodules, the generator changes, the sketch, ELF and 
 **Before:** red commit: loading fails on n3's `arduino_project` stub; `core.BUILD` is a placeholder.
 **After:** all tests pass on Linux; macOS runs the ELF tests.
 
+### Red evidence (2026-11-28, pass 2)
+
+`bazel --nohome_rc test //...` in `examples/arduino_nrf52` on linux-x86_64: the package fails at loading with `Error in fail: not implemented` from n3's `arduino_project` stub (`TODO(pr-3)`), the right reason on this base; `core.BUILD` is a placeholder (exports `boards.txt`, `platform.txt` and the bootloader + SoftDevice hex). Archive sha256 taken by streaming and top directories checked (`Adafruit_nRF52_Arduino-1.7.0/`, `Adafruit_TinyUSB_Arduino-9806375c…/`, `Adafruit_nRFCrypto-2be11062…/`, `CMSIS_6-6.3.0/`).
+
+Planning facts for green: the Feather's app region starts at **0x26000** (`cores/nRF5/linker/nrf52840_s140_v6.ld`: FLASH 0x26000, RAM 0x20006000); `Serial1` is UARTE0 on pins 0/1; the Renode runner takes a sixth argument, a hex loaded before the ELF (`sysbus LoadHEX`), for the SoftDevice. From `#cortexm` n1/n2: not `freestanding`; Renode's `nrf52840.repl` boots an nRF52840 ELF (n2 red: PC 0x2C5, SP 0x20040000).
+
 ## Testing Plan
 
 ### Testing Strategy
@@ -153,7 +159,7 @@ In: the core and its two submodules, the generator changes, the sketch, ELF and 
 ## Acceptance Tests
 
 - **sh_test**: `//:generated_core_up_to_date_test`
-- **sh_test**: `//:sketch_elf_machine_test` (40), `//:sketch_vectors_test` (0x00027000)
+- **sh_test**: `//:sketch_elf_machine_test` (40), `//:sketch_vectors_test` (0x00026000)
 - **sh_test**: `//:sketch_elf_test` — `_Z5setupv`, `_Z4loopv`
 - **sh_test**: `//:sketch_renode_uart_test` (Linux) — Renode prints the line on `uart0` (SoftDevice hex loaded first)
 

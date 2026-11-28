@@ -43,7 +43,7 @@ A new example to copy.
 ## Acceptance Criteria
 
 - [ ] `//:generated_core_up_to_date_test`
-- [ ] `//:sketch_elf_machine_test` (40), `//:sketch_vectors_test` (0x00027000)
+- [ ] `//:sketch_elf_machine_test` (40), `//:sketch_vectors_test` (0x00026000)
 - [ ] `//:sketch_elf_test` — `_Z5setupv`, `_Z4loopv`
 - [ ] `//:sketch_renode_uart_test` (Linux) — Renode prints the line on `uart0` (SoftDevice hex loaded first)
 

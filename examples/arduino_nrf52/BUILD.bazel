@@ -1,0 +1,130 @@
+load("@bazel_cc_hermetic//arduino:defs.bzl", "arduino_project")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+LINE = "arduino_nrf52: hello from Feather nRF52840"
+
+SOFTDEVICE_HEX = "@adafruit_nrf52//:bootloader/feather_nrf52840_express/feather_nrf52840_express_bootloader-0.9.1_s140_6.1.1.hex"
+
+exports_files(["core.BUILD"])
+
+# The sketch on the generated Adafruit nRF52 core (n3's arduino_project: :sketch, :sketch_elf, …).
+arduino_project(
+    name = "sketch",
+    srcs = ["src/main.cpp"],
+    core = "@adafruit_nrf52//:core",
+    target = "nrf52840",
+)
+
+sh_test(
+    name = "sketch_elf_machine_test",
+    srcs = [CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :sketch_elf)",
+        "40",
+    ],
+    data = [":sketch_elf"],
+)
+
+# The app sits above SoftDevice S140 6.1.1: its vector table is at 0x26000, RAM from 0x20006000.
+sh_test(
+    name = "sketch_vectors_test",
+    srcs = ["tests/elf_cortexm_vectors.sh"],
+    args = [
+        "$(rootpath :sketch_elf)",
+        "0x00026000",
+        "0x20006000",
+        "0x20040000",
+    ],
+    data = [":sketch_elf"],
+)
+
+sh_test(
+    name = "sketch_elf_test",
+    srcs = ["tests/elf_symbols.sh"],
+    args = [
+        "$(rootpath :sketch_elf)",
+        "_Z5setupv",
+        "_Z4loopv",
+    ],
+    data = [":sketch_elf"],
+)
+
+# The checked-in core.BUILD is what board_gen writes for the recorded arguments.
+sh_test(
+    name = "generated_core_up_to_date_test",
+    srcs = ["tests/core_up_to_date.sh"],
+    args = [
+        "$(rootpath @bazel_cc_hermetic//arduino:board_gen)",
+        "$(rootpath :core.BUILD)",
+        "$(rootpath @adafruit_nrf52//:platform.txt)",
+        "--board",
+        "feather52840",
+    ],
+    data = [
+        ":core.BUILD",
+        "@adafruit_nrf52//:boards.txt",
+        "@adafruit_nrf52//:platform.txt",
+        "@bazel_cc_hermetic//arduino:board_gen",
+    ],
+)
+
+# The emulators are test tools: the test is built for the host, so these selects read the host.
+config_setting(
+    name = "host_linux_x86_64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+config_setting(
+    name = "host_linux_aarch64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+alias(
+    name = "renode",
+    actual = select({
+        ":host_linux_x86_64": "@renode_linux_x86_64//:renode",
+        ":host_linux_aarch64": "@renode_linux_aarch64//:renode",
+    }),
+)
+
+alias(
+    name = "renode_files",
+    actual = select({
+        ":host_linux_x86_64": "@renode_linux_x86_64//:files",
+        ":host_linux_aarch64": "@renode_linux_aarch64//:files",
+    }),
+)
+
+# Renode nrf52840, uart0 (Serial1, UARTE0), with the bootloader + SoftDevice hex loaded before the
+# app: the core calls sd_* functions. Linux hosts only.
+sh_test(
+    name = "sketch_renode_uart_test",
+    srcs = ["tests/uart_run.sh"],
+    args = [
+        "renode",
+        "$(rootpath :renode)",
+        "$(rootpath :sketch_elf)",
+        "platforms/cpus/nrf52840.repl:sysbus.uart0",
+        "'%s'" % LINE,
+        "$(rootpath %s)" % SOFTDEVICE_HEX,
+    ],
+    data = [
+        ":renode",
+        ":renode_files",
+        ":sketch_elf",
+        SOFTDEVICE_HEX,
+    ],
+    target_compatible_with = select({
+        ":host_linux_x86_64": [],
+        ":host_linux_aarch64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
