@@ -15,44 +15,19 @@
   - [x] Milestones and Testing Plan
   - [x] Verification rung chosen and the V3 before-output recorded
   - [x] Rows and their TODOs written
-- [wf 2] ⛔ 2026-11-28 `/green #glm` Implement — GitHub wedge: the PR's merge ref is not created, so no CI runs on the head ·
+- [wf 2] ⏳ 2026-11-28 `/green #glm` Implement — the recorded command produces the planned after-state ·
   - [x] Milestone 1: x86_64 macOS archives with sha256 in zig, clang, wasi
   - [x] Milestone 2: `macos-15-intel` in the `ci-macos.yml` matrix
   - [ ] Milestone 3: checks green on the PR head; todo record deleted
   - [ ] Acceptance: CI `example (<name>, macos-15-intel)`
 
-**Result (⛔ 2026-11-28, #yolo):** Milestones 1–2 implemented and pushed
-(`71c2efb`): sha256-pinned `macos-x86_64` archives in `examples/{zig,clang,wasi}`,
-wasi's wasmtime `select` fixed so an x86_64 macOS host takes the x86_64 build
-(new `macos_host_x86_64` config setting), `ci-macos.yml` matrix
-`runner: [macos-latest, macos-15-intel]` with per-runner repo-cache keys.
-Locally on Linux, `tests/run_examples.sh zig clang wasi` each green (one at a
-time, output bases expunged after each). `buildifier` is not installed on this
-machine — not installed for this run.
-
-Milestone 3 is blocked by GitHub infrastructure, not by the code: PR #21
-reports `mergeable: CONFLICTING` / `mergeStateStatus: dirty`, so GitHub never
-creates `refs/pull/21/merge` and **no `pull_request` workflow runs** — zero
-runs for heads `71c2efb` and `223fa9d` ~40 min after their pushes (two pushes,
-no self-heal). The stale merge ref `0cc040a` merges `db10661` into `489cc0c`
-(a stale main-side snapshot carrying main's `ci-macos.yml` and
-`examples/multi_toolchain`), and `git merge-tree` against that snapshot
-reproduces GitHub's conflict exactly — `.github/workflows/ci-macos.yml`, main's
-n1 `multi_toolchain` exclusion vs this PR's matrix edit. Against the real base
-tip `0bceb2a` (an ancestor of the head) the merge is trivial.
-
-Side observation recorded in the Background note: the one run that did fire
-(`db10661`) failed `example (multi_toolchain)` — that example exists only on
-main/stale merge refs, and the same check fails on PR #20's own head; it is
-PR #20's (base `main`) to fix, not this tree's.
-
-Nothing was retriggered (per the no-retrigger rule).
-
-Options: a) nudge the mergeability recompute from the GitHub UI on PR #21
-("Update branch" or close+reopen), then re-invoke `/green` — no code work
-remains, Milestone 3 is watch + todo-record deletion + row closure; b) wait
-for PR #20 to land, then repoint and re-invoke; c) wait for GitHub to
-self-heal and re-invoke.
+**Result (⛔ 2026-11-28, resolved):** the GitHub wedge (no merge ref → no CI)
+cleared when n11 squash-merged into main as `758a889`. The branch was rebased
+`--onto origin/main` (both n11's old commits and then the moved tip `7ce9563`,
+nRF52 example), the `ci-macos.yml` conflict with main's n1 `multi_toolchain`
+exclusion resolved by union, MODULE.bazel.lock files regenerated, and
+zig/clang/wasi re-run green locally (one at a time, output base expunged after
+each). Now waiting on the PR head's checks.
 - [wf 3] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — supported hosts: macOS x86_64 tested
