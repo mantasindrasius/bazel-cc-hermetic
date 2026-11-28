@@ -8,20 +8,21 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file — `1430c7b` (commit 1)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — root `bazel build //...` passes; examples red on n2's stubs (inherited)
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · `ci-macos.yml` job + macOS archives + `//:linux_x86_64_elf_test` (clang), red on the macOS runner — commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: macOS archives in zig, clang, wasi examples
   - [ ] Milestone 2: macOS CI job
   - [ ] Milestone 3: CI green on macOS and Linux
   - [ ] Acceptance: CI `examples (macos-latest)`
+  - [ ] Acceptance: `examples/clang` `//:linux_x86_64_elf_test` on both hosts
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — supported hosts
@@ -35,7 +36,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **7 of 7** · #pending
+**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **7 of 7** · [#9](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/9)
 **Branch**: `pr-7-bzlmod` · **Base**: `pr-6-bzlmod`
 **Successor**: `none — top of stack`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -46,7 +47,7 @@ Why the boundary falls here: Host support is proven only by running on that host
 ### Owned API surface
 
 - macOS (`macos-aarch64`) `cc.archive` entries in `examples/zig`, `examples/clang`, `examples/wasi`
-- the `macos` job of `.github/workflows/ci.yml` (skips `gcc`, `arduino_esp32`)
+- `.github/workflows/ci-macos.yml` — a separate workflow (job `examples (macos-latest)`, runs `tests/run_examples.sh zig clang wasi`), so n2's `ci.yml` is not edited here
 - `tests/run_examples.sh` skip handling per host, if needed
 
 ### Green wave
@@ -127,7 +128,7 @@ After n6: every example runs on Linux only.
 
 **Method:** V1-fail→pass, on the GitHub Actions `macos-latest` runner only (no local macOS host)
 **Command:** the CI job `examples (macos-latest)` running `tests/run_examples.sh zig clang wasi`
-**Before:** recorded in pass 2 (commit 2): the job exists and fails (no macOS archive → no toolchain for the macOS exec platform).
+**Before:** recorded 2026-11-28 in pass 2 (commit 2): the workflow is added in this commit and runs on PR #9; today it fails on n2's extension stub (inherited). Once n2, n3 and n5 are green, what is left red on macOS is this node's own work: host-compatibility of targets that have no `target_compatible_with` (for example `examples/clang` `:greeting` has no macOS toolchain) and a `wasmtime` that runs on macOS (`@wasmtime_macos` is declared; the BUILD must pick it per host).
 **After:** the job passes on the PR head SHA.
 
 ## Testing Plan
@@ -139,7 +140,7 @@ After n6: every example runs on Linux only.
 ## Acceptance Tests
 
 - **CI job**: `examples (macos-latest)` passes on the head SHA (`.github/workflows/ci.yml`)
-- **sh_test**: on macOS, `examples/zig` cross-builds the linux x86_64 binary (existing `//:linux_aarch64_elf_test`-style checks run there unchanged)
+- **sh_test**: `examples/clang` builds `hello` for linux x86_64 through `platform_binary` and checks ELF `e_machine` = 62 (`//:linux_x86_64_elf_test`) — the cross build the design requires on macOS
 
 ## Technical Debt & Production Readiness
 
@@ -147,6 +148,9 @@ After n6: every example runs on Linux only.
 
 ## Decisions & Trade-offs
 
+- **Separate workflow file** (`ci-macos.yml`) so this node never edits n2's `ci.yml`.
+- **macOS archives**: zig 0.17.1 `aarch64-macos` (`75f1bc7a…dd8d`), Chromium clang `Mac_arm64` same revision (`27f5e31c…99bc4`), wasi-sdk 34 `arm64-macos` (`9c593981…49e9`), wasmtime v51 `aarch64-macos` (`61dd882b…93dc`).
+- **Edits in predecessor examples** (`examples/{zig,clang,wasi}`) are this node's owned macOS entries only; expect small rebase conflicts after their greens and keep both sides.
 - **V1 on CI only** (accepted in the interview): no local macOS host.
 
 ## References

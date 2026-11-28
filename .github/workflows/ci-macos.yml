@@ -1,0 +1,35 @@
+# The example workspaces on a macOS (arm64) host. Linux runs them in ci.yml.
+# gcc and arduino_esp32 have Linux-only compiler archives and are not run here.
+
+name: CI (macOS)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-macos-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  examples:
+    name: examples (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/bazel/_bazel_runner/cache/repos
+          key: bazel-repos-macos-${{ hashFiles('examples/zig/MODULE.bazel', 'examples/clang/MODULE.bazel', 'examples/wasi/MODULE.bazel') }}
+          restore-keys: bazel-repos-macos-
+
+      - name: Run the zig, clang and wasi examples
+        run: tests/run_examples.sh zig clang wasi
