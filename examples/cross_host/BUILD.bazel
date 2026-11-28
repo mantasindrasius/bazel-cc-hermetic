@@ -1,0 +1,90 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "platform_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+AARCH64 = [
+    "@platforms//cpu:aarch64",
+    "@platforms//os:linux",
+]
+
+TOOLCHAINS = [
+    "zig",
+    "clang",
+    "gcc",
+]
+
+PROGRAMS = [
+    "hello",
+    "selftest",
+]
+
+# Which toolchain builds a linux aarch64 binary: three toolchains target the same platform, so each
+# platform() below adds one value of this example-local constraint.
+# Public: the generated toolchains in @cc_toolchains (another repository) reference these values.
+constraint_setting(
+    name = "compiler",
+    visibility = ["//visibility:public"],
+)
+
+constraint_value(
+    name = "zig",
+    constraint_setting = ":compiler",
+    visibility = ["//visibility:public"],
+)
+
+constraint_value(
+    name = "clang",
+    constraint_setting = ":compiler",
+    visibility = ["//visibility:public"],
+)
+
+constraint_value(
+    name = "gcc",
+    constraint_setting = ":compiler",
+    visibility = ["//visibility:public"],
+)
+
+[platform(
+    name = "linux_aarch64_" + toolchain,
+    constraint_values = AARCH64 + [":" + toolchain],
+) for toolchain in TOOLCHAINS]
+
+cc_library(
+    name = "greeting",
+    srcs = ["src/greeting.cc"],
+    hdrs = ["src/greeting.h"],
+)
+
+cc_binary(
+    name = "hello",
+    srcs = ["src/hello.cc"],
+    deps = [":greeting"],
+)
+
+cc_binary(
+    name = "selftest",
+    srcs = ["src/selftest.cc"],
+    target_compatible_with = AARCH64,
+    deps = [":greeting"],
+)
+
+# The binaries the arm64 CI job runs: <program>_linux_aarch64_<toolchain>.
+[platform_binary(
+    name = program + "_linux_aarch64_" + toolchain,
+    binary = ":" + program,
+    platform = ":linux_aarch64_" + toolchain,
+) for program in PROGRAMS for toolchain in TOOLCHAINS]
+
+# On the x86_64 build host: every one of them is an aarch64 ELF executable.
+[sh_test(
+    name = program + "_aarch64_" + toolchain + "_elf_test",
+    srcs = [CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :" + program + "_linux_aarch64_" + toolchain + ")",
+        "183",
+    ],
+    data = [":" + program + "_linux_aarch64_" + toolchain],
+) for program in PROGRAMS for toolchain in TOOLCHAINS]

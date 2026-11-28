@@ -1,0 +1,125 @@
+module(name = "example_cross_host")
+
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_cc_hermetic",
+    path = "../..",
+)
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.28")
+bazel_dep(name = "rules_shell", version = "0.10.0")
+
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+
+# zig runs on the x86_64 build host; the binaries it builds here run on an arm64 host
+# (.github/workflows/cross-host.yml executes them on GitHub's ubuntu-24.04-arm runner).
+cc.archive(
+    name = "zig",
+    host = "linux-x86_64",
+    sha256 = "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
+    strip_prefix = "zig-x86_64-linux-0.17.1",
+    urls = ["https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz"],
+)
+
+# Chromium's prebuilt clang (also cross-builds aarch64) and Chromium's Debian bullseye arm64 sysroot
+# (object name = its sha256; libstdc++ headers and .so, no libstdc++.a).
+cc.archive(
+    name = "clang",
+    host = "linux-x86_64",
+    sha256 = "dbe6c42aa42f11a5c1d487af5bb26bfc91cdada27c195a5914fdcd1505151477",
+    type = "tar.xz",
+    urls = ["https://commondatastorage.googleapis.com/chromium-browser-clang/Linux_x64/clang-llvmorg-24-init-17044-gc3223914-69.tar.xz"],
+)
+
+cc.archive(
+    name = "debian_bullseye_arm64",
+    sha256 = "278c36fe3a785d7f89fbe3f46956899a3bd49fe665f68dc667d6f626a951fcd6",
+    type = "tar.xz",
+    urls = ["https://commondatastorage.googleapis.com/chrome-linux-sysroot/278c36fe3a785d7f89fbe3f46956899a3bd49fe665f68dc667d6f626a951fcd6"],
+)
+
+# crosstool-NG gcc 14 for aarch64 (generic ARMv8-A, Raspberry Pi 3 tuning) with its own sysroot
+# (glibc 2.27, libstdc++.a) inside the archive.
+cc.archive(
+    name = "gcc_aarch64",
+    host = "linux-x86_64",
+    sha256 = "39c42ae5f0e261203f16f69292fc1a7449381507c5f2088939fb8e258c892cec",
+    strip_prefix = "x-tools/aarch64-rpi3-linux-gnu",
+    urls = ["https://github.com/tttapa/toolchains/releases/download/1.4.0/x-tools-aarch64-rpi3-linux-gnu-gcc14.tar.xz"],
+)
+
+cc.compiler(
+    name = "zig",
+    archive = "zig",
+    family = "zig",
+)
+
+cc.compiler(
+    name = "clang",
+    archive = "clang",
+    family = "clang",
+)
+
+cc.compiler(
+    name = "gcc_aarch64",
+    archive = "gcc_aarch64",
+    family = "gcc",
+)
+
+cc.target(
+    name = "linux_x86_64",
+    compiler = "zig",
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    triple = "x86_64-linux-gnu.2.28",
+)
+
+# Three toolchains for the same platform (linux aarch64). The example-local //:compiler constraint
+# picks one per platform() (see BUILD.bazel); each target says which toolchain built it.
+cc.target(
+    name = "linux_aarch64_zig",
+    compiler = "zig",
+    copts = ["-DCROSS_TOOLCHAIN_ZIG=1"],
+    target_compatible_with = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+        "@@//:zig",
+    ],
+    # glibc 2.28 floor: runs on the arm64 runner (Ubuntu 24.04, glibc 2.39) and older arm64 hosts.
+    triple = "aarch64-linux-gnu.2.28",
+)
+
+cc.target(
+    name = "linux_aarch64_clang",
+    compiler = "clang",
+    copts = ["-DCROSS_TOOLCHAIN_CLANG=1"],
+    # No libstdc++.a in the Debian sysroot: the C++ runtime is linked dynamically.
+    static_cxx_runtime = False,
+    sysroot = "debian_bullseye_arm64",
+    target_compatible_with = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+        "@@//:clang",
+    ],
+    triple = "aarch64-linux-gnu",
+)
+
+cc.target(
+    name = "linux_aarch64_gcc",
+    compiler = "gcc_aarch64",
+    copts = ["-DCROSS_TOOLCHAIN_GCC=1"],
+    target_compatible_with = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+        "@@//:gcc",
+    ],
+    tool_prefix = "aarch64-rpi3-linux-gnu-",
+    triple = "aarch64-rpi3-linux-gnu",
+)
+
+use_repo(cc, "cc_toolchains")
+
+register_toolchains("@cc_toolchains//:all")

@@ -1,0 +1,108 @@
+# Cross-host proof: build linux aarch64 binaries on an x86_64 runner with three
+# toolchains (zig, Chromium clang, crosstool-NG gcc) from examples/cross_host, then
+# execute them on GitHub's arm64 runner. A binary that only looks right (a bad ELF
+# header, a wrong sysroot) fails here, not in front of a user on real arm64 hardware.
+name: Cross-host
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-host-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: cross-host build (x86_64 → aarch64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Bazelisk
+        run: |
+          if ! command -v bazel >/dev/null 2>&1; then
+            curl -fsSL -o /tmp/bazelisk \
+              https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-linux-amd64
+            echo "37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1  /tmp/bazelisk" | sha256sum -c -
+            install -m 0755 /tmp/bazelisk /usr/local/bin/bazel
+          fi
+          bazel --version
+
+      - name: Cache the Bazel repository cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/bazel/_bazel_runner/cache/repos
+          key: bazel-repos-${{ runner.os }}-cross-host-${{ hashFiles('MODULE.bazel.lock', 'examples/cross_host/MODULE.bazel.lock') }}
+          restore-keys: |
+            bazel-repos-${{ runner.os }}-cross-host-
+
+      - name: Example tests
+        working-directory: examples/cross_host
+        run: bazel test //...
+
+      - name: Build the aarch64 binaries
+        working-directory: examples/cross_host
+        run: bazel build //:{hello,selftest}_linux_aarch64_{zig,clang,gcc}
+
+      # bazel-bin entries are symlinks into the output base — dereference so the
+      # artifact holds real executables the arm64 job can run.
+      - name: Collect the aarch64 binaries
+        run: |
+          mkdir cross-host-aarch64
+          cp -L examples/cross_host/bazel-bin/{hello,selftest}_linux_aarch64_{zig,clang,gcc} cross-host-aarch64/
+          ls -l cross-host-aarch64
+
+      - name: Upload the aarch64 binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: cross-host-aarch64
+          path: cross-host-aarch64/
+
+  run:
+    name: cross-host run (arm64)
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Download the aarch64 binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: cross-host-aarch64
+
+      - name: This runner is arm64
+        run: '[ "$(uname -m)" = aarch64 ]'
+
+      # One step per toolchain, so a failure names the toolchain that broke.
+      - name: zig
+        run: |
+          chmod +x selftest_linux_aarch64_zig hello_linux_aarch64_zig
+          out=$(./selftest_linux_aarch64_zig)
+          echo "$out"
+          [ "$out" = "cross-host selftest ok: zig on aarch64" ]
+          out=$(./hello_linux_aarch64_zig)
+          echo "$out"
+          [ "$out" = "Hello, cross-host!" ]
+
+      - name: clang
+        run: |
+          chmod +x selftest_linux_aarch64_clang hello_linux_aarch64_clang
+          out=$(./selftest_linux_aarch64_clang)
+          echo "$out"
+          [ "$out" = "cross-host selftest ok: clang on aarch64" ]
+          out=$(./hello_linux_aarch64_clang)
+          echo "$out"
+          [ "$out" = "Hello, cross-host!" ]
+
+      - name: gcc
+        run: |
+          chmod +x selftest_linux_aarch64_gcc hello_linux_aarch64_gcc
+          out=$(./selftest_linux_aarch64_gcc)
+          echo "$out"
+          [ "$out" = "cross-host selftest ok: gcc on aarch64" ]
+          out=$(./hello_linux_aarch64_gcc)
+          echo "$out"
+          [ "$out" = "Hello, cross-host!" ]
