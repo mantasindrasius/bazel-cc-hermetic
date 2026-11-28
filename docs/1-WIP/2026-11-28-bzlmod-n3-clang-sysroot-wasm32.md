@@ -8,22 +8,21 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file — `ee714cd` (commit 1)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — root `bazel build //...` passes; `examples/zig` is red on n2's stubs (inherited, not this node's)
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 4 tests in `examples/clang`, red (blocked on n2's extension stub, then on this node's missing `clang` family) — commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: clang family row
   - [ ] Milestone 2: sysroot args and data
   - [ ] Milestone 3: `examples/clang` green in all modes
   - [ ] Acceptance: `//:hello_test`
   - [ ] Acceptance: `//:sysroot_glibc_version_test`
-  - [ ] Acceptance: `//:static_cxx_runtime_test`
   - [ ] Acceptance: `//:no_host_paths_test`
   - [ ] Acceptance: `//:wasm32_module_test`
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
@@ -39,7 +38,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **3 of 7** · #pending
+**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **3 of 7** · [#5](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/5)
 **Branch**: `pr-3-bzlmod` · **Base**: `pr-2-bzlmod`
 **Successor**: `pr-4-bzlmod`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -136,7 +135,16 @@ After n2: the extension supports the zig family only; `sysroot` is accepted and 
 
 **Method:** V1-fail→pass — acceptance tests in `examples/clang`
 **Command:** `tests/run_examples.sh clang`
-**Before:** recorded in pass 2 (commit 2): the tests fail because the `clang` family is not registered (`unknown family`).
+**Before:** recorded 2026-11-28 in pass 2 (commit 2), `bazel --nohome_rc test //...` in `examples/clang`:
+
+```
+Error in fail: not implemented
+ERROR: Analysis of target '//:greeting' failed; build aborted: error evaluating module extension @@bazel_cc_hermetic+//cc:extensions.bzl%cc
+```
+
+Today the failure is n2's stub (inherited; this node is wave 3 and waits on n2). Once n2 is green,
+the same command must fail on this node's own gap — `family = "clang"` unknown — and `/green`
+re-verifies that before implementing (step 1).
 **After:** `tests/run_examples.sh clang` exits 0 in all three modes it runs.
 
 ## Testing Plan
@@ -149,7 +157,6 @@ After n2: the extension supports the zig family only; `sysroot` is accepted and 
 
 - **cc_test**: C++ hello with a `cc_library` dep builds and runs on linux x86_64 (`//:hello_test`)
 - **cc_test**: `__GLIBC__`/`__GLIBC_MINOR__` equal the Debian sysroot's glibc, not the host's — proves the sysroot headers are used (`//:sysroot_glibc_version_test`)
-- **sh_test**: the host binary names no `libstdc++.so`/`libc++.so` (`//:static_cxx_runtime_test`)
 - **sh_test**: no host path in the binary (`//:no_host_paths_test`)
 - **sh_test**: `platform_binary` for wasm32 is `\0asm` v1 and exports `add` (`//:wasm32_module_test`)
 
@@ -159,6 +166,9 @@ After n2: the extension supports the zig family only; `sysroot` is accepted and 
 
 ## Decisions & Trade-offs
 
+- **Chromium's prebuilt clang** (59 MB) instead of the 2 GB official LLVM release — deferred answer `docs/deferred-answers/2026-11-28-chromium-clang-package.md`. The clang family uses only the tools in that package: `clang`, `clang++`, `ld.lld`, `wasm-ld`, `llvm-ar`, `llvm-strip`, `llvm-objcopy`, `llvm-nm`, `llvm-readelf`.
+- **Chromium's Debian bullseye amd64 sysroot** (object `f851add7…934e`, 19 MB): glibc headers report 2.26 (Chromium patch), libstdc++ headers and `.so`, no `libstdc++.a` → `static_cxx_runtime = False` (deferred answer `2026-11-28-static-cxx-runtime-attribute.md`); no static-runtime test in this example.
+- **Archives without an extension in the URL** use `type = "tar.xz"` (n2's `cc.archive` attribute).
 - **Debian sysroot from Chromium's sysroot builds**: small, pinned, glibc older than any CI host, which makes the glibc-version test meaningful.
 - **Host tests are linux-only** (`target_compatible_with`); macOS hosts come in n7 with the host test marked incompatible there (design decision 3).
 
