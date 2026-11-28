@@ -8,15 +8,15 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file — `204320c` (commit 1)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — root `bazel build //...` passes on this branch
+- [wf 2] ✅ 2026-11-28 `/add-to-pr-stack` Red — acceptance and failing tests, committed · 3 ELF tests + the `idf.BUILD` stub + the IDF-5 compile check in `main/app_main.c` — commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: the gcc 15 toolchain declared with the gcc family
   - [ ] Milestone 2: `idf.BUILD` — headers, defines and flags from `esp32-libs/flags/*`, the prebuilt libraries and linker scripts
@@ -25,7 +25,7 @@
   - [ ] Acceptance: `//:app_elf_machine_test`
   - [ ] Acceptance: `//:app_symbols_test`
   - [ ] Acceptance: `//:app_entry_test`
-  - [ ] Acceptance: `//:idf_version_check`
+  - [ ] Acceptance: `main/app_main.c` compiles against ESP-IDF 5 (`_Static_assert(ESP_IDF_VERSION_MAJOR == 5)`)
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — add the ESP-IDF example
@@ -39,7 +39,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **8 of 8** · #pending
+**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **8 of 8** · [#10](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/10)
 **Branch**: `pr-8-bzlmod` · **Base**: `pr-7-bzlmod`
 **Successor**: `none — top of stack`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -128,7 +128,7 @@ After n7: ESP32 is supported only through the Arduino core 1.0.6 with gcc 5.2.0 
 
 **Method:** V1-fail→pass
 **Command:** `tests/run_examples.sh esp_idf`
-**Before:** recorded in pass 2 (commit 2).
+**Before:** recorded 2026-11-28 (commit 2), `bazel --nohome_rc test //...` in `examples/esp_idf` on this branch: fails at module extension evaluation (this branch's lineage still carries the pre-merge extension stub from n2's red commit until `/green` step 0 rebases it onto the stack, where n2 and n4 are merged). After that rebase, the failure is this node's own: `@esp_idf//:idf` is an empty `cc_library` stub (`idf.BUILD`, `TODO(pr-8)`), so `esp_log.h` is not found and nothing links.
 **After:** exits 0 (default mode and `-c opt`).
 
 ## Testing Plan
@@ -140,9 +140,9 @@ After n7: ESP32 is supported only through the Arduino core 1.0.6 with gcc 5.2.0 
 ## Acceptance Tests
 
 - **sh_test**: the app ELF has `e_machine` = 94 (Xtensa) (`//:app_elf_machine_test`)
-- **sh_test**: the ELF defines `app_main` and the IDF start-up `call_start_cpu0`, and references `esp_log_write` — the app is linked with the IDF libraries (`//:app_symbols_test`)
+- **sh_test**: the ELF's symbol table defines `app_main`, the IDF start-up `call_start_cpu0` and `esp_log_write` — the app is linked with the IDF libraries (`//:app_symbols_test`; `tests/elf_symbols.sh` reads `.symtab`, the fixed version from n6)
 - **sh_test**: ELF32 executable with a non-zero entry point (`//:app_entry_test`)
-- **cc_test-free compile check**: `IDF_VER` from the prebuilt headers starts with `v5.` — the app compiles against ESP-IDF 5, checked by a `static_assert`-style compile in the app sources (`//:idf_version_check`, a `cc_library` built for the esp32 platform)
+- **compile check**: `main/app_main.c` has `_Static_assert(ESP_IDF_VERSION_MAJOR == 5, …)` from `esp_idf_version.h`, so `//:app_esp32` only builds against ESP-IDF 5 headers
 
 ## Technical Debt & Production Readiness
 
