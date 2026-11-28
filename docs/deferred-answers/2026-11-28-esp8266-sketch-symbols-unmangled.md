@@ -4,7 +4,7 @@
 **Source:** `docs/1-WIP/2026-11-28-arduino-n5-arduino-esp8266.md` (PR #19, stack `#arduino` node 5/5)
 **Asked by:** `/green` row 3, GLM · flash (#yolo run)
 **Touches:** `examples/arduino_esp8266/BUILD.bazel` (`//:sketch_elf_test` args)
-**Status:** Awaiting supervisor
+**Status:** Answered
 **Decision:** fix the two symbol names to what this core actually emits (`setup`, `loop`), keep the test's intent
 
 ## Question
@@ -40,3 +40,7 @@ unchanged, two names are corrected to what any esp8266 build defines.
 If the supervisor disagrees: restore `_Z5setupv`/`_Z4loopv` in the test args; the test goes red
 again and the Red row needs a different acceptance (for example checking `loop_wrapper` instead,
 or asserting on the .irom0.text placement). One-line revert, nothing else built on the pick.
+
+## Supervisor review
+**Decision:** Answered → b). **Reviewed by:** /yolo-pr-stack orchestrator, 2026-11-28.
+Verified against the pinned core: esp8266/Arduino 3.0.2 `cores/esp8266/Arduino.h` opens `extern "C" {` at line 24 and closes it at line 211; `void setup(void);` (line 190) and `void loop(void);` (line 191) are inside it. So every sketch built on this core defines `setup` and `loop` unmangled, and `_Z5setupv`/`_Z4loopv` can never exist. The corrected names keep the assertion set unchanged: it is not a weakening.
