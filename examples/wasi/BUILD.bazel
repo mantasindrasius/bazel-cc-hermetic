@@ -1,0 +1,77 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "platform_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+WASI = [
+    "@platforms//cpu:wasm32",
+    "@platforms//os:wasi",
+]
+
+platform(
+    name = "wasm32_wasip1",
+    constraint_values = WASI,
+)
+
+cc_binary(
+    name = "hello_c",
+    srcs = ["src/hello.c"],
+    target_compatible_with = WASI,
+)
+
+cc_binary(
+    name = "hello_cxx",
+    srcs = ["src/hello.cc"],
+    target_compatible_with = WASI,
+)
+
+platform_binary(
+    name = "hello_c_wasm",
+    binary = ":hello_c",
+    platform = ":wasm32_wasip1",
+)
+
+platform_binary(
+    name = "hello_cxx_wasm",
+    binary = ":hello_cxx",
+    platform = ":wasm32_wasip1",
+)
+
+sh_test(
+    name = "hello_c_wasi_test",
+    srcs = ["tests/run_wasm.sh"],
+    args = [
+        "$(rootpath @wasmtime//:wasmtime)",
+        "$(rootpath :hello_c_wasm)",
+        "'Hello, WASI'",
+    ],
+    data = [
+        ":hello_c_wasm",
+        "@wasmtime",
+    ],
+)
+
+sh_test(
+    name = "hello_cxx_wasi_test",
+    srcs = ["tests/run_wasm.sh"],
+    args = [
+        "$(rootpath @wasmtime//:wasmtime)",
+        "$(rootpath :hello_cxx_wasm)",
+        "'Hello, WASI C++'",
+    ],
+    data = [
+        ":hello_cxx_wasm",
+        "@wasmtime",
+    ],
+)
+
+sh_test(
+    name = "wasi_imports_test",
+    srcs = [CHECKS + ":wasm_module.sh"],
+    args = [
+        "$(rootpath :hello_c_wasm)",
+        "wasi_snapshot_preview1",
+    ],
+    data = [":hello_c_wasm"],
+)

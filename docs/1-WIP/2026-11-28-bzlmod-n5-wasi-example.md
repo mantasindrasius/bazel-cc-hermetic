@@ -8,15 +8,15 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file — `c4cff16` (commit 1)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — root `bazel build //...` passes; examples red on n2's stubs (inherited)
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 3 tests in `examples/wasi`, red (blocked on n2's stub, then on n3's clang family) — commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: wasi-sdk + wasi-sysroot archives and the `wasm32-wasip1` target
   - [ ] Milestone 2: wasmtime test harness
@@ -37,7 +37,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **5 of 7** · #pending
+**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **5 of 7** · [#7](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/7)
 **Branch**: `pr-5-bzlmod` · **Base**: `pr-4-bzlmod`
 **Successor**: `pr-6-bzlmod`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -121,7 +121,7 @@ After n3: clang family and sysroots exist; no WASI example.
 
 **Method:** V1-fail→pass
 **Command:** `tests/run_examples.sh wasi`
-**Before:** recorded in pass 2 (commit 2).
+**Before:** recorded 2026-11-28 in pass 2 (commit 2), `bazel --nohome_rc test //...` in `examples/wasi`: fails at module extension evaluation (`Error in fail: not implemented`, n2's stub — inherited; this node waits on n3, wave 4). With n2 and n3 green, any remaining failure is this node's own: the WASI target wiring (sysroot `wasm32-wasip1` include/lib layout) — no `cc/` change is planned here; if one is needed, it is a plan change for n3, not an edit in this node.
 **After:** exits 0.
 
 ## Testing Plan
@@ -142,6 +142,9 @@ After n3: clang family and sysroots exist; no WASI example.
 
 ## Decisions & Trade-offs
 
+- **Pinned archives**: wasi-sdk 34 (`wasi-sdk-34.0-x86_64-linux.tar.gz`, sha256 `b761e3a0…b2c4`), wasi-sysroot 34 (`9d813544…a2be`), wasmtime v51.0.0 (`a1802067…2d32`), digests from GitHub's release API.
+- **`run_examples.modes`** drops the `--force_pic` mode: a wasm module is not a PIE.
+- **`@platforms//os:wasi`** for the target and the platform.
 - **Separate wasi-sysroot archive** as `sysroot`, so no new API for a sysroot inside the compiler archive.
 
 ## References
