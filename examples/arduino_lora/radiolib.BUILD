@@ -5,9 +5,13 @@ load("@rules_cc//cc:cc_library.bzl", "cc_library")
 package(default_visibility = ["//visibility:public"])
 
 # For the ESP32 sketch: the Arduino library layout (src/), compiled against the core.
+# RadioLib's Module.h includes SPI.h (the core's bundled SPI library).
 arduino_library(
     name = "radiolib",
-    deps = ["@esp32_core//:core"],
+    deps = [
+        "@esp32_core//:SPI",
+        "@esp32_core//:core",
+    ],
 )
 
 # For the host toolchain: RadioLib's generic (non-Arduino) build — no ARDUINO define, so

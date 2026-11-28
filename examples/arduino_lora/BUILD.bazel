@@ -11,11 +11,19 @@ exports_files([
 
 # The ESP32 sketch: RadioLib through arduino_library, linked with the 2.0.14 core (n3's
 # arduino_project expands to :sketch (.bin), :sketch_elf, :sketch_upload, :sketch_ota).
+# The flash parameters are the esp32 board's defaults (menus FlashMode=qio, FlashFreq=80,
+# FlashSize=4M); the bootloader is the matching prebuilt ELF, which arduino_firmware converts
+# with esptool elf2image like the core's own prebuild hook does.
 arduino_project(
     name = "sketch",
     srcs = ["src/main.cpp"],
+    boot_app0 = "@esp32_core//:tools/partitions/boot_app0.bin",
+    bootloader = "@esp32_core//:tools/sdk/esp32/bin/bootloader_qio_80m.elf",
     core = "@esp32_core//:core",
     deps = ["@radiolib"],
+    flash_freq = "80m",
+    flash_mode = "qio",
+    partitions_csv = "@esp32_core//:tools/partitions/default.csv",
     target = "esp32",
 )
 
