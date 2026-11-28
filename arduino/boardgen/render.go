@@ -7,6 +7,48 @@ import (
 	"strings"
 )
 
+// standardDefines are the defines arduino-cli adds around every recipe: the F_CPU of
+// the board (boards that define none — STM32duino computes its clock in code — get
+// none), the IDE version (ARDUINO), the board, the architecture, the board name and
+// the variant.
+func (c *core) standardDefines(boardName, variant, arch string) []string {
+	defines := []string{}
+	if c.props.ContainsKey("build.f_cpu") {
+		defines = append(defines, "F_CPU="+c.prop("build.f_cpu"))
+	}
+	return append(defines,
+		"ARDUINO="+arduinoIDEVersion,
+		"ARDUINO_"+boardName,
+		"ARDUINO_ARCH_"+arch,
+		`ARDUINO_BOARD=\"`+boardName+`\"`,
+		`ARDUINO_VARIANT=\"`+variant+`\"`,
+	)
+}
+
+// dedup removes duplicate values, keeping the first occurrence's position.
+func dedup(values []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, value := range values {
+		if !seen[value] {
+			seen[value] = true
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
+// link walks the link command of the core's build: an ESP-style core (with
+// compiler.c.elf.libs) from its libs line and elf flags, a recipe-driven core
+// (STM32duino) from its combine recipe.
+func (c *core) link() (linkopts, ldScripts []string, libs []sdkLib, libTokens []libToken, post []string, err error) {
+	if c.props.ContainsKey("compiler.c.elf.libs") {
+		linkopts, ldScripts, libs, libTokens, err = c.linkFlags()
+		return linkopts, ldScripts, libs, libTokens, nil, err
+	}
+	return c.recipeLinkFlags()
+}
+
 // renderBuildFile renders the content of the core repository's BUILD file: the sources,
 // headers, defines and include directories of the chosen board's build, the prebuilt SDK
 // libraries as cc_imports, the linker scripts and one cc_library per bundled library.
@@ -22,21 +64,40 @@ func (c *core) renderBuildFile(steps []prelinkStep) (string, error) {
 	if mcu == "" || boardName == "" || variant == "" || coreName == "" {
 		return "", fmt.Errorf("board %q is missing build.mcu, build.board, build.variant or build.core", c.boardID)
 	}
-	arch := strings.ToUpper(mcu)
-
-	cpDefines, cpIncludes, err := c.preprocessorFlags(c.prop("compiler.cpreprocessor.flags"))
-	if err != nil {
-		return "", err
+	arch := c.prop("build.arch")
+	memoryType := c.prop("build.memory_type")
+	sdkProp := c.prop("compiler.sdk.path")
+	var sdkPath string
+	if sdkProp != "" {
+		sdkPath = c.rel(sdkProp)
 	}
-	defines := append([]string{}, cpDefines...)
-	defines = append(defines,
-		"F_CPU="+c.prop("build.f_cpu"),
-		"ARDUINO="+arduinoIDEVersion,
-		"ARDUINO_"+boardName,
-		"ARDUINO_ARCH_"+arch,
-		`ARDUINO_BOARD=\"`+boardName+`\"`,
-		`ARDUINO_VARIANT=\"`+variant+`\"`,
-	)
+
+	// The defines and the include directories. An ESP-style core carries them in
+	// compiler.cpreprocessor.flags; a recipe-driven core (STM32duino) carries them in
+	// its compile recipe's flags section ({build.info.flags},
+	// {compiler.stm.extra_include}, {compiler.arm.cmsis.c.flags}) — both get the
+	// standard Arduino defines arduino-cli adds around the recipes.
+	variantIncludes := []string{"cores/" + coreName, "variants/" + variant}
+	var defines, includes, toolLabels []string
+	if c.props.ContainsKey("compiler.cpreprocessor.flags") {
+		cpDefines, cpIncludes, _, err := c.preprocessorFlags(c.prop("compiler.cpreprocessor.flags"))
+		if err != nil {
+			return "", err
+		}
+		defines = append(defines, cpDefines...)
+		defines = append(defines, c.standardDefines(boardName, variant, arch)...)
+		includes = append(includes, variantIncludes...)
+		includes = append(includes, cpIncludes...)
+	} else {
+		recipeDefines, recipeIncludes, recipeTools, err := c.compileRecipeFlags()
+		if err != nil {
+			return "", err
+		}
+		defines = append(defines, c.standardDefines(boardName, variant, arch)...)
+		defines = dedup(append(defines, recipeDefines...))
+		includes = dedup(append(includes, append(variantIncludes, recipeIncludes...)...))
+		toolLabels = recipeTools
+	}
 	for _, token := range splitFlags(c.prop("build.extra_flags")) {
 		if define, ok := strings.CutPrefix(token, "-D"); ok && define != "" {
 			defines = append(defines, define)
@@ -61,8 +122,6 @@ func (c *core) renderBuildFile(steps []prelinkStep) (string, error) {
 		}
 	}
 
-	includes := append([]string{"cores/" + coreName, "variants/" + variant}, cpIncludes...)
-
 	// An include directory the core does not ship (the Arduino builder's
 	// {build.path}/core, the generated core sources) is no directory Bazel
 	// can name: the core's own headers reach the compile as hdrs.
@@ -74,7 +133,7 @@ func (c *core) renderBuildFile(steps []prelinkStep) (string, error) {
 	}
 	includes = usableIncludes
 
-	linkopts, ldScripts, libs, libTokens, err := c.linkFlags()
+	linkopts, ldScripts, libs, libTokens, postLinkopts, err := c.link()
 	if err != nil {
 		return "", err
 	}
@@ -118,6 +177,17 @@ func (c *core) renderBuildFile(steps []prelinkStep) (string, error) {
 	b.WriteString("#\n")
 	b.WriteString("#   bazel run @bazel_cc_hermetic//arduino:board_gen -- --core <core dir> --out <this file> \\\n")
 	fmt.Fprintf(b, "#   --board %s\n", c.boardID)
+	if arch := c.props.Get("build.arch"); arch != "" && arch != strings.ToUpper(c.prop("build.mcu")) {
+		fmt.Fprintf(b, "#   --arch %s\n", arch)
+	}
+	tools := make([]string, 0, len(c.tools))
+	for tool := range c.tools {
+		tools = append(tools, tool)
+	}
+	sort.Strings(tools)
+	for _, tool := range tools {
+		fmt.Fprintf(b, "#   --tool %s=%s\n", tool, c.tools[tool])
+	}
 	for _, menu := range c.menus {
 		fmt.Fprintf(b, "#   --menu %s=%s\n", menu.Menu, menu.Option)
 	}
@@ -185,6 +255,16 @@ func (c *core) renderBuildFile(steps []prelinkStep) (string, error) {
 		}
 	}
 
+	// The SDK headers: the compiler's SDK tree, and the per-memory-type SDK tree of a
+	// 2.x/3.x core. A core without a compiler.sdk.path (STM32duino) ships no SDK tree.
+	var sdkHdrs []string
+	if sdkPath != "" {
+		sdkHdrs = append(sdkHdrs, sdkPath+"/include/**/*.h")
+		if memoryType != "" {
+			sdkHdrs = append(sdkHdrs, sdkPath+"/"+memoryType+"/include/**/*.h")
+		}
+	}
+
 	// The core's headers: every .h the core ships, wherever it sits — the
 	// ESP8266 core includes headers that leave the core and variant trees
 	// (bootloaders/eboot/spi_vendors.h) and keeps the lwip and libc headers
@@ -247,9 +327,19 @@ func (c *core) renderBuildFile(steps []prelinkStep) (string, error) {
 		fmt.Fprintf(b, "        \"%s\",\n", strLit(token.raw))
 	}
 	b.WriteString("        \"-Wl,--end-group\",\n")
+	// The linkopts after the recipe's link group — what a recipe-driven core closes
+	// the group before (-lm, -lgcc, -lstdc++ in STM32duino's recipe).
+	for _, linkopt := range postLinkopts {
+		fmt.Fprintf(b, "        \"%s\",\n", strLit(linkopt))
+	}
 	b.WriteString("    ],\n    alwayslink = True,\n    deps = [\n")
 	for _, lib := range libs {
 		fmt.Fprintf(b, "        \":sdk_%s\",\n", lib.name)
+	}
+	// The mapped tool packages: their cc_libraries carry the include directories the
+	// core's compilation needs from outside its repository.
+	for _, label := range toolLabels {
+		fmt.Fprintf(b, "        \"%s\",\n", strLit(label))
 	}
 	b.WriteString("    ],\n)\n")
 
