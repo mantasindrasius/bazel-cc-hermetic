@@ -8,15 +8,15 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-11-28 `/add-to-pr-stack` Plan — changeset (PRD only when user-visible), initial discovery · this file (commit 1)
+- [wf 1] ✅ 2026-11-28 `/add-to-pr-stack` Plan — changeset (PRD only when user-visible), initial discovery · this file — `0128fc7` (commit 1)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation — none: the user-visible delta (symbol table kept) goes to the feature doc at wrap
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/add-to-pr-stack` Red — reproduction test, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — root `bazel build //...` passes; suite probed against `origin/main`
+- [wf 2] ✅ 2026-11-28 `/add-to-pr-stack` Red — reproduction test, committed · `//:keeps_symbol_table_test` red for the defect (`no symbol table (stripped?)`), 13 characterization tests green against `main` — commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — fix until the reproduction passes ·
   - [ ] Milestone 1: fix the zig family so `-Wl,-S` keeps the symbol table
   - [ ] Milestone 2: `tests/run_examples.sh conformance` green in every mode; `zig` and `clang` examples still green
@@ -35,7 +35,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **9 of 9** · #pending
+**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **9 of 9** · [#11](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/11)
 **Branch**: `pr-9-bzlmod` · **Base**: `pr-8-bzlmod`
 **Successor**: `none — top of stack`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: bug fix · behaviour-changes — the `Type` from the header
