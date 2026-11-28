@@ -1,10 +1,10 @@
-# Changeset: ESP-IDF on the gcc family: Espressif's xtensa gcc 15 and `examples/esp_idf` with the prebuilt ESP-IDF 5 libraries
+# Changeset: ESP-IDF on the gcc family: Espressif's xtensa gcc 14 and `examples/esp_idf` with the prebuilt ESP-IDF 5 libraries
 
 **Date**: 2026-11-28
 **Status**: 🚧 In Progress
 **Type**: Feature
 **Behaviour**: adds
-**Complexity**: 4 — a second xtensa toolchain (gcc 15, dynconfig wrappers) and a full ESP-IDF link with 174 prebuilt libraries and generated linker scripts (row-4: more than one toolchain or platform)
+**Complexity**: 4 — a second xtensa toolchain (gcc 14.4, dynconfig) and a full ESP-IDF link with 152 prebuilt libraries and generated linker scripts (row-4: more than one toolchain or platform); plus the opt-in `{archive_root}` compiler-env placeholder in `cc/`
 
 ## Workflow
 
@@ -17,31 +17,26 @@
 - [wf 2] ✅ 2026-11-28 `/add-to-pr-stack` Red — acceptance and failing tests, committed · 3 ELF tests + the `idf.BUILD` stub + the IDF-5 compile check in `main/app_main.c` — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⛔ `/green #glm` Green — implement until every red test passes · halted: see Result below
-  - Result (2026-11-28, `#yolo`): the red was verified and the implementation was written
-    (`examples/esp_idf/idf.BUILD` from the package's `flags/*`; the compile flags on the `esp32`
-    target in `MODULE.bazel`), but the row cannot close — two decisions it cannot make:
-    (1) the pinned `esp32-libs-4.0.0` is **esp-idf v6.1.1**, while `main/app_main.c` asserts
-    `ESP_IDF_VERSION_MAJOR == 5` and the symbol test expects the IDF-5 API `esp_log_write` —
-    the archive must be repinned (arduino-esp32 3.3.x) or the tests re-blessed for IDF 6
-    (`docs/deferred-answers/2026-11-28-esp-idf-generation-idf5-vs-idf6.md`);
-    (2) the esp gcc 15 dynconfig resolves its prefix absolutely, so Bazel's hermeticity check
-    rejects every compile until the toolchain can set a relative `GCC_EXEC_PREFIX` — a `cc/`
-    change this node must not make
-    (`docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md`).
-    Probe evidence (not committed config): with `--action_env=GCC_EXEC_PREFIX=…/lib/gcc/` and the
-    assert flipped locally the app links into a full Xtensa ELF — e_machine 94 ✅, non-zero entry
-    ✅, `app_main`/`call_start_cpu0` defined ✅, 2/3 tests pass in both `fastbuild` and `-c opt`
-    (`tmp/verify2.log`, `tmp/verify3.log`); only `esp_log_write` is missing (IDF 6 renamed it).
-    Options: a) repin to IDF-5 esp32-libs + cc/ placeholder for compiler env (recommended), b) bless IDF 6 and change the two Red tests, c) accept a hardcoded repo path for the env (against AGENTS.md).
-  - [x] Milestone 1: the gcc 15 toolchain declared with the gcc family (Red commit 2's `MODULE.bazel`)
-  - [x] Milestone 2: `idf.BUILD` — headers, defines and flags from `esp32-libs/flags/*`, the prebuilt libraries and linker scripts (implemented and exercised by the probe link; regenerate from the repinned package when the version question is answered — `tmp/gen_idf_build.py`)
-  - [ ] Milestone 3: the IDF app links into a full ELF — ⛔ achieved only under the probe (GCC_EXEC_PREFIX + local assert flip), not reproducible in the committed config until both questions are answered
-  - [ ] Milestone 4: `examples/esp_idf` green; macOS CI excludes it — ⛔ blocked by milestone 3 (the macOS exclusion itself already sits in this branch's `ci-macos.yml` via the rebased n7)
-  - [ ] Acceptance: `//:app_elf_machine_test` — ✅ under the probe (fastbuild and `-c opt`)
-  - [ ] Acceptance: `//:app_symbols_test` — ⛔ `esp_log_write` is not defined in the IDF-6-built ELF (the IDF-5 API); needs the version question answered
-  - [ ] Acceptance: `//:app_entry_test` — ✅ under the probe (fastbuild and `-c opt`)
-  - [ ] Acceptance: `main/app_main.c` compiles against ESP-IDF 5 (`_Static_assert(ESP_IDF_VERSION_MAJOR == 5)`) — ⛔ the pinned archive's headers say 6; needs the version question answered
+- [wf 3] ✅ `/green #glm` Green — implement until every red test passes · resumed after the supervisor's review, closed 2026-11-28
+  - Result (2026-11-28, `#yolo`): resumed after the supervisor's review — question 1 refined to
+    "repin both archives to the arduino-esp32 3.3.13 pair (ESP-IDF 5.x)", question 2 answered with
+    the opt-in `{archive_root}` placeholder for `cc.compiler(env = …)`. Implemented on the picks:
+    the pins and the regenerated `idf.BUILD` (from the 3.3.13 package's `flags/*`), the
+    `{archive_root}` placeholder in `cc/private/hub_repo.bzl` (documented in `cc/extensions.bzl`),
+    and the one `-u esp_log_write` anchor the pick needed (see `## Decisions & Trade-offs`).
+    `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh esp_idf` exits 0 — 3/3 tests in both
+    `fastbuild` and `-c opt`; `tests/run_examples.sh zig clang gcc arduino_esp32 wasi` all green
+    after the `cc/` change; root `bazel --nohome_rc build //...` passes. First-halt history (the
+    4.0.0 package was esp-idf v6.1.1; the 15.2.0/4.0.0 probe linked a full ELF with 2/3 tests
+    under `--action_env=GCC_EXEC_PREFIX=…`) is in the two deferred-answer records.
+  - [x] Milestone 1: the gcc 14.4 toolchain declared with the gcc family (Red commit 2's `MODULE.bazel`, repinned to the 3.3.13 pair under the supervisor's review)
+  - [x] Milestone 2: `idf.BUILD` — headers, defines and flags from `esp32-libs/flags/*`, the prebuilt libraries and linker scripts (generated from the 3.3.13 package's `flags/*`; the generator stays in `tmp/`, uncommitted)
+  - [x] Milestone 3: the IDF app links into a full ELF (`//:app_esp32` — `app_main`, `call_start_cpu0`, `esp_log_write` all defined; e_machine 94; non-zero entry)
+  - [x] Milestone 4: `examples/esp_idf` green; macOS CI excludes it (the exclusion sits in `.github/workflows/ci-macos.yml` via the rebased n7)
+  - [x] Acceptance: `//:app_elf_machine_test` — passed in both modes
+  - [x] Acceptance: `//:app_symbols_test` — passed in both modes (with the `-u esp_log_write` anchor; see Decisions)
+  - [x] Acceptance: `//:app_entry_test` — passed in both modes
+  - [x] Acceptance: `main/app_main.c` compiles against ESP-IDF 5 (`_Static_assert(ESP_IDF_VERSION_MAJOR == 5)`) — the 3.3.13 package's headers say 5.5
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — add the ESP-IDF example
@@ -65,7 +60,8 @@ Why the boundary falls here: ESP-IDF is a target SDK proven by an example on the
 
 ### Owned API surface
 
-- `examples/esp_idf/` — Espressif's `xtensa-esp-elf` gcc 15.2.0 (`esp-15.2.0_20251204`) as a `gcc`-family compiler with `tool_prefix = "xtensa-esp32-elf-"`; the prebuilt ESP-IDF 5 libraries for esp32 (`esp32-libs` 4.0.0 from arduino-esp32's release, used without Arduino) as an `http_archive` with the example's own `build_file`; an IDF app (`app_main`, FreeRTOS task, `esp_log`); ELF tests
+- `examples/esp_idf/` — Espressif's `xtensa-esp-elf` gcc 14.4.0 (`esp-14.4.0_20261030`) as a `gcc`-family compiler with `tool_prefix = "xtensa-esp32-elf-"` and the `{archive_root}` `GCC_EXEC_PREFIX` env; the prebuilt ESP-IDF 5 libraries for esp32 (`esp32-libs` 3.3.13 from arduino-esp32's release, used without Arduino) as an `http_archive` with the example's own `build_file`; an IDF app (`app_main`, FreeRTOS task, `esp_log`); ELF tests
+- `cc/private/hub_repo.bzl` — the opt-in `{archive_root}` placeholder for `cc.compiler(env = …)` values (owned surface, supervisor-answered)
 
 ### Green wave
 
@@ -84,7 +80,7 @@ Real dependency edges, as opposed to the branch line:
 
 ### Trunk-merge safety
 
-**When this PR merges alone:** `tests/run_examples.sh` passes for every example; no shared code changes. On Linux CI the new example becomes its own check, `example (esp_idf)`; macOS CI skips it (Linux-only archive in this node).
+**When this PR merges alone:** `tests/run_examples.sh` passes for every example; the one shared change is the opt-in `{archive_root}` placeholder in `cc/private/hub_repo.bzl`, inert for every compiler that does not set it (zig, clang, gcc, arduino_esp32 and wasi examples re-run green on this branch). On Linux CI the new example becomes its own check, `example (esp_idf)`; macOS CI skips it (Linux-only archive in this node).
 
 ## Inherited Dependencies — do not implement here
 
@@ -102,6 +98,8 @@ Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or a
 | File | Change |
 |---|---|
 | `examples/esp_idf/**` | new |
+| `cc/private/hub_repo.bzl` | the opt-in `{archive_root}` placeholder for `cc.compiler(env = …)` values |
+| `cc/extensions.bzl` | the placeholder documented on the compiler's `env` attribute |
 | `.github/workflows/ci-macos.yml` | skip `esp_idf` on macOS (one word in the exclusion list) |
 
 ## Related Feature Documentation
@@ -129,7 +127,7 @@ After n7: ESP32 is supported only through the Arduino core 1.0.6 with gcc 5.2.0 
 
 ### State B (Target)
 
-- `examples/esp_idf` builds a pure ESP-IDF app with gcc 15 and links it with the prebuilt IDF libraries into an Xtensa ELF.
+- `examples/esp_idf` builds a pure ESP-IDF app with gcc 14 and links it with the prebuilt IDF libraries into an Xtensa ELF.
 - Linux CI shows the check `example (esp_idf)`.
 
 ### Delta (What's Changing)
@@ -168,14 +166,17 @@ After n7: ESP32 is supported only through the Arduino core 1.0.6 with gcc 5.2.0 
 ## Decisions & Trade-offs
 
 - **Prebuilt IDF libraries** (developer's choice, 2026-11-28).
-- **Toolchain** `xtensa-esp-elf-15.2.0_20251204-x86_64-linux-gnu.tar.gz` (sha256 `25c88f84…9b38`, from the arduino-esp32 4.0.0 package index): ships `xtensa-esp32-elf-*` wrappers that pick the esp32 dynconfig (`lib/xtensa_esp32.so`), so `tool_prefix = "xtensa-esp32-elf-"` needs no new API.
-- **IDF libraries** `esp32-libs-4.0.0.zip` (sha256 `2dd19392…d927`): `ld/*.ld`, 174 `lib*.a`, `include/`, `qio_qspi/include/sdkconfig.h`, `flags/{defines,includes,c_flags,cpp_flags,ld_flags,ld_scripts,ld_libs}` — the BUILD file reads its flags from these files' content, copied in at planning or read at load time.
+- **Toolchain** `xtensa-esp-elf-14.4.0_20261030-x86_64-linux-gnu.tar.gz` (sha256 `d7b9ee77…dd8c`, arduino-esp32 3.3.13's own toolchain — supervisor's refined pick): `xtensa-esp32-elf-*` dynconfig compilers pick the esp32 configuration (`lib/xtensa_esp32.so`), so `tool_prefix = "xtensa-esp32-elf-"` needs no new API; the dynconfig resolves its install prefix absolutely, so the compiler declares `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}` through the new `{archive_root}` placeholder.
+- **IDF libraries** `esp32-libs-3.3.13.zip` (sha256 `5c560afd…230e`, arduino-esp32 3.3.13, esp-idf v5.5.6 — supervisor's refined pick): `ld/*.ld`, 148 `lib/*.a` plus the `bt`, `phy` and `rtc` archives the package ships in `ld/`, the `qio_qspi/libspi_flash.a` flash-mode variant, `include/`, `qio_qspi/include/sdkconfig.h`, `flags/{defines,includes,c_flags,cpp_flags,ld_flags,ld_scripts,ld_libs}` — the BUILD file's lists are generated from these files' content (`tmp/gen_idf_build.py`).
 - **Wave 4 at the tail**: the line no longer is the waves concatenated (n8, wave 4, sits after n7, wave 5). It blocks nothing, so the order costs nothing.
 
 ## Deferred Answers
 
-- `docs/deferred-answers/2026-11-28-esp-idf-generation-idf5-vs-idf6.md` — Product: the pinned `esp32-libs-4.0.0` is esp-idf v6.1.1 but the Red tests require ESP-IDF 5 (`_Static_assert`, `esp_log_write`); repin to arduino-esp32 3.3.x or bless IDF 6.
-- `docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md` — Technical: the esp gcc 15 dynconfig resolves its prefix absolutely, so every compile fails Bazel's absolute-path hermeticity check; the toolchain needs a relative `GCC_EXEC_PREFIX` via a minimal `cc/` change (compiler-env placeholder), which this node may not make.
+- `docs/deferred-answers/2026-11-28-esp-idf-generation-idf5-vs-idf6.md` — Product: the pinned `esp32-libs-4.0.0` is esp-idf v6.1.1 but the Red tests require ESP-IDF 5 (`_Static_assert`, `esp_log_write`); refined by the supervisor to the 3.3.13 pair (both archives), now built on.
+- `docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md` — Technical: the esp gcc dynconfig resolves its prefix absolutely, so every compile fails Bazel's absolute-path hermeticity check; answered by the supervisor with the opt-in `{archive_root}` placeholder for `cc.compiler(env = …)` (implemented in `cc/private/hub_repo.bzl`), now built on.
+
+- **`{archive_root}` compiler-env placeholder** (supervisor-answered): `cc.compiler(env = …)` values may use `{archive_root}`, rendered in `cc/private/hub_repo.bzl` as a `cc_args` whose `env` substitutes the archive repo's root directory label — the same mechanism the `--sysroot` args use — so no generated repository path is ever hardcoded. Opt-in and inert for every compiler that does not set it; test-backed: `tests/run_examples.sh zig clang gcc arduino_esp32 wasi` all re-ran green on this branch after the `cc/` change, and `main`'s `bazel build //...` passes. The esp dynconfig compilers need it: they resolve their own install prefix absolutely, which puts machine-specific absolute paths into every depfile.
+- **`-u esp_log_write` anchor** (decided here, one line in `idf.BUILD`): in the ESP-IDF 5.5 log component the `ESP_LOGx` macros call the `esp_log` entry (`log.c.obj`) and no longer reference the compatibility entry `esp_log_write` (`log_write.c.obj`), so archive selection drops it and the Red symbol test — which pins the linked IDF log library via its shipped API surface — cannot pass. The anchor keeps `esp_log_write` in the link the same way the package's own `flags/ld_flags` anchors keep their components' entry points (`-u esp_libc_include_heap_impl`, …). It still fails without the IDF libraries: the symbol must come out of the linked `liblog.a`.
 
 ## References
 

@@ -32,7 +32,10 @@ _compiler = tag_class(
         "archive": attr.string(mandatory = True),
         "family": attr.string(mandatory = True),
         "tools": attr.string_dict(default = {}),
-        "env": attr.string_dict(default = {}),
+        "env": attr.string_dict(
+            default = {},
+            doc = "Environment variables set for every action of the compiler's tools. A value may use the `{archive_root}` placeholder, which stands for the archive's execroot-relative root (`external/<module>++cc+cc_archive_…`); such a value is rendered as a `cc_args` that substitutes the archive root's directory label, so no repository path is ever hardcoded (e.g. `env = {{\"GCC_EXEC_PREFIX\": \"{{archive_root}}/lib/gcc/\"}}` for the esp gcc dynconfig compilers, whose depfiles must record archive-relative paths).",
+        ),
     },
 )
 

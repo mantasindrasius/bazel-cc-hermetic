@@ -138,6 +138,48 @@ def _cc_args_lines(name, actions, args_attrs):
     lines.append("")
     return lines
 
+# The placeholder an `cc.compiler` env value may use to name the archive it
+# belongs to. A plain env value is a static string, and the archive's
+# execroot-relative path is a generated repository name (`external/<module>++cc+cc_archive_…`)
+# that no example may hardcode. An env value carrying `{archive_root}` is
+# therefore rendered as a `cc_args` whose `env` substitutes a directory label
+# (the archive repo's root) at analysis time — the same mechanism the
+# `--sysroot` args use — and the path stays a label in the generated file.
+_ARCHIVE_ROOT_PLACEHOLDER = "{archive_root}"
+
+def _split_compiler_env(env):
+    """Splits a compiler's `env` into static values and `{archive_root}` values.
+
+    Returns (static, dynamic): the values without the placeholder stay a
+    `cc_tool` env; the values with it become `cc_args` with a format
+    substitution. Inert for compilers that use neither.
+    """
+    static = {}
+    dynamic = {}
+    for k, v in env.items():
+        if _ARCHIVE_ROOT_PLACEHOLDER in v:
+            dynamic[k] = v.replace(_ARCHIVE_ROOT_PLACEHOLDER, "{dir}")
+        else:
+            static[k] = v
+    return static, dynamic
+
+def _compiler_env_args_lines(cname, hostsuffix, repo, dynamic_env):
+    """Renders the `cc_args` that set a compiler's `{archive_root}` env values.
+
+    One per (compiler, host): every toolchain whose target compiles with
+    that compiler adds it to its args, so the env reaches every action of
+    every tool of the compiler on that host.
+    """
+    if not dynamic_env:
+        return []
+    return _cc_args_lines("compiler_env_%s%s" % (cname, hostsuffix), [_COMPILE, _LINK], [
+        "    args = [],",
+        "    env = %s," % repr(dynamic_env),
+        "    format = {\"dir\": \"@%s//:root\"}," % repo,
+        "    data = [\"@%s//:root\"]," % repo,
+    ])
+
+
 def _family_args_lines(cname, hostsuffix, fam):
     """Renders the family's default args, per (compiler, host).
 
@@ -275,7 +317,7 @@ def _sysroot_repo_label(sysroot_name, host, archives):
         ))
     return "cc_archive_%s%s" % (sysroot_name, suffix)
 
-def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner):
+def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner, c):
     """Renders the `cc_toolchain` and `toolchain()` of one (target, host).
 
     `tool_owner` names the tool map to use: the target for a prefixed
@@ -292,6 +334,15 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner
         args.append(":family_args_%s%s" % (t.compiler, hostsuffix))
     if getattr(fam, "link_args", []):
         args.append(":family_link_args_%s%s" % (t.compiler, hostsuffix))
+    has_archive_root_env = False
+    for v in c.env.values():
+        if _ARCHIVE_ROOT_PLACEHOLDER in v:
+            has_archive_root_env = True
+    if has_archive_root_env:
+        # The compiler's env names the archive with `{archive_root}`; the
+        # cc_args that set it are per (compiler, host) and shared by every
+        # target of the compiler.
+        args.append(":compiler_env_%s%s" % (t.compiler, hostsuffix))
     if _static_cxx_args_lines(tname, hostsuffix, fam, t):
         args.append(":static_cxx_%s%s" % (tname, hostsuffix))
     if t.freestanding:
@@ -407,20 +458,23 @@ def hub_build_file(archives, compilers, targets):
         "",
     ]
 
-    # Per (compiler, host): the family's default args, and — for a family
-    # that resolves its tools once — the tools, shared by every target of
-    # that compiler. A prefixed family (its tool paths carry a `{prefix}`
-    # placeholder) resolves its tools per target instead, in the loop below.
+    # Per (compiler, host): the family's default args, the compiler's
+    # `{archive_root}` env values, and — for a family that resolves its
+    # tools once — the tools, shared by every target of that compiler. A
+    # prefixed family (its tool paths carry a `{prefix}` placeholder)
+    # resolves its tools per target instead, in the loop below.
     for cname in sorted(compilers.keys()):
         c = compilers[cname]
         fam = FAMILIES[c.family]
         for host in hosts_of[c.archive]:
             hostsuffix = host_repo_suffix(host)
             repo = "cc_archive_%s%s" % (c.archive, hostsuffix)
+            static_env, dynamic_env = _split_compiler_env(c.env)
+            lines.extend(_compiler_env_args_lines(cname, hostsuffix, repo, dynamic_env))
             lines.extend(_family_args_lines(cname, hostsuffix, fam))
             if family_needs_prefix(fam):
                 continue
-            lines.extend(_tool_lines(cname, "", hostsuffix, repo, fam, c.tools, c.env, ""))
+            lines.extend(_tool_lines(cname, "", hostsuffix, repo, fam, c.tools, static_env, ""))
             lines.extend(_tool_map_lines(cname, hostsuffix, fam))
 
     # Per (target, host): the tools of a prefixed family — the target's
@@ -434,7 +488,8 @@ def hub_build_file(archives, compilers, targets):
         for host in hosts_of[c.archive]:
             hostsuffix = host_repo_suffix(host)
             repo = "cc_archive_%s%s" % (c.archive, hostsuffix)
-            lines.extend(_tool_lines(t.compiler, tname, hostsuffix, repo, fam, c.tools, c.env, t.tool_prefix))
+            static_env, _ = _split_compiler_env(c.env)
+            lines.extend(_tool_lines(t.compiler, tname, hostsuffix, repo, fam, c.tools, static_env, t.tool_prefix))
             lines.extend(_tool_map_lines(tname, hostsuffix, fam))
 
     # Per target: the args that are pure strings, independent of the host.
@@ -452,7 +507,7 @@ def hub_build_file(archives, compilers, targets):
             lines.extend(_dir_args_lines(tname, hostsuffix, repo, t))
             lines.extend(_static_cxx_args_lines(tname, hostsuffix, FAMILIES[c.family], t))
             tool_owner = tname if family_needs_prefix(FAMILIES[c.family]) else t.compiler
-            lines.extend(_toolchain_lines(tname, t, host, hostsuffix, repo, FAMILIES[c.family], archives, tool_owner))
+            lines.extend(_toolchain_lines(tname, t, host, hostsuffix, repo, FAMILIES[c.family], archives, tool_owner, c))
 
     return "\n".join(lines)
 
