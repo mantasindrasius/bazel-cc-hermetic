@@ -112,7 +112,13 @@ Points at an archive (by name, any of its host variants) and a family that
 sets the default tool paths and flags. `tools` overrides single roles, e.g.
 `{"c": "bin/xtensa-esp32-elf-gcc"}`; an override for a prefixed family may
 carry a `{prefix}` placeholder, formatted with the target's `tool_prefix`.
-`env` is set for every action.
+`env` is set for every action. A value may carry the `{archive_root}`
+placeholder, which stands for the archive repository's execroot-relative
+root: such a value is rendered as a `cc_args` whose `env` substitutes the
+archive root's directory label, so no repository path is hardcoded — e.g.
+`env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}` for a gcc whose
+dynconfig resolves its own install prefix absolutely and would otherwise
+put machine-specific absolute paths into every depfile.
 
 ### `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts, cxxopts, linkopts, include_dirs, lib_dirs, freestanding, static_cxx_runtime, tool_prefix)`
 

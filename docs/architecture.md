@@ -72,6 +72,16 @@ rule-based API, all targets in sorted order for a stable generated file:
   sysroot repository resolves by the sysroot archive's own host variants —
   the compiler's host first, then the any-host variant — and the sysroot's
   files join the tools' data);
+- per-`(compiler, host)` `cc_args` that set a compiler's `{archive_root}`
+  `env` values: a `cc.compiler(env = …)` value carrying the `{archive_root}`
+  placeholder cannot stay a static `cc_tool` env string — the archive's
+  execroot-relative root is a generated repository name no consumer may
+  hardcode — so the hub renders it as a `cc_args` whose `env` substitutes
+  the archive repository's `:root` directory label (the same
+  label-substitution mechanism the `--sysroot` args use), and the toolchain
+  adds it to every action that compiles or links with that compiler. The
+  placeholder is opt-in and inert for every compiler whose `env` does not
+  use it;
 - shared compilation-mode `cc_args` selected on `--compilation_mode`:
   `fastbuild` adds nothing, `dbg` adds `-g -O0`, `opt` adds
   `-O2 -DNDEBUG -ffunction-sections -fdata-sections` and `-Wl,--gc-sections`
