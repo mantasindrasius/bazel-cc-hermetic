@@ -13,10 +13,10 @@
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — the base's own red is its predecessors' stubs (n2–n5 red commits), expected; the root module builds
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · `examples/arduino_lora` (commit 2)
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: `radiolib.BUILD` host build (`srcs = glob(["src/**/*.cpp"])`) — `//:radiolib_host_test` passes
   - [ ] Milestone 2: `core.BUILD` generated with board_gen (n4's arguments) and checked in
@@ -40,9 +40,9 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **6 of 6** · #pending
+**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **6 of 6** · [#23](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/23)
 **Branch**: `pr-6-arduino` · **Base**: `pr-5-arduino`
-**Successor**: `none — top of stack`. This PR's own GitHub URL is recorded here after submit.
+**Successor**: `none — top of stack`. This PR: https://github.com/mantasindrasius/bazel-cc-hermetic/pull/23.
 **Kind**: feature · behaviour-adds — the `Type` from the header
 **Workflow**: preset `feature` · planned by `/plan-pr-stack` (run by `/yolo-pr-stack #glm`, issue #13) · pass-2 = stubs + failing acceptance tests (`/plan-red` steps 7–9) — the rows themselves are this changeset's `## Workflow`
 
@@ -151,7 +151,10 @@ In: `examples/arduino_lora`, the feature-doc section. Out: new rule API, real ra
 
 **Method:** V1-fail→pass
 **Command:** `tests/run_examples.sh arduino_lora`
-**Before:** recorded in pass 2 (commit 2): fails at loading — `arduino_project` is a stub on this base (n3); the host test alone fails to link (RadioLib not compiled for the host).
+**Before** (pass 2, 2026-11-28, on `pr-6-arduino` over the stubbed `pr-5-arduino`):
+- `bazel test //...` in `examples/arduino_lora` → exit 1 at loading: `Error in fail: not implemented  # TODO(pr-3): expand into the six targets above` (n3's `arduino_project` stub; n2's `arduino_library` stub would fail next, at `@radiolib` loading).
+- The host test alone (probe copy without the Arduino targets) → exit 1 at link, the right reason: `ld.lld: error: undefined symbol: SX1276::begin(ConfigLoRa_t const&)`, `SX127x::getTimeOnAir(unsigned long)`, `SX127x::transmit(…)`, `RadioLibHal::RadioLibHal(…)` — `:radiolib_host` has headers only.
+- Probe of the green route: the same copy with `srcs = glob(["src/**/*.cpp"])` → `//:radiolib_host_test PASSED` (begin OK, 168960 µs, payload in FIFO). The test is right; the work left is the build.
 **After:** exits 0.
 
 ## Testing Plan
