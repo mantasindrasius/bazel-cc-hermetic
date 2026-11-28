@@ -146,6 +146,35 @@ After n4: gcc family with `tool_prefix`; no embedded example.
 - **sh_test**: the ELF's symbol table defines `app_main`, `_Z5setupv` (setup) and `_Z4loopv` (loop) — the core and the sketch are linked together (`//:sketch_symbols_test`)
 - **sh_test**: the ELF has an entry point inside the IRAM/flash ranges set by the linker scripts (non-zero `e_entry`) (`//:sketch_entry_test`)
 
+## Validation Results
+
+**Last Synced with Code**: 2026-11-28 (via /validate-changes)
+
+### Change Validation (/validate-changes)
+
+**Last Run**: 2026-11-28
+**Status**: ✅ Passed
+
+**Summary**:
+- Files changed: 13 (all under `examples/arduino_esp32/` + this changeset's 1-WIP docs)
+- Test impact: 3 new sh_tests in `examples/arduino_esp32` (`sketch_elf_machine_test`, `sketch_symbols_test`, `sketch_entry_test`); `tests/run_examples.sh arduino_esp32` and `gcc` green after the rebase
+- Risk assessment: Low
+
+**Critical Issues**: none
+
+**Recommendations**: none
+
+## Refactoring Needed
+
+### From the Red step
+- none recorded
+
+### From /validate-changes
+- none found — the example-local `tests/elf_symbols.sh` awk program is long but self-contained POSIX `sh`+`awk`, no GNU-only flags, no host fallbacks; both downloads pinned with `sha256`
+
+### Completed refactorings
+- none
+
 ## Technical Debt & Production Readiness
 
 - gcc 5.2.0 / core 1.0.6 are old; moving to arduino-esp32 3.x is later work (design: calls made by Claude).
