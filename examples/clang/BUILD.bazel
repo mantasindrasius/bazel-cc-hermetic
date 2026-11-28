@@ -12,6 +12,11 @@ LINUX_X86_64 = [
 ]
 
 platform(
+    name = "linux_x86_64",
+    constraint_values = LINUX_X86_64,
+)
+
+platform(
     name = "wasm32",
     constraint_values = [
         "@platforms//cpu:wasm32",
@@ -19,10 +24,13 @@ platform(
     ],
 )
 
+# Only the linux x86_64 toolchain exists here: on other hosts (macOS) the
+# target is incompatible and skipped, as the design says (no Apple SDK).
 cc_library(
     name = "greeting",
     srcs = ["src/greeting.cc"],
     hdrs = ["src/greeting.h"],
+    target_compatible_with = LINUX_X86_64,
 )
 
 # Linux x86_64 with the Debian sysroot. Incompatible (skipped) on other hosts.
@@ -76,4 +84,21 @@ sh_test(
         "add",
     ],
     data = [":add_wasm32"],
+)
+
+# The linux x86_64 binary as a cross build, so it is built and checked on every host (macOS too).
+platform_binary(
+    name = "hello_linux_x86_64",
+    binary = ":hello",
+    platform = ":linux_x86_64",
+)
+
+sh_test(
+    name = "linux_x86_64_elf_test",
+    srcs = [CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :hello_linux_x86_64)",
+        "62",
+    ],
+    data = [":hello_linux_x86_64"],
 )

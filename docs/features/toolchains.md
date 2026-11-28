@@ -87,6 +87,36 @@ and produces registered toolchains for any number of target platforms.
   dep's linkopts cannot add link inputs). `run_examples.modes` drops the
   `--force_pic` mode (an ESP32 ELF is not a PIE) and never strips (`-g3`
   keeps the plain source names in the ELF beside the mangled ones).
+- An ESP-IDF example: [`examples/esp_idf`](../../examples/esp_idf) — a pure
+  ESP-IDF app (`app_main`, a FreeRTOS task, `ESP_LOGI`) built with
+  Espressif's current xtensa gcc and linked with Espressif's prebuilt
+  ESP-IDF 5 libraries into a complete Xtensa ELF, no Arduino involved. The
+  target uses the gcc family with `tool_prefix = "xtensa-esp32-elf-"` on
+  the xtensa gcc 14.4.0 archive (`esp-14.4.0_20261030`, the toolchain of
+  the arduino-esp32 3.3.13 release / ESP-IDF 5.5), `freestanding = True`
+  and the constraints `@platforms//cpu:xtensa` + `@platforms//os:none`.
+  The gcc 14 dynconfig compilers resolve their own install prefix
+  absolutely, which would put machine-specific absolute paths into every
+  depfile — the compiler declares
+  `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}` through the
+  `{archive_root}` placeholder of `cc.compiler(env = …)` (the archive
+  repository's root, substituted as a directory label; see
+  [Architecture](../architecture.md)) to keep the depfiles
+  archive-relative. The prebuilt ESP-IDF libraries for esp32
+  (`esp32-libs` 3.3.13 from the same arduino-esp32 release: `include/`,
+  148 `lib/*.a` plus the `bt`, `phy` and `rtc` archives the package ships
+  in `ld/`, the `qio_qspi/libspi_flash.a` flash-mode variant, the
+  `ld/*.ld` linker scripts and the shipped `qio_qspi` sdkconfig) are an
+  `http_archive` with the example's own `idf.BUILD`: its lists — the
+  target's `copts`/`cxxopts` derived from the package's
+  `flags/c_flags`/`flags/cpp_flags` (the flags shared by the C and C++
+  lists go to `copts`, the C++-only ones to `cxxopts`, and the quoted
+  defines join the `copts` with backslash escapes), the include
+  directories, defines and link flags from `flags/*`, the libraries, and
+  the linker scripts — are generated from those files' content, the same
+  recipe `idf.py` would produce. As in the arduino_esp32 example, the
+  binary declares the linker scripts as `additional_linker_inputs` and
+  `run_examples.modes` drops the `--force_pic` mode.
 
 ### Hermeticity
 
@@ -95,6 +125,34 @@ and produces registered toolchains for any number of target platforms.
   `--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1` so Bazel never detects a
   host toolchain.
 - Compiler include/library paths point only into the downloaded archive.
+
+### Supported hosts
+
+- **Hosts:** linux x86_64 and macOS arm64. Toolchain selection is per host
+  by exec constraints; only the archive variant for the current host is
+  fetched (lazy download), and every example declares its compiler archives
+  per host with a pinned `sha256` each.
+- **macOS targets are not supported.** Building *for* macOS (a Mach-O
+  binary) needs the Apple SDK, which is not hermetic — a deliberate design
+  decision
+  ([bzlmod modernization design](../superpowers/specs/2026-11-28-bzlmod-modernization-design.md)).
+  On a macOS host the examples build for their host or cross-build to linux
+  and wasm32 targets, never to a macOS target.
+- **Examples on a macOS host:** `tests/run_examples.sh zig clang wasi`
+  passes on macOS arm64 — `.github/workflows/ci-macos.yml` lists every
+  example workspace and runs one `example (<name>, macos-latest)` check per
+  example, minus `gcc`, `arduino_esp32` and `esp_idf`, whose compiler
+  archives are Linux-only.
+- **Host-only tests are marked incompatible, not failing.** A target whose
+  toolchain exists only on one host declares `target_compatible_with` for
+  that host's constraints (for example `examples/clang`'s `:greeting`
+  library and its tests for linux x86_64), so Bazel skips it as incompatible
+  on a macOS host; a test's host tool that exists per host (the wasmtime
+  runner) is selected per host with a `config_setting` on
+  `@platforms//os:macos`, so the macOS archive is used there. A target can
+  still be cross-built on every host through `platform_binary` —
+  `examples/clang` builds its linux x86_64 binary on macOS and checks its
+  ELF machine type.
 
 ## API
 
@@ -166,6 +224,13 @@ register_toolchains("@cc_toolchains//:all")
   `wasm32-wasip1`, each run by wasmtime in the test printing its expected
   line, and a module check that the output starts with `\0asm` v1 and
   imports from `wasi_snapshot_preview1`.
+- ✅ **Completed**: the zig, clang and wasi examples build and all their
+  tests pass on a macOS arm64 host — the CI checks
+  `example (zig, macos-latest)`, `example (clang, macos-latest)` and
+  `example (wasi, macos-latest)` in `.github/workflows/ci-macos.yml`, each
+  running `tests/run_examples.sh <name>`; Linux-only targets are skipped as
+  incompatible there, and `examples/clang` still cross-builds its linux
+  x86_64 binary through `platform_binary` (`//:linux_x86_64_elf_test`).
 - ✅ **Completed**: the Arduino ESP32 example `examples/arduino_esp32/`
   builds and all its tests pass (`tests/run_examples.sh arduino_esp32`):
   a sketch (`setup`/`loop` over `Arduino.h`) compiled with the xtensa ESP32
@@ -174,6 +239,16 @@ register_toolchains("@cc_toolchains//:all")
   whose `.symtab` defines `app_main`, `_Z5setupv` (setup) and `_Z4loopv`
   (loop) — core and sketch linked together — and whose `e_entry` is
   non-zero inside the ranges the linker scripts set.
+- ✅ **Completed**: the ESP-IDF example `examples/esp_idf/` builds and all
+  its tests pass (`tests/run_examples.sh esp_idf`, in both `fastbuild`
+  and `-c opt`): a pure ESP-IDF app (`app_main`, a FreeRTOS task,
+  `ESP_LOGI`) compiled with the xtensa gcc 14.4.0 against the ESP-IDF 5
+  headers (`_Static_assert(ESP_IDF_VERSION_MAJOR == 5)` pins the major
+  version) and linked with the prebuilt ESP-IDF 5 libraries and linker
+  scripts into a complete ELF whose `e_machine` is 94 (Xtensa), whose
+  `.symtab` defines `app_main`, the IDF start-up `call_start_cpu0` and
+  `esp_log_write` — the app is linked with the IDF libraries — and whose
+  `e_entry` is non-zero (ELF32 executable).
 
 ### Hermeticity
 
@@ -185,9 +260,11 @@ register_toolchains("@cc_toolchains//:all")
 ## Dependencies
 
 - Compiler archives, pinned by `sha256` per `(archive, host)`. The zig family
-  currently pins zig 0.17.1 for linux x86_64 in the example; the clang
+  currently pins zig 0.17.1 for linux x86_64 and macOS arm64 in the example;
+  the clang
   example pins Chromium's prebuilt clang
   (`clang-llvmorg-24-init-17044-gc3223914-69`, 59 MB) for linux x86_64 and
+  macOS arm64 (same revision, `Mac_arm64` package) and
   Chromium's Debian bullseye amd64 sysroot as its sysroot archive; the gcc
   example pins crosstool-NG gcc 14 from `tttapa/toolchains` 1.4.0
   (  `x-tools-x86_64-bionic-linux-gnu-gcc14.tar.xz`, 129 MB, tool prefix
@@ -200,7 +277,14 @@ register_toolchains("@cc_toolchains//:all")
   (`xtensa-esp32-elf-linux64-1.22.0-97-gc752ad5-5.2.0.tar.gz`, tool prefix
   `xtensa-esp32-elf-`) and the arduino-esp32 core 1.0.6
   (`esp32-1.0.6.zip`), whose `esp32_core.BUILD` wires the core from its
-  `platform.txt`.
+  `platform.txt`; the ESP-IDF example pins the xtensa gcc 14.4.0
+  (`xtensa-esp-elf-14.4.0_20261030-x86_64-linux-gnu.tar.gz`, tool prefix
+  `xtensa-esp32-elf-`) and the prebuilt ESP-IDF 5 libraries for esp32
+  (`esp32-libs-3.3.13.zip`, esp-idf v5.5.6), both from the arduino-esp32
+  3.3.13 release (Linux-only archive in this node). The WASI example additionally pins a macOS arm64
+  wasi-sdk 34 (`wasi-sdk-34.0-arm64-macos.tar.gz`) and a macOS arm64
+  wasmtime v51.0.0 test tool; on a macOS host only the macOS variants are
+  fetched.
 - Bazel 9, `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
 
 ## Related Documentation
