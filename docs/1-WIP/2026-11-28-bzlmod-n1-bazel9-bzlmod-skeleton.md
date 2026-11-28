@@ -5,6 +5,7 @@
 **Type**: Infra
 **Behaviour**: preserves
 **Complexity**: 4 — Bazel 5.4.0 → 9.3.3 and the WORKSPACE → bzlmod migration (row-4 signals: Bazel version, bzlmod migration, `bazel_dep` change)
+**Last Synced with Code**: 2026-11-28 (via /validate-changes)
 
 ## Workflow
 
@@ -189,6 +190,21 @@ output with exit 0 is the correct after-state. The target is visible under the `
 [2026-11-28-query-wildcard-vs-module-bazel.md](../deferred-answers/2026-11-28-query-wildcard-vs-module-bazel.md).
 
 V1 is not reachable: this node adds no behaviour and keeps no C++ target to test.
+
+## Validation Results
+
+### Change Validation (/validate-changes)
+
+**Last Run**: 2026-11-28
+**Status**: ✅ Passed
+
+**Summary**:
+- Files changed: 33 (every path maps to an `## Affected Files and Docs` row or a planned doc)
+- Test impact: no C++ targets remain; the V3 command is the verification (root module)
+- Risk assessment: Low
+- Deletion safety: all deletions planned (`WORKSPACE`, `toolchain/**`, `qemu/**`, `requirements.*`, `hello_world*`); no predecessor-owned file touched (n1 is the stack bottom, base `origin/main`)
+- Stack gate: `/pr-stack-rebase` ran — already current, leak-free (`origin/main..HEAD` is this PR's 4 commits only), published
+- `buildifier`: not installed on this machine — the changed Bazel files (`MODULE.bazel`, `BUILD.bazel`) were reviewed manually instead; not installed tools are not installed
 
 ## Testing Plan
 
