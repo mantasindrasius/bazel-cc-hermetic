@@ -17,16 +17,16 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 5 tests in `examples/arduino_esp8266`, red on the placeholder `core.BUILD` (no prelink rules) and the inherited n2/n3 stubs — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: archives (core 3.0.2, lx106 toolchain, both hosts)
-  - [ ] Milestone 2: prelink support in `board_gen`; generated core BUILD checked in
-  - [ ] Milestone 3: sketch via `arduino_project`
-  - [ ] Milestone 4: green
-  - [ ] Acceptance: `//:sketch_elf_machine_test`
-  - [ ] Acceptance: `//:sketch_elf_test`
-  - [ ] Acceptance: `//:firmware_image_test`
-  - [ ] Acceptance: `//:prelink_ld_test`
-  - [ ] Acceptance: `//:generated_core_up_to_date_test`
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 5/5 green @ `04a8b81` — rebase first (`ea1c6e8`, `--onto origin/pr-4-arduino`), then `666855d` (board_gen prelink + prelink rule) and `04a8b81` (sketch, firmware, real-API call sites)
+  - [x] Milestone 1: archives (core 3.0.2, lx106 toolchain, both hosts) — pinned in the red MODULE.bazel, verified on download (sha256 match); the real-API call sites fixed (`arduino_library(deps = …)`, `arduino_project(deps = …)`)
+  - [x] Milestone 2: prelink support in `board_gen`; generated core BUILD checked in — `boardgen.go`/`render.go` (hook parsing, INCLUDE + `#include` scanning, object-name rule replacements, `--cc-target`), `arduino/prelink.bzl` + the Go `prelink` tool, fixture `arduino/testdata/core_prelink` + golden `core_prelink_boardA.BUILD`, `core.BUILD` generated with the tool
+  - [x] Milestone 3: sketch via `arduino_project` — chip `esp8266`, `eboot` pass-through added to `arduino_project` (default None, no esp32 change), flash params dio/40m/4MB; three latent `_elf2image`/`_firmware_esp8266` bugs fixed (arguments=[args], run_shell $-args, esptool v5.7 offset suffixes)
+  - [x] Milestone 4: green — `tests/run_examples.sh arduino_esp8266` exits 0 (both modes: `test //...`, `test -c opt //...`); `//arduino/...` 11/11; the shared-code re-runs (arduino_esp32, arduino_esp32_2x, root `build //...`) left to CI (developer, 2026-11-28)
+  - [x] Acceptance: `//:sketch_elf_machine_test`
+  - [x] Acceptance: `//:sketch_elf_test`
+  - [x] Acceptance: `//:firmware_image_test`
+  - [x] Acceptance: `//:prelink_ld_test`
+  - [x] Acceptance: `//:generated_core_up_to_date_test`
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/arduino.md` — ESP8266 recipe
@@ -96,6 +96,12 @@ Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or a
 - Toolchain design: [bzlmod modernization design](../superpowers/specs/2026-11-28-bzlmod-modernization-design.md)
 
 
+## Deferred Answers
+
+| Record | Kind | Decision made |
+|---|---|---|
+| `docs/deferred-answers/2026-11-28-esp8266-sketch-symbols-unmangled.md` | Product | `//:sketch_elf_test` asserts `setup`/`loop` (the ESP8266 core declares them `extern "C"` — the mangled `_Z5setupv`/`_Z4loopv` no build of this core defines); awaiting supervisor review |
+
 ## Summary
 
 Build an ESP8266 sketch with WiFi and PubSubClient on esp8266 3.0.2 / lx106 into a flashable image, with a generated core BUILD that includes the linker-script prelink step.
@@ -153,8 +159,9 @@ In: the example, both hosts, prelink support in the generator. Out: OTA in CI.
 - **Pins** (esp8266 3.0.2 index, taken from the GitHub release because arduino.esp8266.com resets TLS from the developer machine): core `esp8266-3.0.2.zip` `653add97…eb9c` (verified by download); `xtensa-lx106-elf` 3.0.4-gcc10.3-1757bed for linux-x86_64 `0a8819d7…5fa6` and macos-x86_64 `5a0b00ca…116a`; PubSubClient v2.8 `f94bdfdc…3b3d`. Tool prefix `xtensa-lx106-elf-`.
 - **No macOS arm64 lx106 build exists**: macOS arm64 hosts use the x86_64 build (Rosetta); the archive is declared for both macOS hosts.
 - **Board `nodemcuv2`** (issue #13's `esp8266_nodemcu` is not a board id; `nodemcu`/`nodemcuv2` share a variant), menu `eesz=4M2M`.
-- **Prelink** (`recipe.hooks.linking.prelink.1–4`): the core preprocesses `tools/sdk/ld/eagle.flash.4m2m.ld` and `eagle.app.v6.common.ld.h` with the lx106 `gcc -CC -E -P -DVTABLES_IN_FLASH` into `local.eagle.flash.ld` / `local.eagle.app.v6.common.ld`; `board_gen` must emit two rules that run that preprocessor in the xtensa configuration and pass the results as link inputs.
+- **Prelink** (`recipe.hooks.linking.prelink.1–4`): the core preprocesses `tools/sdk/ld/eagle.flash.4m2m.ld` and `eagle.app.v6.common.ld.h` with the lx106 `gcc -CC -E -P -DVTABLES_IN_FLASH` into `local.eagle.flash.ld` / `local.eagle.app.v6.common.ld`; `board_gen` emits two rules that run that preprocessor in the xtensa configuration and pass the results as link inputs.
 - **Image**: n3 assembles elf2bin.py's layout from esptool's `elf2image --chip esp8266` outputs (no Python).
+- **Green additions decided without review** (2026-11-28): `arduino_project` gains the `eboot` pass-through (default None — the esp8266 image needs the core's `bootloaders/eboot/eboot.elf`; n3's macro never threaded it); three latent esp8266 bugs in `_elf2image`/`_firmware_esp8266` fixed (`arguments=[args]`; the `run_shell` `$`-arguments start at the esptool path; the output case matches esptool v5.7's offset suffixes `0x00000.bin`/`0x01010.bin`); the boardgen shared-variant test's assertion moved from the hdrs glob (now whole-core) to the `srcs` glob.
 
 ## References
 
