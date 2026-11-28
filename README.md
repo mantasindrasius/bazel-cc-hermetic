@@ -92,7 +92,10 @@ separate wasi-sysroot, run by wasmtime in the tests;
 [`examples/arduino_esp32`](examples/arduino_esp32) — a full Arduino ESP32
 sketch built with the xtensa ESP32 gcc and linked with the Arduino core
 and the ESP-IDF SDK libraries and linker scripts into a complete Xtensa
-ELF.
+ELF; [`examples/multi_toolchain`](examples/multi_toolchain) — zig, clang
+and wasi-sdk in one workspace, each binary naming its toolchain with
+`cc_target_binary`/`cc_target_test`, and one `cc_library` built by three
+of them.
 
 ## The `cc` module extension
 
@@ -177,6 +180,25 @@ Applies a transition on `--platforms` and builds `binary` (e.g. a
 host targets. The rule returns the binary's files and runfiles, and is
 executable when the binary is, so its output can be run or used as `data` —
 for example by an `sh_test` that checks the produced bytes.
+
+## `cc_target_binary(name, target, binary)` and `cc_target_test(name, target, test)`
+
+Build with exactly the toolchain of the `cc.target` named `target` — the
+extension generates a `platform()` per target (`@cc_toolchains//:<target>`)
+and a `//cc:toolchain` string flag whose value selects the target's
+toolchains; the wrappers transition `binary`/`test` to both. With the flag
+unset (the default) toolchain resolution is unchanged.
+
+```python
+cc_target_binary(
+    name = "hello_aarch64_clang",
+    binary = ":hello",
+    target = "linux_aarch64_clang",  # picks clang even if zig matches too
+)
+```
+
+An unknown `target` fails at analysis with a message naming the target and
+the declared `cc.target`s.
 
 ## Requirements
 

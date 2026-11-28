@@ -45,6 +45,10 @@ and produces registered toolchains for any number of target platforms.
   current host downloads.
 - Build a target's binary for another platform in the same build with
   `platform_binary`.
+- Pick a toolchain by the name of its `cc.target` with
+  `cc_target_binary`/`cc_target_test` and the `//cc:toolchain` flag —
+  including two toolchains that target the same platform (see
+  [Selecting a toolchain by name](#selecting-a-toolchain-by-name)).
 - Invalid declarations (non-root use, unknown archive/compiler/sysroot,
   duplicate names, unpinned archives) fail at module resolution with a
   message naming the problem.
@@ -125,6 +129,17 @@ and produces registered toolchains for any number of target platforms.
   three toolchains build `hello` and a `selftest` for linux aarch64 on an
   x86_64 host, and CI executes the binaries on GitHub's arm64 runner (see
   [Cross-host builds](#cross-host-builds) below).
+- A multi-toolchain example:
+  [`examples/multi_toolchain`](../../examples/multi_toolchain) — one
+  workspace registers zig (host and linux aarch64), Chromium clang (linux
+  aarch64) and wasi-sdk, and every binary names its toolchain with
+  `cc_target_binary`/`cc_target_test` — two toolchains match linux aarch64
+  and the target name alone picks between them (see
+  [Selecting a toolchain by name](#selecting-a-toolchain-by-name) below).
+  One `cc_library` (`//lib:shared`) is built by three of the toolchains and
+  every build prints the same line; the host and WASI runs are tests, and
+  CI builds and runs the aarch64 binary on GitHub's arm64 runner
+  (`.github/workflows/multi-toolchain.yml`).
 
 ### Cross-host builds
 
@@ -146,9 +161,12 @@ builds for linux aarch64 on an x86_64 host with three toolchains:
   archive, selected with `tool_prefix = "aarch64-rpi3-linux-gnu-"`.
 
 **Selecting among toolchains for one platform.** Several toolchains may
-target the same platform, and `platform_binary` needs to pick one. The
-example defines a local, public `constraint_setting` `//:compiler` with one
-`constraint_value` per toolchain; each `cc.target`'s
+target the same platform. The module's own selection mechanism is the
+target name (see
+[Selecting a toolchain by name](#selecting-a-toolchain-by-name) below).
+The cross-host example predates it and picks with a local, public
+`constraint_setting` `//:compiler` instead: one `constraint_value` per
+toolchain; each `cc.target`'s
 `target_compatible_with` carries its own value and each `platform()`
 (`linux_aarch64_zig`, `linux_aarch64_clang`, `linux_aarch64_gcc`) selects
 one, so each `platform_binary` builds with exactly one toolchain. The
@@ -168,6 +186,41 @@ C++ runtime (strings, containers, exceptions, the statically linked libc++
 for zig and gcc) and each binary checks at compile time that the compiler
 that built it is the one the target declared, so a binary that only looks
 right fails in CI, not in front of a user on real arm64 hardware.
+
+### Selecting a toolchain by name
+
+A workspace may register several toolchains for the same platform — the
+multi-toolchain example has zig and clang both targeting linux aarch64.
+`platform_binary` selects by platform constraints, which cannot tell two
+such toolchains apart. The `cc` extension therefore also generates, per
+`cc.target`:
+
+- a `platform()` named after the target (`@cc_toolchains//:<target>`,
+  the target's `target_compatible_with`), so a consumer can transition to
+  a target's platform without declaring constraints of its own; and
+- selection state on the string flag
+  `@bazel_cc_hermetic//cc:toolchain` (default empty): every generated
+  `toolchain()` carries `target_settings` that match when the flag is
+  empty — resolution is exactly as before — or equals that target's name,
+  so a named target excludes every other toolchain, including ones that
+  match the same platform.
+
+Two thin wrapper rules use the pair and build with exactly the named
+target's toolchain:
+
+- `cc_target_binary(name, target, binary)` — builds `binary` (e.g. a
+  `cc_binary`) with the toolchain of the `cc.target` named `target` and
+  returns it (executable, runfiles), like `platform_binary` but picked by
+  name;
+- `cc_target_test(name, target, test)` — runs `test` (e.g. a `cc_test`)
+  built with that toolchain.
+
+An unknown `target` name is an analysis-time error whose message names the
+target and lists the declared `cc.target`s (assertable with an analysis
+test). `cc_target_binary`/`cc_target_test` work wherever the module's hub
+is visible: a module that runs the extension `use_repo`s its own hub
+(`use_repo(cc, "cc_toolchains")`), which is what `cc/defs.bzl` itself
+loads `@cc_toolchains//:targets.bzl` through.
 
 ### Hermeticity
 
@@ -226,8 +279,9 @@ indifferent to stripping.
 - **Examples on a macOS host:** `tests/run_examples.sh zig clang wasi`
   passes on macOS arm64 — `.github/workflows/ci-macos.yml` lists every
   example workspace and runs one `example (<name>, macos-latest)` check per
-  example, minus `gcc`, `arduino_esp32`, `esp_idf`, `conformance` and
-  `cross_host`, whose compiler archives are Linux-x86_64-only.
+  example, minus `gcc`, `arduino_esp32`, `esp_idf`, `conformance`,
+  `cross_host` and `multi_toolchain`, whose compiler archives are
+  Linux-x86_64-only.
 - **Host-only tests are marked incompatible, not failing.** A target whose
   toolchain exists only on one host declares `target_compatible_with` for
   that host's constraints (for example `examples/clang`'s `:greeting`
@@ -259,6 +313,12 @@ The full API reference with examples lives in [`README.md`](../../README.md)
   (`gcc`) inside the archive — empty means the target's triple.
 - `platform_binary(name, binary, platform)` — builds `binary` for `platform`
   via a transition on `--platforms`, executable when the input is.
+- `cc_target_binary(name, target, binary)` — builds `binary` with the
+  toolchain of the `cc.target` named `target` (a transition on the target's
+  generated platform plus the `//cc:toolchain` flag), executable when the
+  input is.
+- `cc_target_test(name, target, test)` — runs `test` built with that
+  toolchain.
 
 ## Integration Example
 
@@ -341,6 +401,19 @@ register_toolchains("@cc_toolchains//:all")
   its own test (the table under
   [Conformance](#conformance)), including the reproduction that a zig
   fastbuild binary keeps its symbol table (`//:keeps_symbol_table_test`).
+- ✅ **Completed**: the multi-toolchain example
+  `examples/multi_toolchain/` builds and all its 9 tests pass
+  (`tests/run_examples.sh multi_toolchain`): two toolchains match linux
+  aarch64 and `cc_target_binary` picks each by target name (the binary
+  names its compiler at compile time and is an aarch64 ELF), a
+  `cc_target_test` runs on the host with the named host toolchain, a
+  freestanding wasm32 module is built by name, an unknown target name
+  fails at analysis with a message naming it, and one `cc_library`
+  (`//lib:shared`) is built by zig for the host (`cc_target_test`),
+  by clang for linux aarch64 (`cc_target_binary`; CI runs that binary on
+  `ubuntu-24.04-arm` in `.github/workflows/multi-toolchain.yml`) and by
+  wasi-sdk for WASI (`cc_target_binary`, run by wasmtime) — every run
+  prints `shared: fnv1a(bazel_cc_hermetic)=90b5cd70`.
 
 ### Hermeticity
 
