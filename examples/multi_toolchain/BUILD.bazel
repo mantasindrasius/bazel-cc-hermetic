@@ -1,0 +1,167 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "cc_target_binary", "cc_target_test")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load(":tests/unknown_target_test.bzl", "unknown_target_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+cc_binary(
+    name = "which_compiler",
+    srcs = ["src/which_compiler.c"],
+)
+
+# Two toolchains match linux aarch64; the target name alone picks one.
+cc_target_binary(
+    name = "which_compiler_clang",
+    binary = ":which_compiler",
+    target = "linux_aarch64_clang",
+)
+
+cc_target_binary(
+    name = "which_compiler_zig",
+    binary = ":which_compiler",
+    target = "linux_aarch64_zig",
+)
+
+sh_test(
+    name = "pick_clang_test",
+    srcs = ["tests/contains_string.sh"],
+    args = [
+        "$(rootpath :which_compiler_clang)",
+        "built-by-chromium-clang",
+    ],
+    data = [":which_compiler_clang"],
+)
+
+sh_test(
+    name = "pick_clang_aarch64_test",
+    srcs = [CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :which_compiler_clang)",
+        "183",
+    ],
+    data = [":which_compiler_clang"],
+)
+
+sh_test(
+    name = "pick_zig_test",
+    srcs = ["tests/contains_string.sh"],
+    args = [
+        "$(rootpath :which_compiler_zig)",
+        "built-by-zig-clang",
+    ],
+    data = [":which_compiler_zig"],
+)
+
+# A test built and run with the named host target's toolchain.
+cc_test(
+    name = "host_check",
+    srcs = ["src/host_check.c"],
+    tags = ["manual"],
+)
+
+cc_target_test(
+    name = "host_named_test",
+    target = "linux_x86_64",
+    test = ":host_check",
+)
+
+# A third toolchain in the same BUILD file: freestanding wasm32 by name.
+cc_binary(
+    name = "add_wasm",
+    srcs = ["src/add.c"],
+    linkopts = ["-Wl,--no-entry"],
+    tags = ["manual"],
+)
+
+cc_target_binary(
+    name = "add_wasm32",
+    binary = ":add_wasm",
+    target = "wasm32",
+)
+
+sh_test(
+    name = "wasm_named_test",
+    srcs = [CHECKS + ":wasm_module.sh"],
+    args = [
+        "$(rootpath :add_wasm32)",
+        "add",
+    ],
+    data = [":add_wasm32"],
+)
+
+# An unknown target name is an analysis error that names it.
+cc_target_binary(
+    name = "unknown_target",
+    binary = ":which_compiler",
+    tags = ["manual"],
+    target = "no_such_target",
+)
+
+unknown_target_test(
+    name = "unknown_target_test",
+    target_under_test = ":unknown_target",
+)
+
+# One cc_library (//lib:shared) used by every toolchain of this workspace. Each binary prints
+# "shared: fnv1a(bazel_cc_hermetic)=90b5cd70".
+cc_binary(
+    name = "shared_main",
+    srcs = ["src/shared_main.cc"],
+    tags = ["manual"],
+    deps = ["//lib:shared"],
+)
+
+cc_test(
+    name = "shared_host",
+    srcs = ["src/shared_host_test.cc"],
+    tags = ["manual"],
+    deps = ["//lib:shared"],
+)
+
+# Host: zig, by name.
+cc_target_test(
+    name = "shared_host_test",
+    target = "linux_x86_64",
+    test = ":shared_host",
+)
+
+# ARM: clang + Debian arm64 sysroot, by name. The arm64 CI job (.github/workflows/multi-toolchain.yml)
+# runs this binary and checks its line.
+cc_target_binary(
+    name = "shared_linux_aarch64",
+    binary = ":shared_main",
+    target = "linux_aarch64_clang",
+)
+
+sh_test(
+    name = "shared_aarch64_elf_test",
+    srcs = [CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :shared_linux_aarch64)",
+        "183",
+    ],
+    data = [":shared_linux_aarch64"],
+)
+
+# WASI: wasi-sdk, by name; runs in wasmtime here.
+cc_target_binary(
+    name = "shared_wasi",
+    binary = ":shared_main",
+    target = "wasm32_wasip1",
+)
+
+sh_test(
+    name = "shared_wasi_test",
+    srcs = ["tests/run_wasm.sh"],
+    args = [
+        "$(rootpath @wasmtime//:wasmtime)",
+        "$(rootpath :shared_wasi)",
+        "'shared: fnv1a(bazel_cc_hermetic)=90b5cd70'",
+    ],
+    data = [
+        ":shared_wasi",
+        "@wasmtime",
+    ],
+)

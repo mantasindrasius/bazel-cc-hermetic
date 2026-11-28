@@ -8,15 +8,15 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file — `adcaae5` (commit 1)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — root `bazel build //...` passes on `main`
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 9 tests in `examples/multi_toolchain` + the arm64 workflow, failing on the `cc_target_binary`/`cc_target_test` stubs — commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: per-target platforms and the selector flag in the hub
   - [ ] Milestone 2: `cc_target_binary`, `cc_target_test`
@@ -26,6 +26,8 @@
   - [ ] Acceptance: `//:host_named_test`
   - [ ] Acceptance: `//:wasm_named_test`
   - [ ] Acceptance: `//:unknown_target_test`
+  - [ ] Acceptance: `//:shared_host_test`, `//:shared_aarch64_elf_test`, `//:shared_wasi_test` (one `cc_library` across toolchains)
+  - [ ] Acceptance: CI `multi-toolchain run (arm64)` prints the shared line on aarch64
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — selecting a toolchain by target name
@@ -39,7 +41,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **1 of 5** · #pending
+**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **1 of 5** · [#14](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/14)
 **Branch**: `pr-1-arduino` · **Base**: `origin/main`
 **Successor**: `pr-2-arduino`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -52,7 +54,8 @@ Why the boundary falls here: Toolchain selection is generic, not Arduino-specifi
 - the hub (`cc/private/hub_repo.bzl`) also writes, per `cc.target`, a `platform` `@cc_toolchains//:<target>` (the target's `target_compatible_with`) and, on every generated `toolchain()`, `target_settings` that match when the string flag `@bazel_cc_hermetic//cc:toolchain` is empty (today's behaviour, unchanged) **or** equals the target's name
 - `//cc:toolchain` — a `string_flag` (default `""`) in `cc/BUILD.bazel`
 - `//cc:defs.bzl`: `cc_target_binary(name, target, binary)` and `cc_target_test(name, target, test)` — thin rules that transition `binary`/`test` to `--platforms=@cc_toolchains//:<target>` and `--@bazel_cc_hermetic//cc:toolchain=<target>` and return it (executable, runfiles)
-- `examples/multi_toolchain/`
+- `examples/multi_toolchain/` — incl. `//lib:shared`, one `cc_library` built by every toolchain of the workspace (host zig, clang aarch64, wasi-sdk; the ESP32 sketch joins in n3)
+- `.github/workflows/multi-toolchain.yml` — `multi-toolchain build (x86_64 → aarch64)` and `multi-toolchain run (arm64)` (GitHub's `ubuntu-24.04-arm`)
 
 ### Green wave
 
@@ -128,7 +131,7 @@ In: per-target platforms, the selector flag, the two wrapper rules, `examples/mu
 
 **Method:** V1-fail→pass
 **Command:** `tests/run_examples.sh multi_toolchain`
-**Before:** recorded in pass 2 (commit 2).
+**Before:** recorded 2026-11-28 (commit 2), `bazel --nohome_rc test --keep_going //...` in `examples/multi_toolchain` on `main` + the stubs: every target that uses `cc_target_binary`/`cc_target_test` fails at analysis with `Error in fail: not implemented`; `//:unknown_target_test` FAILED (its expected message `no_such_target` is not in the stub's error). The CI checks `multi-toolchain build`/`run (arm64)` fail the same way on PR #14.
 **After:** exits 0; every other example unchanged (`tests/run_examples.sh`).
 
 ## Testing Plan
@@ -144,6 +147,9 @@ In: per-target platforms, the selector flag, the two wrapper rules, `examples/mu
 - **cc_test**: `cc_target_test(target = "linux_x86_64")` runs on the host with the named host toolchain (`//:host_named_test`)
 - **sh_test**: a freestanding wasm32 module from `cc_target_binary(target = "wasm32")` in the same BUILD (`//:wasm_named_test`)
 - **fixture**: `target = "no_such_target"` fails with a message naming the target (`//:unknown_target_test`, an analysis-failure test)
+- **cc_test**: one `cc_library` (`//lib:shared`) on the host by name (`cc_target_test`, zig): FNV-1a value `90b5cd70` (`//:shared_host_test`)
+- **sh_test**: the same library in a linux aarch64 binary by name (clang): aarch64 ELF (`//:shared_aarch64_elf_test`); CI **runs** it on `ubuntu-24.04-arm` and requires `shared: fnv1a(bazel_cc_hermetic)=90b5cd70` (`multi-toolchain run (arm64)`)
+- **sh_test**: the same library in a WASI module by name (wasi-sdk) **runs** in wasmtime and prints the same line (`//:shared_wasi_test`)
 
 ## Technical Debt & Production Readiness
 
@@ -151,6 +157,8 @@ In: per-target platforms, the selector flag, the two wrapper rules, `examples/mu
 
 ## Decisions & Trade-offs
 
+- **One `cc_library` across toolchains in one workspace** (developer request 2026-11-28): `//lib:shared` (C++, FNV-1a + a report line) is built by zig for the host, by clang for linux aarch64 and by wasi-sdk for WASI, each picked only by `target =`; the host and WASI runs are tests, the aarch64 run is the arm64 CI check. Every run must print the same line, so the test proves the same code behaves the same on each target. The ESP32 sketch using `//lib:shared` comes with `arduino_project` in n3.
+- **A separate workflow** (`multi-toolchain.yml`), so #bzlmod's `cross-host.yml` (n10, not yet merged) is not touched.
 - **String flag + `target_settings`**, so default resolution is unchanged when the flag is unset.
 - **Per-target `platform` generated in the hub**, so users need no constraint of their own for the common case.
 

@@ -49,3 +49,29 @@ platform_binary = rule(
     },
     executable = True,
 )
+
+def _cc_target_binary_impl(ctx):
+    fail("not implemented")  # TODO(pr-1): implement
+
+cc_target_binary = rule(
+    implementation = _cc_target_binary_impl,
+    doc = "Builds `binary` with the toolchain of the cc.target named `target` (its platform and the //cc:toolchain flag) and returns it.",
+    attrs = {
+        "binary": attr.label(mandatory = True),
+        "target": attr.string(mandatory = True, doc = "The name of a cc.target in the root module."),
+    },
+    executable = True,
+)
+
+def _cc_target_test_impl(ctx):
+    fail("not implemented")  # TODO(pr-1): implement
+
+cc_target_test = rule(
+    implementation = _cc_target_test_impl,
+    doc = "Runs `test` built with the toolchain of the cc.target named `target`.",
+    attrs = {
+        "target": attr.string(mandatory = True, doc = "The name of a cc.target in the root module."),
+        "test": attr.label(mandatory = True),
+    },
+    test = True,
+)

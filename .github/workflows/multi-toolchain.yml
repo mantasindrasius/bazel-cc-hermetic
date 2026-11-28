@@ -1,0 +1,72 @@
+# examples/multi_toolchain builds one cc_library (//lib:shared) with several toolchains in one
+# workspace. The host and WASI runs are tests in `example (multi_toolchain)`; this workflow runs the
+# linux aarch64 binary (clang, picked by cc_target_binary) on GitHub's arm64 runner.
+
+name: Multi-toolchain (arm64)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: multi-toolchain-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: multi-toolchain build (x86_64 → aarch64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Bazelisk
+        run: |
+          if ! command -v bazel >/dev/null 2>&1; then
+            curl -fsSL -o /tmp/bazelisk \
+              https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-linux-amd64
+            echo "37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1  /tmp/bazelisk" | sha256sum -c -
+            install -m 0755 /tmp/bazelisk /usr/local/bin/bazel
+          fi
+          bazel --version
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/bazel/_bazel_runner/cache/repos
+          key: bazel-repos-multi-toolchain-${{ hashFiles('examples/multi_toolchain/MODULE.bazel') }}
+          restore-keys: bazel-repos-multi-toolchain-
+
+      - name: Build the linux aarch64 binary
+        working-directory: examples/multi_toolchain
+        run: |
+          bazel build //:shared_linux_aarch64
+          mkdir -p "$RUNNER_TEMP/arm64"
+          cp -L bazel-bin/shared_linux_aarch64 "$RUNNER_TEMP/arm64/"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: multi-toolchain-arm64
+          path: ${{ runner.temp }}/arm64/
+
+  run:
+    name: multi-toolchain run (arm64)
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: multi-toolchain-arm64
+          path: arm64
+
+      - name: Run the shared library's binary on aarch64
+        run: |
+          test "$(uname -m)" = aarch64
+          chmod +x arm64/shared_linux_aarch64
+          actual=$(./arm64/shared_linux_aarch64)
+          echo "$actual"
+          test "$actual" = "shared: fnv1a(bazel_cc_hermetic)=90b5cd70"
