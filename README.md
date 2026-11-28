@@ -99,6 +99,11 @@ serial-upload and OTA targets;
 on arduino-esp32 2.0.14: a generated core BUILD, a WiFi + PubSubClient
 sketch (a src-layout third-party library), and the core's ELF bootloader
 converted into the flashable image;
+[`examples/arduino_esp8266`](examples/arduino_esp8266) — the same shape on
+the ESP8266 core 3.0.2 with the xtensa-lx106 gcc: a generated core BUILD
+whose linker scripts the core's prelink hooks preprocess through
+`prelink_ld` targets, a WiFi + PubSubClient sketch, and the flashable image
+assembled with the core's `eboot` bootloader;
 [`examples/multi_toolchain`](examples/multi_toolchain) — zig, clang
 and wasi-sdk in one workspace, each binary naming its toolchain with
 `cc_target_binary`/`cc_target_test`, one `cc_library` built by three of
