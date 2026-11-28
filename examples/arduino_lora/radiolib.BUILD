@@ -12,10 +12,9 @@ arduino_library(
 
 # For the host toolchain: RadioLib's generic (non-Arduino) build — no ARDUINO define, so
 # BuildOpt.h selects the "Generic" platform and the caller supplies a RadioLibHal.
-# TODO(pr-6): compile the library sources (src/**/*.cpp). Until then the headers are all
-# there is, so anything that uses RadioLib fails to link.
 cc_library(
     name = "radiolib_host",
+    srcs = glob(["src/**/*.cpp"]),
     hdrs = glob(["src/**/*.h"]),
     includes = ["src"],
 )
