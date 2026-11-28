@@ -224,6 +224,8 @@ Bazel as `bazel --nohome_rc …`).
 
 - Feature: [`docs/features/toolchains.md`](docs/features/toolchains.md) —
   requirements and acceptance criteria for the toolchains capability
+- Feature: [`docs/features/arduino.md`](docs/features/arduino.md) —
+  the Arduino core generator (`board_gen`) and `arduino_library`
 - Architecture: [`docs/architecture.md`](docs/architecture.md) — how an
   archive becomes a registered toolchain
 - History: [`docs/changelog/`](docs/changelog/) — one entry per wrapped PRD
