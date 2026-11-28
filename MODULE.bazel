@@ -7,3 +7,11 @@ bazel_dep(name = "rules_cc", version = "0.2.28")
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "rules_shell", version = "0.10.0")
+
+# The module's own view of the hub its cc extension generates: cc/defs.bzl
+# refers to `@cc_toolchains` (the generated targets.bzl, the per-target
+# platforms), so the wrapper rules can validate and pick a target wherever
+# they are used. A module that uses the extension declares its own tags and
+# `use_repo`s the same hub; this usage contributes no tags.
+cc = use_extension("//cc:extensions.bzl", "cc")
+use_repo(cc, "cc_toolchains")

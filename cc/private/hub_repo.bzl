@@ -23,7 +23,12 @@ tag model of the `cc` extension:
   on `--compilation_mode`;
 - a `cc_toolchain` and a `toolchain()` per (target, host), with
   `exec_compatible_with` from the host and `target_compatible_with` from the
-  target.
+  target;
+- per-target selection machinery: a `platform()` named after each `cc.target`
+  (its `target_compatible_with`), `config_setting`s on the
+  `@bazel_cc_hermetic//cc:toolchain` string flag (one for the empty value,
+  one per target, combined per target into a `selects.config_setting_group`
+  of `match_any`), and a `targets.bzl` exporting the known target names.
 
 The static C++ runtime is the family's business: the zig family links its
 libc++ statically by itself, and the clang and gcc families render their
@@ -388,9 +393,79 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner
     lines.append("    toolchain_type = \"@bazel_tools//tools/cpp:toolchain_type\",")
     lines.append("    exec_compatible_with = %s," % _labels(HOST_EXEC_COMPATIBLE_WITH.get(host, [])))
     lines.append("    target_compatible_with = %s," % _labels(t.target_compatible_with))
+    lines.append("    target_settings = [\":toolchain_match_%s\"]," % tname)
     lines.append(")")
     lines.append("")
     return lines
+
+def _toolchain_selection_lines(targets):
+    """Renders the per-target selection machinery of the hub.
+    The `@bazel_cc_hermetic//cc:toolchain` string flag picks a toolchain by
+    its target's name: a `config_setting` for the empty value (the default,
+    every toolchain matches, as before) and one per target (only that
+    target's toolchains match), combined per target into a
+    `selects.config_setting_group` of `match_any`. Every generated
+    `toolchain()` carries its target's group as its `target_settings`, so a
+    named target excludes every other toolchain — including ones that match
+    the same platform.
+
+    Each target also gets a `platform()` of its own (its
+    `target_compatible_with`), so a consumer can transition to
+    `@cc_toolchains//:<target>` without declaring constraints of its own.
+    """
+    flag = "@bazel_cc_hermetic//cc:toolchain"
+    lines = [
+        "config_setting(",
+        "    name = \"toolchain_unset\",",
+        "    flag_values = {\"%s\": \"\"}," % flag,
+        ")",
+        "",
+    ]
+    for tname in sorted(targets.keys()):
+        lines.extend([
+            "config_setting(",
+            "    name = \"toolchain_named_%s\"," % tname,
+            "    flag_values = {\"%s\": \"%s\"}," % (flag, tname),
+            ")",
+            "",
+            "selects.config_setting_group(",
+            "    name = \"toolchain_match_%s\"," % tname,
+            "    match_any = [",
+            "        \":toolchain_unset\",",
+            "        \":toolchain_named_%s\"," % tname,
+            "    ],",
+            ")",
+            "",
+            "platform(",
+            "    name = \"%s\"," % tname,
+            "    constraint_values = %s," % _labels(targets[tname].target_compatible_with),
+            ")",
+            "",
+        ])
+    return lines
+
+def hub_targets_file(targets):
+    """Renders the `targets.bzl` file of the `@cc_toolchains` hub repository.
+
+    Exposes the known `cc.target` names so consumers (and the
+    `cc_target_binary`/`cc_target_test` wrappers) can validate a `target`
+    name without building anything.
+
+    Args:
+      targets: target name -> struct with the target tag attributes.
+
+    Returns:
+      The targets.bzl file content as a string.
+    """
+    lines = [
+        "\"\"\"The `cc.target` names the `cc` extension of this hub knows.\"\"\"",
+        "",
+        "TARGETS = [",
+    ]
+    for name in sorted(targets.keys()):
+        lines.append("    \"%s\"," % name)
+    lines.append("]")
+    return "\n".join(lines) + "\n"
 
 def hub_build_file(archives, compilers, targets):
     """Renders the `BUILD` file of the `@cc_toolchains` hub repository.
@@ -420,6 +495,7 @@ def hub_build_file(archives, compilers, targets):
         "load(\"@rules_cc//cc/toolchains:tool_map.bzl\", \"cc_tool_map\")",
         "load(\"@rules_cc//cc/toolchains:toolchain.bzl\", \"cc_toolchain\")",
         "load(\"@rules_cc//cc/toolchains/args:sysroot.bzl\", \"cc_sysroot\")",
+        "load(\"@bazel_skylib//lib:selects.bzl\", \"selects\")",
         "load(\"@bazel_skylib//rules/directory:subdirectory.bzl\", \"subdirectory\")",
         "",
         "package(default_visibility = [\"//visibility:public\"])",
@@ -457,6 +533,10 @@ def hub_build_file(archives, compilers, targets):
         ")",
         "",
     ]
+
+    # The toolchain-selection machinery: the per-target platforms and the
+    # config settings on the //cc:toolchain flag.
+    lines.extend(_toolchain_selection_lines(targets))
 
     # Per (compiler, host): the family's default args, the compiler's
     # `{archive_root}` env values, and — for a family that resolves its
@@ -513,6 +593,7 @@ def hub_build_file(archives, compilers, targets):
 
 def _hub_impl(rctx):
     rctx.file("BUILD.bazel", rctx.attr.build_file_content)
+    rctx.file("targets.bzl", rctx.attr.targets_file_content)
 
 cc_toolchains_hub = repository_rule(
     implementation = _hub_impl,
@@ -520,6 +601,10 @@ cc_toolchains_hub = repository_rule(
         "build_file_content": attr.string(
             mandatory = True,
             doc = "The rendered BUILD file of the hub.",
+        ),
+        "targets_file_content": attr.string(
+            mandatory = True,
+            doc = "The rendered targets.bzl file of the hub (the known cc.target names).",
         ),
     },
     doc = "The hub repository holding the generated rule-based toolchains.",
