@@ -258,8 +258,13 @@ def _plain_target_args_lines(tname, t):
 
     return lines
 
-def _dir_args_lines(tname, hostsuffix, repo, t):
-    """Renders the per-(target, host) `cc_args` that point into a host's archive."""
+def _dir_args_lines(tname, hostsuffix, repo, t, sysroot_repo):
+    """Renders the per-(target, host) `cc_args` that point into a host's archive.
+
+    `include_dirs` and `lib_dirs` resolve against the compiler's archive;
+    `sysroot_include_dirs` and `sysroot_lib_dirs` against the target's
+    sysroot archive (`sysroot_repo`, rendered by `_sysroot_repo_label`).
+    """
     lines = []
 
     for i, d in enumerate(t.include_dirs):
@@ -298,6 +303,44 @@ def _dir_args_lines(tname, hostsuffix, repo, t):
                 "    data = [\":%s\"]," % sub,
             ],
         ))
+
+    if sysroot_repo:
+        for i, d in enumerate(t.sysroot_include_dirs):
+            sub = "sysroot_include_%s%s_%d" % (tname, hostsuffix, i)
+            lines.append("subdirectory(")
+            lines.append("    name = \"%s\"," % sub)
+            lines.append("    parent = \"@%s//:root\"," % sysroot_repo)
+            lines.append("    path = \"%s\"," % d)
+            lines.append(")")
+            lines.append("")
+            lines.extend(_cc_args_lines(
+                "sysroot_include_args_%s%s_%d" % (tname, hostsuffix, i),
+                [_COMPILE],
+                [
+                    "    args = [\"-isystem\", \"{dir}\"],",
+                    "    format = {\"dir\": \":%s\"}," % sub,
+                    "    data = [\":%s\"]," % sub,
+                    "    allowlist_include_directories = [\":%s\"]," % sub,
+                ],
+            ))
+
+        for i, d in enumerate(t.sysroot_lib_dirs):
+            sub = "sysroot_libdir_%s%s_%d" % (tname, hostsuffix, i)
+            lines.append("subdirectory(")
+            lines.append("    name = \"%s\"," % sub)
+            lines.append("    parent = \"@%s//:root\"," % sysroot_repo)
+            lines.append("    path = \"%s\"," % d)
+            lines.append(")")
+            lines.append("")
+            lines.extend(_cc_args_lines(
+                "sysroot_lib_dir_args_%s%s_%d" % (tname, hostsuffix, i),
+                [_LINK],
+                [
+                    "    args = [\"-L{dir}\"],",
+                    "    format = {\"dir\": \":%s\"}," % sub,
+                    "    data = [\":%s\"]," % sub,
+                ],
+            ))
 
     return lines
 
@@ -356,6 +399,10 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner
         args.append(":include_args_%s%s_%d" % (tname, hostsuffix, i))
     for i in range(len(t.lib_dirs)):
         args.append(":lib_dir_args_%s%s_%d" % (tname, hostsuffix, i))
+    for i in range(len(t.sysroot_include_dirs)):
+        args.append(":sysroot_include_args_%s%s_%d" % (tname, hostsuffix, i))
+    for i in range(len(t.sysroot_lib_dirs)):
+        args.append(":sysroot_lib_dir_args_%s%s_%d" % (tname, hostsuffix, i))
     if t.copts:
         args.append(":copts_%s" % tname)
     if t.cxxopts:
@@ -584,7 +631,8 @@ def hub_build_file(archives, compilers, targets):
         for host in hosts_of[c.archive]:
             hostsuffix = host_repo_suffix(host)
             repo = "cc_archive_%s%s" % (c.archive, hostsuffix)
-            lines.extend(_dir_args_lines(tname, hostsuffix, repo, t))
+            sysroot_repo = _sysroot_repo_label(t.sysroot, host, archives) if t.sysroot else ""
+            lines.extend(_dir_args_lines(tname, hostsuffix, repo, t, sysroot_repo))
             lines.extend(_static_cxx_args_lines(tname, hostsuffix, FAMILIES[c.family], t))
             tool_owner = tname if family_needs_prefix(FAMILIES[c.family]) else t.compiler
             lines.extend(_toolchain_lines(tname, t, host, hostsuffix, repo, FAMILIES[c.family], archives, tool_owner, c))

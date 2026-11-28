@@ -148,8 +148,16 @@ def _collect_targets(modules, archives, compilers):
                 ))
             else:
                 tool_prefix = ""
-            if tag.sysroot_include_dirs or tag.sysroot_lib_dirs:
-                fail("cc: target '{}': sysroot_include_dirs and sysroot_lib_dirs are not implemented yet".format(tag.name))
+            if (tag.sysroot_include_dirs or tag.sysroot_lib_dirs) and not tag.sysroot:
+                dirs = [
+                    a
+                    for a in ("sysroot_include_dirs", "sysroot_lib_dirs")
+                    if getattr(tag, a)
+                ]
+                fail("cc: target '{}' sets {} but declares no sysroot".format(
+                    tag.name,
+                    " and ".join(dirs),
+                ))
             targets[tag.name] = struct(
                 compiler = tag.compiler,
                 compiler_family = compilers[tag.compiler].family,
