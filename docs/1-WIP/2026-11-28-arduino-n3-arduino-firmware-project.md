@@ -8,15 +8,15 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file — `cf2ca22` (commit 1)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — root `bazel build //...` passes (n1 + n2 stubs inherited)
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · OTA + parttool go_tests and the image/layout/project tests in `examples/arduino_esp32` and `examples/multi_toolchain`, failing on the stubs — commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: esptool per host
   - [ ] Milestone 2: `arduino_firmware`
@@ -25,7 +25,9 @@
   - [ ] Acceptance: `//:firmware_image_test`
   - [ ] Acceptance: `//:firmware_layout_test`
   - [ ] Acceptance: `//arduino/ota:ota_test`
-  - [ ] Acceptance: `//arduino:project_targets_test`
+  - [ ] Acceptance: `//:project_targets_test` (examples/arduino_esp32)
+  - [ ] Acceptance: `//arduino/parttool:parttool_test`
+  - [ ] Acceptance: `examples/multi_toolchain` `//:shared_esp32_elf_test`, `//:shared_esp32_links_shared_test`, `//:shared_esp32_image_test`
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/arduino.md` — firmware, project, upload, OTA
@@ -39,7 +41,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **3 of 5** · #pending
+**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **3 of 5** · [#17](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/17)
 **Branch**: `pr-3-arduino` · **Base**: `pr-2-arduino`
 **Successor**: `pr-4-arduino`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -53,7 +55,11 @@ Why the boundary falls here: The developer's "thin wrappers": everything Arduino
 - `arduino_project(name, srcs, core, target, libraries = [], deps = [], …)` — thin macro: `<name>_elf` (`cc_target_binary`), `<name>` (`arduino_firmware`), `<name>_upload` and `<name>_ota` (runnable)
 - `arduino_upload` / `arduino_ota` runnable rules: `bazel run :x_upload -- --port <dev>`, `bazel run :x_ota -- --host <ip> [--port] [--password]`
 - esptool v5.7.0 standalone binaries per host (linux-x86_64, macos-aarch64, macos-x86_64) as a module extension or archive repos
-- OTA client in the Go tool (`arduino/ota`, espota protocol), no Python
+- OTA client in Go (`arduino/ota`, espota protocol, with `arduino/ota/cmd/arduino_ota`), no Python
+- `arduino/firmware.bzl` (re-exported by `//arduino:defs.bzl`): the rules and the macro; `merge`/`eboot` attributes and a `<name>_app` (app-only image, for OTA)
+- `arduino/parttool` (Go replacement for `gen_esp32part.py`, `arduino/parttool/cmd/gen_esp32part`), golden partition tables made by the 1.0.6 core's own script
+- `tests/checks/esp_image.sh` (ESP image header/segments/checksum, POSIX `od`/`awk`)
+- `examples/multi_toolchain`: the ESP32 sketch that uses the workspace's shared `//lib:shared` through `arduino_project` (developer request: one `cc_library` across host, ARM, WASI and Arduino)
 
 ### Green wave
 
@@ -131,7 +137,7 @@ In: the rules, the macro, esptool per host, the OTA client, `examples/arduino_es
 
 **Method:** V1-fail→pass
 **Command:** `bazel test //arduino/...` and `tests/run_examples.sh arduino_esp32`
-**Before:** recorded in pass 2 (commit 2).
+**Before:** recorded 2026-11-28 (commit 2): `bazel test //arduino/ota/... //arduino/parttool/...` — 2/2 FAILED on the `Upload`/`FromCSV` stubs (`not implemented`); `examples/arduino_esp32` and `examples/multi_toolchain` fail at loading on the `arduino_project` stub (`Error in fail: not implemented`, `TODO(pr-3)`).
 **After:** image checks and the OTA protocol test pass; a real upload is documented, not run in CI.
 
 ## Testing Plan
@@ -145,7 +151,9 @@ In: the rules, the macro, esptool per host, the OTA client, `examples/arduino_es
 - **sh_test**: the `.bin` of the 1.0.6 sketch starts with ESP image magic `0xE9` and has a valid header (`examples/arduino_esp32` `//:firmware_image_test`)
 - **sh_test**: the merged ESP32 image places bootloader, partitions, `boot_app0` and app at their offsets (`//:firmware_layout_test`)
 - **go_test**: OTA client completes the espota handshake and transfer with a fake device, incl. password auth (`//arduino/ota:ota_test`)
-- **analysis test**: `arduino_project` creates `<name>`, `<name>_elf`, `<name>_upload`, `<name>_ota` and the upload targets are executable (`//arduino:project_targets_test`)
+- **sh_test**: `arduino_project` creates `<name>`, `<name>_elf`, `<name>_app`, `<name>_upload`, `<name>_ota` and the upload/OTA launchers are executable (`examples/arduino_esp32` `//:project_targets_test`)
+- **go_test**: the Go `gen_esp32part` reproduces the 1.0.6 script's partition tables (`//arduino/parttool:parttool_test`)
+- **sh_test**: in `examples/multi_toolchain`, the ESP32 sketch built through `arduino_project` links the workspace's shared `//lib:shared` (Xtensa ELF `//:shared_esp32_elf_test`, the library's report string in it `//:shared_esp32_links_shared_test`, a valid image `//:shared_esp32_image_test`)
 
 ## Technical Debt & Production Readiness
 
@@ -153,6 +161,9 @@ In: the rules, the macro, esptool per host, the OTA client, `examples/arduino_es
 
 ## Decisions & Trade-offs
 
+- **Go `parttool` instead of Python `gen_esp32part.py`**, and **OTA in Go**: no Python on any host.
+- **ESP8266 image**: esp8266's own `elf2bin.py` is Python; esptool's `elf2image --chip esp8266` writes irom0 as a separate file instead of inside the image at 0x1000, so green assembles elf2bin.py's layout from esptool's outputs (n5's layout test checks it).
+- **The ESP32 sketch in `examples/multi_toolchain`** (developer request 2026-11-28): the same `//lib:shared` as the host, aarch64 and WASI builds; the core BUILD there is a copy of `examples/arduino_esp32`'s hand-written 1.0.6 one (generated cores come with n4/n5).
 - **OTA in Go**, not espota.py: no Python on any host.
 - **esptool standalone binaries** (v5.7.0) per host instead of Python esptool.
 

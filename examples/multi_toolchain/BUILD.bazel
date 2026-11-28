@@ -1,3 +1,4 @@
+load("@bazel_cc_hermetic//arduino:defs.bzl", "arduino_project")
 load("@bazel_cc_hermetic//cc:defs.bzl", "cc_target_binary", "cc_target_test")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
@@ -164,4 +165,51 @@ sh_test(
         ":shared_wasi",
         "@wasmtime",
     ],
+)
+
+# Arduino: the same //lib:shared in an ESP32 sketch, through the thin arduino_project (its ELF is
+# built by the esp32 target's toolchain, picked by name like the others).
+arduino_project(
+    name = "shared_esp32",
+    srcs = ["src/shared_sketch.cpp"],
+    boot_app0 = "@esp32_core//:tools/partitions/boot_app0.bin",
+    bootloader = "@esp32_core//:tools/sdk/bin/bootloader_dio_40m.bin",
+    chip = "esp32",
+    core = "@esp32_core//:core",
+    flash_freq = "40m",
+    flash_mode = "dio",
+    partitions_csv = "@esp32_core//:tools/partitions/default.csv",
+    target = "esp32",
+    deps = ["//lib:shared"],
+)
+
+sh_test(
+    name = "shared_esp32_elf_test",
+    srcs = [CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :shared_esp32_elf)",
+        "94",
+    ],
+    data = [":shared_esp32_elf"],
+)
+
+# The shared library's code is linked into the sketch: its report format string is in the ELF.
+sh_test(
+    name = "shared_esp32_links_shared_test",
+    srcs = ["tests/contains_string.sh"],
+    args = [
+        "$(rootpath :shared_esp32_elf)",
+        ": fnv1a(bazel_cc_hermetic)=",
+    ],
+    data = [":shared_esp32_elf"],
+)
+
+sh_test(
+    name = "shared_esp32_image_test",
+    srcs = [CHECKS + ":esp_image.sh"],
+    args = [
+        "$(rootpath :shared_esp32)",
+        "esp32",
+    ],
+    data = [":shared_esp32"],
 )
