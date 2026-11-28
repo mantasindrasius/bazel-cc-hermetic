@@ -1,0 +1,1 @@
+cc: target 'wasm32' sets gcc_install_dir but the family 'zig' of its compiler has no --gcc-install-dir flag

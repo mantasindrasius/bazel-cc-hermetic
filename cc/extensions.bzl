@@ -60,6 +60,14 @@ _target = tag_class(
             default = [],
             doc = "Library directories relative to the root of the target's `sysroot` archive (`-L`). `lib_dirs` stays relative to the compiler archive.",
         ),
+        "sysroot_dir": attr.string(
+            default = "",
+            doc = "The directory relative to the root of the target's `sysroot` archive that is passed to every action as `--sysroot`; empty means the archive root itself. Set it when the sysroot archive is a whole toolchain tree that carries the glibc sysroot as a subdirectory (a crosstool-NG gcc archive), so the archive can also name the C++ runtime around the sysroot (`gcc_install_dir`, `sysroot_include_dirs`, `sysroot_lib_dirs`).",
+        ),
+        "gcc_install_dir": attr.string(
+            default = "",
+            doc = "The directory relative to the root of the target's `sysroot` archive that is passed to every compile and link action as clang's `--gcc-install-dir`. It makes clang resolve the gcc install's own surface — the crt objects, libgcc and the libstdc++ headers it derives from the install — from the archive instead of a host gcc installation. Only the clang family supports the flag.",
+        ),
         "freestanding": attr.bool(default = False),
         "static_cxx_runtime": attr.bool(default = True),
         "tool_prefix": attr.string(
@@ -158,12 +166,29 @@ def _collect_targets(modules, archives, compilers):
                     tag.name,
                     " and ".join(dirs),
                 ))
+            if (tag.sysroot_dir or tag.gcc_install_dir) and not tag.sysroot:
+                dirs = [
+                    a
+                    for a in ("sysroot_dir", "gcc_install_dir")
+                    if getattr(tag, a)
+                ]
+                fail("cc: target '{}' sets {} but declares no sysroot".format(
+                    tag.name,
+                    " and ".join(dirs),
+                ))
+            if tag.gcc_install_dir and not getattr(fam, "gcc_install_dir", False):
+                fail("cc: target '{}' sets gcc_install_dir but the family '{}' of its compiler has no --gcc-install-dir flag".format(
+                    tag.name,
+                    compilers[tag.compiler].family,
+                ))
             targets[tag.name] = struct(
                 compiler = tag.compiler,
                 compiler_family = compilers[tag.compiler].family,
                 triple = tag.triple,
                 target_compatible_with = tag.target_compatible_with,
                 sysroot = tag.sysroot,
+                sysroot_dir = tag.sysroot_dir,
+                gcc_install_dir = tag.gcc_install_dir,
                 copts = tag.copts,
                 cxxopts = tag.cxxopts,
                 linkopts = tag.linkopts,

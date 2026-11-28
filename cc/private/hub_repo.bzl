@@ -16,7 +16,9 @@ tag model of the `cc` extension:
   family's static C++ runtime flags per (target, host);
 - per-(target, host) `cc_args` that point into a host's archive: archive
   relative include and library directories, and the `--sysroot` when the
-  target declares a sysroot;
+  target declares a sysroot; clang's `--gcc-install-dir` and a `--sysroot`
+  pointing inside the sysroot archive (`sysroot_dir`) when the target names
+  them;
 - shared `cc_args` for the compilation modes (`fastbuild` gets no extra
   flags, `dbg` gets `-g -O0`, `opt` gets `-O2 -DNDEBUG
   -ffunction-sections -fdata-sections` and `--gc-sections` at link), selected
@@ -344,6 +346,35 @@ def _dir_args_lines(tname, hostsuffix, repo, t, sysroot_repo):
 
     return lines
 
+def _gcc_install_args_lines(tname, hostsuffix, sysroot_repo, t):
+    """Renders clang's `--gcc-install-dir` of one (target, host).
+
+    The directory is relative to the root of the sysroot archive: a gcc
+    toolchain archive carries the gcc install whose runtime a static C++
+    link needs (crt objects, libgcc) next to the glibc sysroot. The flag
+    makes clang's driver resolve that install from the archive instead of
+    scanning the host.
+    """
+    if not t.gcc_install_dir:
+        return []
+    sub = "gcc_install_%s%s" % (tname, hostsuffix)
+    lines = ["subdirectory("]
+    lines.append("    name = \"%s\"," % sub)
+    lines.append("    parent = \"@%s//:root\"," % sysroot_repo)
+    lines.append("    path = \"%s\"," % t.gcc_install_dir)
+    lines.append(")")
+    lines.append("")
+    lines.extend(_cc_args_lines(
+        "gcc_install_args_%s%s" % (tname, hostsuffix),
+        [_COMPILE, _LINK],
+        [
+            "    args = [\"--gcc-install-dir={dir}\"],",
+            "    format = {\"dir\": \":%s\"}," % sub,
+            "    data = [\":%s\"]," % sub,
+        ],
+    ))
+    return lines
+
 def _sysroot_repo_label(sysroot_name, host, archives):
     """Returns the `@cc_archive_...` label of the sysroot variant for `host`.
 
@@ -403,6 +434,8 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner
         args.append(":sysroot_include_args_%s%s_%d" % (tname, hostsuffix, i))
     for i in range(len(t.sysroot_lib_dirs)):
         args.append(":sysroot_lib_dir_args_%s%s_%d" % (tname, hostsuffix, i))
+    if t.gcc_install_dir:
+        args.append(":gcc_install_args_%s%s" % (tname, hostsuffix))
     if t.copts:
         args.append(":copts_%s" % tname)
     if t.cxxopts:
@@ -417,10 +450,30 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner
         # `cc_sysroot` puts the sysroot's files into the data of those
         # actions, so the compiler and linker read the sysroot's headers and
         # libraries hermetically, never the host's.
-        lines.append("cc_sysroot(")
-        lines.append("    name = \"sysroot_%s\"," % tc)
-        lines.append("    sysroot = \"@%s//:root\"," % _sysroot_repo_label(t.sysroot, host, archives))
-        lines.append(")")
+        #
+        # With `sysroot_dir` set, the `--sysroot` points at a directory
+        # inside the archive instead of the archive root — a toolchain
+        # archive that carries its glibc sysroot as a subdirectory (a
+        # crosstool-NG gcc archive) keeps the rest of the tree nameable for
+        # `gcc_install_dir` and the sysroot-relative dirs, which stay
+        # relative to the archive root.
+        sysroot_repo = _sysroot_repo_label(t.sysroot, host, archives)
+        if t.sysroot_dir:
+            lines.append("subdirectory(")
+            lines.append("    name = \"sysroot_dir_%s\"," % tc)
+            lines.append("    parent = \"@%s//:root\"," % sysroot_repo)
+            lines.append("    path = \"%s\"," % t.sysroot_dir)
+            lines.append(")")
+            lines.append("")
+            lines.append("cc_sysroot(")
+            lines.append("    name = \"sysroot_%s\"," % tc)
+            lines.append("    sysroot = \":sysroot_dir_%s\"," % tc)
+            lines.append(")")
+        else:
+            lines.append("cc_sysroot(")
+            lines.append("    name = \"sysroot_%s\"," % tc)
+            lines.append("    sysroot = \"@%s//:root\"," % sysroot_repo)
+            lines.append(")")
         lines.append("")
         args.append(":sysroot_%s" % tc)
 
@@ -633,6 +686,7 @@ def hub_build_file(archives, compilers, targets):
             repo = "cc_archive_%s%s" % (c.archive, hostsuffix)
             sysroot_repo = _sysroot_repo_label(t.sysroot, host, archives) if t.sysroot else ""
             lines.extend(_dir_args_lines(tname, hostsuffix, repo, t, sysroot_repo))
+            lines.extend(_gcc_install_args_lines(tname, hostsuffix, sysroot_repo, t))
             lines.extend(_static_cxx_args_lines(tname, hostsuffix, FAMILIES[c.family], t))
             tool_owner = tname if family_needs_prefix(FAMILIES[c.family]) else t.compiler
             lines.extend(_toolchain_lines(tname, t, host, hostsuffix, repo, FAMILIES[c.family], archives, tool_owner, c))

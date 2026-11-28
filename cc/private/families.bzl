@@ -19,6 +19,10 @@ run:
 - `static_cxx_flags`: the link flags a target with `static_cxx_runtime = True`
   gets (`getattr`-optional; empty means the family links the C++ runtime
   statically by itself and needs no flags).
+- `gcc_install_dir`: whether the family's driver knows clang's
+  `--gcc-install-dir` flag, which a target can point at the gcc install
+  inside its sysroot archive (`getattr`-optional; only the clang family
+  sets it).
 
 The clang and gcc families call their binaries directly: `subcommands`,
 `launcher_env` and `launcher_preambles` are empty for them, and every tool
@@ -66,6 +70,12 @@ FAMILIES = {
         # asks for the static runtime gets libstdc++ statically (libc++ comes
         # from the archive or the sysroot, never the host).
         static_cxx_flags = ["-static-libstdc++"],
+        # clang's driver knows `--gcc-install-dir`: a target that names the
+        # gcc install inside its sysroot archive makes the driver resolve the
+        # gcc install's own surface — crt objects, libgcc, the libstdc++
+        # headers it derives from the install — from the archive instead of a
+        # host gcc installation.
+        gcc_install_dir = True,
     ),
     "gcc": struct(
         doc = "prefixed gcc / g++ / ar from a gcc toolchain archive (crosstool-NG, bootlin, an ESP32 gcc, ...); the g++ driver links",
