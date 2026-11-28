@@ -41,13 +41,17 @@ cc_library(
     alwayslink = True,
 )
 
-# The UARTE driver and what it needs. The application provides nrfx_config.h (deps = [:config]).
+# The UARTE driver and what it needs. The application provides the nrfx integration
+# headers (nrfx_config.h, nrfx_glue.h, nrfx_log.h) through @@//:nrfx_config.
 cc_library(
     name = "uarte",
     srcs = ["drivers/src/nrfx_uarte.c"],
     hdrs = ["nrfx.h"] + glob([
         "drivers/*.h",
         "drivers/include/*.h",
+        # Included unconditionally by the driver sources; the PRS module itself is
+        # disabled (NRFX_PRS_ENABLED=0) and nrfx_prs.c is not compiled.
+        "drivers/src/prs/*.h",
         "hal/*.h",
         "haly/*.h",
         "helpers/*.h",
@@ -63,10 +67,16 @@ cc_library(
         "bsp/stable/templates",
         "drivers",
         "drivers/include",
+        # The driver sources include "prs/nrfx_prs.h" unconditionally (the module is
+        # disabled by NRFX_PRS_ENABLED=0, but the header must still be findable).
+        "drivers/src",
         "hal",
         "haly",
         "helpers",
-        "templates",
+        # nrfx's templates/ directory is deliberately NOT on the include path: its
+        # nrfx_glue.h and nrfx_log.h are placeholders that would shadow the
+        # application's real ones in src/ (the glue defines nrfx_atomic_t, which the
+        # placeholder does not).
     ],
     visibility = ["//visibility:public"],
     deps = [

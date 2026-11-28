@@ -17,12 +17,12 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · red commit
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: `nrfx.BUILD` (MDK + UARTE driver) and `//:firmware` links
-  - [ ] Milestone 2: `main.c` prints over UARTE0 with `nrfx_uarte`
-  - [ ] Milestone 3: Renode runner green; CI green
-  - [ ] Acceptance: `//:firmware_renode_uart_test`
-  - [ ] Acceptance: ELF tests
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 4/4 green
+  - [x] Milestone 1: `nrfx.BUILD` (MDK + UARTE driver) and `//:firmware` links
+  - [x] Milestone 2: `main.c` prints over UARTE0 with `nrfx_uarte`
+  - [x] Milestone 3: Renode runner green; CI green
+  - [x] Acceptance: `//:firmware_renode_uart_test`
+  - [x] Acceptance: ELF tests
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — the nRF52 example
@@ -71,13 +71,13 @@ Real dependency edges, as opposed to the branch line:
 
 Cross-check (`/plan-pr-stack` Step 2b) of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on `main` (`e156f0e`):
 
-| Record | Verdict |
-|---|---|
-| `docs/todo/2026-11-28-{clang-static-cxx-runtime-untested,macos-x86-64-hosts-untested,wasi-sysroot-cxx-include-anchor}.md` | not related — `cc/` clang, macOS x86_64 and wasi; being closed by `#bzlmod` n11–n13 (#20–#22) |
-| `docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md` | **relevant, settled** — a relocated gcc may resolve its install prefix absolutely; the `{archive_root}` placeholder in `cc.compiler(env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"})` is the decided fix, and the xPack gcc 15 starts with the same `env` as `examples/esp_idf` |
-| `docs/deferred-answers/2026-11-28-home-bazelrc-config-coder.md` | machine note — run Bazel as `bazel --nohome_rc` here |
-| other `docs/deferred-answers/*` | not related — clang, zig, the x86_64 gcc source, ESP-IDF generation, query wildcard, static C++ runtime |
-| `docs/code-issues/` | empty |
+| Record | Verdict | Outcome |
+|---|---|---|
+| `docs/todo/2026-11-28-{clang-static-cxx-runtime-untested,macos-x86-64-hosts-untested,wasi-sysroot-cxx-include-anchor}.md` | not related — `cc/` clang, macOS x86_64 and wasi; being closed by `#bzlmod` n11–n13 (#20–#22) | ➖ **Unchanged** — this PR touched only `examples/nrf52_nrfx/**` |
+| `docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md` | **relevant, settled** — a relocated gcc may resolve its install prefix absolutely; the `{archive_root}` placeholder in `cc.compiler(env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"})` is the decided fix, and the xPack gcc 15 starts with the same `env` as `examples/esp_idf` | ✅ **Applied** — the same `env` is set on this example's `arm_gcc` compiler (`MODULE.bazel`); the firmware builds hermetically with it |
+| `docs/deferred-answers/2026-11-28-home-bazelrc-config-coder.md` | machine note — run Bazel as `bazel --nohome_rc` here | ➖ **Unchanged** — honoured throughout: every Bazel call ran with `--nohome_rc` |
+| other `docs/deferred-answers/*` | not related — clang, zig, the x86_64 gcc source, ESP-IDF generation, query wildcard, static C++ runtime | ➖ **Unchanged** |
+| `docs/code-issues/` | empty | ➖ **Unchanged** — still empty |
 
 No restructure prerequisite.
 
@@ -137,6 +137,11 @@ In: nrfx, the MDK, the firmware, the Renode test. Out: QEMU (no nRF52 machine mo
 | `//:firmware_renode_uart_test` | FAILED — no line in 20 s | stub `main` prints nothing (Renode boots it: PC 0x2C5, SP 0x20040000) |
 
 Planning findings for green: **nrfx v4.7.1**, not v4.7.0 — v4.7.0's `system_nrf52840.c` includes `../system_nrf52.c`, which that release dropped. nrfx 4 leaves `nrfx_glue.h` to the application (the `templates/` copy does not define `nrfx_atomic_t` etc.), so the red firmware does not depend on `@nrfx//:uarte` yet — green adds it with `src/nrfx_glue.h` (and `nrfx_log.h` if needed). The MDK's `nrf52840_xxaa.ld` is merged with `nrf_common.ld` by a genrule (`@nrfx//:nrf52840_ld`).
+
+Green findings (2026-11-28, all three confirmed in the tree):
+- nrfx's root `templates/` dir must stay **off** the include path — its placeholder `nrfx_glue.h`/`nrfx_log.h` would shadow the application's (`@nrfx//:uarte` in `nrfx.BUILD`); the app provides both under `src/`.
+- nrfx 4's drivers return **errno-style ints** (`0` on success), not `nrfx_err_t` — `main.c` checks `!= 0`, not `!= NRFX_SUCCESS`.
+- Renode's `NRF52840_UART` model implements the full UARTE DMA TX (its `nrf52840.repl` ships `easyDMA: true`), including the fake zero-length transfer nrfx's `prepare_tx` uses to raise `TXSTOPPED` — no platform override needed.
 
 ## Testing Plan
 

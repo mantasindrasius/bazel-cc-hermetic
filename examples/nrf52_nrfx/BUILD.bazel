@@ -22,10 +22,15 @@ platform(
     constraint_values = NRF52840,
 )
 
-# The application's nrfx configuration (nrfx_config.h), a dependency of @nrfx//:uarte.
+# The application's nrfx integration headers (nrfx_config.h, nrfx_glue.h, nrfx_log.h),
+# a dependency of @nrfx//:uarte — nrfx 4 leaves the glue and log files to the application.
 cc_library(
     name = "nrfx_config",
-    hdrs = ["src/nrfx_config.h"],
+    hdrs = [
+        "src/nrfx_config.h",
+        "src/nrfx_glue.h",
+        "src/nrfx_log.h",
+    ],
     includes = ["src"],
     target_compatible_with = NRF52840,
     visibility = ["//visibility:public"],
@@ -38,9 +43,13 @@ cc_binary(
     additional_linker_inputs = ["@nrfx//:nrf52840_ld"],
     linkopts = ["-T$(execpath @nrfx//:nrf52840_ld)"],
     target_compatible_with = NRF52840,
-    # Red: the MDK only. Green adds "@nrfx//:uarte" with the application's nrfx glue
-    # (src/nrfx_glue.h: nrfx_atomic_t, NRFX_ASSERT, NRFX_IRQ_*, …), which nrfx 4 leaves to the app.
-    deps = ["@nrfx//:mdk"],
+    # nrfx 4 leaves the glue to the application: src/nrfx_glue.h (nrfx_atomic_t,
+    # NRFX_ASSERT, NRFX_IRQ_*, …) and src/nrfx_config.h are what ":nrfx_config" provides.
+    deps = [
+        "@nrfx//:mdk",
+        "@nrfx//:uarte",
+        ":nrfx_config",
+    ],
 )
 
 platform_binary(
