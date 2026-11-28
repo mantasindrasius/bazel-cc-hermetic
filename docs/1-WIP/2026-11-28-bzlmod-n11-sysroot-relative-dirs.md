@@ -17,13 +17,13 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · stub + 3 failing acceptance tests (commit 2)
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: `sysroot_include_dirs` / `sysroot_lib_dirs` in the extension and the hub
-  - [ ] Milestone 2: empty directories kept in archive repos
-  - [ ] Milestone 3: `examples/wasi` green sandboxed; todo record deleted
-  - [ ] Acceptance: `examples/wasi` on `sysroot_include_dirs`
-  - [ ] Acceptance: `//:sysroot_empty_anchor_test`
-  - [ ] Acceptance: extension error: sysroot dirs without a sysroot
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 3/3 green @ 6e65f5c
+  - [x] Milestone 1: `sysroot_include_dirs` / `sysroot_lib_dirs` in the extension and the hub (commit 6e65f5c)
+  - [x] Milestone 2: empty directories kept in archive repos (commit 6e65f5c)
+  - [x] Milestone 3: `examples/wasi` green sandboxed; todo record deleted (commit 6e65f5c)
+  - [x] Acceptance: `examples/wasi` on `sysroot_include_dirs` — all 4 tests pass in `test //...` and `test -c opt //...`
+  - [x] Acceptance: `//:sysroot_empty_anchor_test` — passes sandboxed
+  - [x] Acceptance: extension error: sysroot dirs without a sysroot — `tests/extension_errors_test.sh`: all 3 fixtures ok
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — the two attributes and the empty-directory rule
