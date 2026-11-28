@@ -17,14 +17,14 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 4 tests in `examples/clang`, red (blocked on n2's extension stub, then on this node's missing `clang` family) — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: clang family row
-  - [ ] Milestone 2: sysroot args and data
-  - [ ] Milestone 3: `examples/clang` green in all modes
-  - [ ] Acceptance: `//:hello_test`
-  - [ ] Acceptance: `//:sysroot_glibc_version_test`
-  - [ ] Acceptance: `//:no_host_paths_test`
-  - [ ] Acceptance: `//:wasm32_module_test`
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 4/4 green @ `12bf9e2` — `tests/run_examples.sh clang` exits 0 in all three modes
+  - [x] Milestone 1: clang family row
+  - [x] Milestone 2: sysroot args and data
+  - [x] Milestone 3: `examples/clang` green in all modes
+  - [x] Acceptance: `//:hello_test`
+  - [x] Acceptance: `//:sysroot_glibc_version_test`
+  - [x] Acceptance: `//:no_host_paths_test`
+  - [x] Acceptance: `//:wasm32_module_test`
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — add the clang family and sysroots
@@ -130,6 +130,25 @@ After n2: the extension supports the zig family only; `sysroot` is accepted and 
 
 #### `examples/clang`
 - **Tests**: see Acceptance Tests.
+
+### Implementation notes (green, commit `12bf9e2`)
+
+- The triple stays where n2 put it — a per-target `-target` arg. The family does not add a second
+  `--target=`; the rest of the planned defaults (`-no-canonical-prefixes`,
+  `-Wno-builtin-macro-redefined`, date redaction) are family `args`, and `-fuse-ld=lld` is family
+  `link_args`.
+- The linker needs no family entry: clang's driver resolves lld itself from the archive's `bin/`
+  (`ld.lld` on ELF, `wasm-ld` on a wasm triple), so `archive_repo` now puts the archive's `bin/`
+  into the tools' data.
+- The target's sysroot repository resolves by the **sysroot archive's own** host variants (the
+  compiler's host first, then the any-host variant) — n2's rendering assumed the compiler's suffix,
+  which breaks for a host-less sysroot archive.
+- `static_cxx_runtime = True` renders the family's `static_cxx_flags` (`-static-libstdc++`) at
+  link; freestanding targets get none (`-nostdlib`). **Untested here** — no available sysroot has
+  `libstdc++.a` (the deferred answer above); the example sets `False` everywhere.
+- A file whose name Bazel cannot use as a target name (`"`, `:`, `\`, non-printables — the Debian
+  sysroot ships systemd's `…\x2d…` unit names) is scanned out of the archive repo's generated
+  globs instead of failing the analysis on files compilation never reads.
 
 ## Verification
 
