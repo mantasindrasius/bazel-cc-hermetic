@@ -1,0 +1,191 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "platform_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+STM32F411 = [
+    "@platforms//cpu:armv7e-mf",
+    "@platforms//os:none",
+]
+
+LINE = "stm32_cube: hello from STM32F411 (CMSIS + LL)"
+
+exports_files([
+    "cmsis.BUILD",
+    "device_f4.BUILD",
+    "hal_f4.BUILD",
+])
+
+platform(
+    name = "stm32f411",
+    constraint_values = STM32F411,
+)
+
+# An STM32F411 firmware from ST's CMSIS device files and LL drivers: prints LINE on USART1.
+cc_binary(
+    name = "firmware",
+    srcs = ["src/main.c"],
+    additional_linker_inputs = ["stm32f411xe.ld"],
+    linkopts = ["-T$(execpath stm32f411xe.ld)"],
+    target_compatible_with = STM32F411,
+    deps = [
+        "@cmsis_device_f4//:stm32f411xe",
+        "@stm32f4xx_hal_driver//:ll",
+    ],
+)
+
+platform_binary(
+    name = "firmware_stm32f411",
+    binary = ":firmware",
+    platform = ":stm32f411",
+)
+
+sh_test(
+    name = "firmware_elf_machine_test",
+    srcs = [CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :firmware_stm32f411)",
+        "40",
+    ],
+    data = [":firmware_stm32f411"],
+)
+
+sh_test(
+    name = "firmware_vectors_test",
+    srcs = [CHECKS + ":elf_cortexm_vectors.sh"],
+    args = [
+        "$(rootpath :firmware_stm32f411)",
+        "0x08000000",
+        "0x20000000",
+        "0x20020000",
+    ],
+    data = [":firmware_stm32f411"],
+)
+
+sh_test(
+    name = "firmware_symbols_test",
+    srcs = ["tests/elf_symbols.sh"],
+    args = [
+        "$(rootpath :firmware_stm32f411)",
+        "main",
+        "Reset_Handler",
+        "SystemInit",
+        "LL_USART_Init",
+    ],
+    data = [":firmware_stm32f411"],
+)
+
+# The emulators are test tools: the test is built for the host, so these selects read the host.
+config_setting(
+    name = "host_linux_x86_64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+config_setting(
+    name = "host_linux_aarch64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+config_setting(
+    name = "host_macos_aarch64",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+config_setting(
+    name = "host_macos_x86_64",
+    constraint_values = [
+        "@platforms//os:macos",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+alias(
+    name = "qemu",
+    actual = select({
+        ":host_linux_x86_64": "@qemu_arm_linux_x86_64//:bin/qemu-system-arm",
+        ":host_macos_aarch64": "@qemu_arm_macos_aarch64//:bin/qemu-system-arm",
+        ":host_macos_x86_64": "@qemu_arm_macos_x86_64//:bin/qemu-system-arm",
+    }),
+)
+
+alias(
+    name = "qemu_files",
+    actual = select({
+        ":host_linux_x86_64": "@qemu_arm_linux_x86_64//:files",
+        ":host_macos_aarch64": "@qemu_arm_macos_aarch64//:files",
+        ":host_macos_x86_64": "@qemu_arm_macos_x86_64//:files",
+    }),
+)
+
+alias(
+    name = "renode",
+    actual = select({
+        ":host_linux_x86_64": "@renode_linux_x86_64//:renode",
+        ":host_linux_aarch64": "@renode_linux_aarch64//:renode",
+    }),
+)
+
+alias(
+    name = "renode_files",
+    actual = select({
+        ":host_linux_x86_64": "@renode_linux_x86_64//:files",
+        ":host_linux_aarch64": "@renode_linux_aarch64//:files",
+    }),
+)
+
+# QEMU has no STM32F411 machine; netduinoplus2 (STM32F405) has the same USART1 at 0x40011000.
+sh_test(
+    name = "firmware_qemu_uart_test",
+    srcs = ["tests/uart_run.sh"],
+    args = [
+        "qemu",
+        "$(rootpath :qemu)",
+        "$(rootpath :firmware_stm32f411)",
+        "netduinoplus2",
+        "'%s'" % LINE,
+    ],
+    data = [
+        ":firmware_stm32f411",
+        ":qemu",
+        ":qemu_files",
+    ],
+    target_compatible_with = select({
+        ":host_linux_x86_64": [],
+        ":host_macos_aarch64": [],
+        ":host_macos_x86_64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+# Renode's stm32f412 platform (USART1 at 0x40011000, an STM32F4 RCC model). Linux hosts only.
+sh_test(
+    name = "firmware_renode_uart_test",
+    srcs = ["tests/uart_run.sh"],
+    args = [
+        "renode",
+        "$(rootpath :renode)",
+        "$(rootpath :firmware_stm32f411)",
+        "platforms/cpus/stm32f412.repl:sysbus.usart1",
+        "'%s'" % LINE,
+    ],
+    data = [
+        ":firmware_stm32f411",
+        ":renode",
+        ":renode_files",
+    ],
+    target_compatible_with = select({
+        ":host_linux_x86_64": [],
+        ":host_linux_aarch64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)

@@ -13,10 +13,10 @@
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7)
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · red commit
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: compiler archives, target and vendor BUILD files; `//:firmware` links
   - [ ] Milestone 2: `main.c` prints the line on USART1 (HSI, LL drivers)
@@ -37,7 +37,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Cortex-M examples: STM32 and nRF52 native stacks with emulator runs · slug **`#cortexm`** — this PR is **1 of 3** · #pending
+**Stack**: Cortex-M examples: STM32 and nRF52 native stacks with emulator runs · slug **`#cortexm`** — this PR is **1 of 3** · #24
 **Branch**: `pr-1-cortexm` · **Base**: `origin/main`
 **Successor**: `pr-2-cortexm`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -131,6 +131,20 @@ In: the compiler, the STM32 vendor archives, the firmware, QEMU and Renode test 
 **Command:** `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh stm32_cube`
 **Before:** red commit: `//:firmware_qemu_uart_test` and `//:firmware_renode_uart_test` fail (stub `main` prints nothing); the ELF tests are characterization of the linker script.
 **After:** all tests pass on Linux; on `macos-latest` the Renode test is skipped as incompatible.
+
+### Red evidence (2026-11-28, pass 2)
+
+`tests/run_examples.sh stm32_cube` equivalent, `bazel --nohome_rc test //...` in `examples/stm32_cube` on linux-x86_64:
+
+| Test | Red result | Why |
+|---|---|---|
+| `//:firmware_elf_machine_test` | PASSED | characterization: the xPack gcc links an ARM ELF (e_machine 40) |
+| `//:firmware_vectors_test` | PASSED | characterization of `stm32f411xe.ld`: vectors at 0x08000000, SP 0x20020000, Thumb reset 0x080001E5 |
+| `//:firmware_symbols_test` | FAILED — `not defined: LL_USART_Init` | the stub `main` does not use the LL USART driver yet |
+| `//:firmware_qemu_uart_test` | FAILED — no line in 20 s | stub `main` prints nothing (QEMU `netduinoplus2` boots it) |
+| `//:firmware_renode_uart_test` | FAILED — no line in 20 s | stub `main` prints nothing (Renode loads the ELF: PC 0x080001E5, SP 0x20020000) |
+
+Planning findings for green: the target is **not** `freestanding` (that renders `-nostdlib`, and newlib's `__libc_init_array` then misses `_init` from crti); the ST tag archives unpack as `stm32f4xx-hal-driver-1.8.6` / `cmsis-device-f4-2.6.11` (dashes); Renode's console needs its stdin held open (`sleep 30 |`).
 
 ## Testing Plan
 
