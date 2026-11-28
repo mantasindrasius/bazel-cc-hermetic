@@ -1,0 +1,79 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "platform_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+LINUX_X86_64 = [
+    "@platforms//cpu:x86_64",
+    "@platforms//os:linux",
+]
+
+platform(
+    name = "wasm32",
+    constraint_values = [
+        "@platforms//cpu:wasm32",
+        "@platforms//os:none",
+    ],
+)
+
+cc_library(
+    name = "greeting",
+    srcs = ["src/greeting.cc"],
+    hdrs = ["src/greeting.h"],
+)
+
+# Linux x86_64 with the Debian sysroot. Incompatible (skipped) on other hosts.
+cc_test(
+    name = "hello_test",
+    srcs = ["src/hello_test.cc"],
+    target_compatible_with = LINUX_X86_64,
+    deps = [":greeting"],
+)
+
+cc_test(
+    name = "sysroot_glibc_version_test",
+    srcs = ["src/sysroot_glibc_version_test.cc"],
+    target_compatible_with = LINUX_X86_64,
+)
+
+cc_binary(
+    name = "hello",
+    srcs = ["src/main.cc"],
+    target_compatible_with = LINUX_X86_64,
+    deps = [":greeting"],
+)
+
+sh_test(
+    name = "no_host_paths_test",
+    srcs = [CHECKS + ":no_host_paths.sh"],
+    args = ["$(rootpath :hello)"],
+    data = [":hello"],
+    target_compatible_with = LINUX_X86_64,
+)
+
+# wasm32 freestanding with the same compiler.
+cc_binary(
+    name = "add_wasm",
+    srcs = ["src/add.c"],
+    linkopts = ["-Wl,--no-entry"],
+    target_compatible_with = ["@platforms//cpu:wasm32"],
+)
+
+platform_binary(
+    name = "add_wasm32",
+    binary = ":add_wasm",
+    platform = ":wasm32",
+)
+
+sh_test(
+    name = "wasm32_module_test",
+    srcs = [CHECKS + ":wasm_module.sh"],
+    args = [
+        "$(rootpath :add_wasm32)",
+        "add",
+    ],
+    data = [":add_wasm32"],
+)

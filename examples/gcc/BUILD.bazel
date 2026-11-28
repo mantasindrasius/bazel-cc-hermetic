@@ -1,0 +1,49 @@
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+cc_library(
+    name = "greeting",
+    srcs = ["src/greeting.cc"],
+    hdrs = ["src/greeting.h"],
+)
+
+cc_test(
+    name = "hello_test",
+    srcs = ["src/hello_test.cc"],
+    deps = [":greeting"],
+)
+
+cc_test(
+    name = "sysroot_glibc_version_test",
+    srcs = ["src/sysroot_glibc_version_test.cc"],
+)
+
+cc_test(
+    name = "compilation_mode_test",
+    srcs = ["src/compilation_mode_test.cc"],
+    env = {"MODE": "$(COMPILATION_MODE)"},
+)
+
+cc_binary(
+    name = "hello",
+    srcs = ["src/main.cc"],
+    deps = [":greeting"],
+)
+
+sh_test(
+    name = "static_cxx_runtime_test",
+    srcs = [CHECKS + ":no_dynamic_cxx_runtime.sh"],
+    args = ["$(rootpath :hello)"],
+    data = [":hello"],
+)
+
+sh_test(
+    name = "no_host_paths_test",
+    srcs = [CHECKS + ":no_host_paths.sh"],
+    args = ["$(rootpath :hello)"],
+    data = [":hello"],
+)

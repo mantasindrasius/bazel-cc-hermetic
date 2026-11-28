@@ -1,0 +1,68 @@
+module(name = "example_clang")
+
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_cc_hermetic",
+    path = "../..",
+)
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.28")
+bazel_dep(name = "rules_shell", version = "0.10.0")
+
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+
+# Chromium's prebuilt clang (clang, clang++, ld.lld, wasm-ld, llvm-ar, llvm-strip, llvm-objcopy, …),
+# 59 MB; the official LLVM release is 2 GB (see docs/deferred-answers/2026-11-28-chromium-clang-package.md).
+cc.archive(
+    name = "clang",
+    host = "linux-x86_64",
+    sha256 = "dbe6c42aa42f11a5c1d487af5bb26bfc91cdada27c195a5914fdcd1505151477",
+    type = "tar.xz",
+    urls = ["https://commondatastorage.googleapis.com/chromium-browser-clang/Linux_x64/clang-llvmorg-24-init-17044-gc3223914-69.tar.xz"],
+)
+
+# Debian bullseye amd64 sysroot from Chromium's chrome-linux-sysroot bucket (object name = its sha256).
+# It has the libstdc++ headers and libstdc++.so, but no libstdc++.a.
+cc.archive(
+    name = "debian_bullseye_amd64",
+    sha256 = "f851add76bdae472fb6c94b4f920bc4a132d85ac607951391297f636af7e934e",
+    type = "tar.xz",
+    urls = ["https://commondatastorage.googleapis.com/chrome-linux-sysroot/f851add76bdae472fb6c94b4f920bc4a132d85ac607951391297f636af7e934e"],
+)
+
+cc.compiler(
+    name = "clang",
+    archive = "clang",
+    family = "clang",
+)
+
+cc.target(
+    name = "linux_x86_64",
+    compiler = "clang",
+    # No libstdc++.a in this sysroot: the C++ runtime is linked dynamically
+    # (docs/deferred-answers/2026-11-28-static-cxx-runtime-attribute.md).
+    static_cxx_runtime = False,
+    sysroot = "debian_bullseye_amd64",
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    triple = "x86_64-linux-gnu",
+)
+
+# The same compiler, a second target.
+cc.target(
+    name = "wasm32",
+    compiler = "clang",
+    freestanding = True,
+    target_compatible_with = [
+        "@platforms//cpu:wasm32",
+        "@platforms//os:none",
+    ],
+    triple = "wasm32-unknown-unknown",
+)
+
+use_repo(cc, "cc_toolchains")
+
+register_toolchains("@cc_toolchains//:all")

@@ -3,12 +3,17 @@
 `hub_build_file` renders the whole `BUILD` file of the hub from the validated
 tag model of the `cc` extension:
 
-- one `cc_tool` per (compiler, host, tool role), whose `src` lives in the
+- one `cc_tool` per (compiler, host, tool role) — per (target, host, tool
+  role) for a family whose tool paths carry a `{prefix}` placeholder (the
+  gcc family names its tools after the target) — whose `src` lives in the
   archive repository of that host variant — toolchain resolution picks the
   host, so only the matching archive is ever fetched;
-- one `cc_tool_map` per (compiler, host);
+- one `cc_tool_map` per (compiler, host), or per (target, host) for such a
+  prefixed family;
 - per-target `cc_args` that are pure strings: the `-target` triple,
   freestanding linking, and the user's `copts`, `cxxopts` and `linkopts`;
+- the family's default args, one `cc_args` per (compiler, host), and the
+  family's static C++ runtime flags per (target, host);
 - per-(target, host) `cc_args` that point into a host's archive: archive
   relative include and library directories, and the `--sysroot` when the
   target declares a sysroot;
@@ -20,14 +25,14 @@ tag model of the `cc` extension:
   `exec_compatible_with` from the host and `target_compatible_with` from the
   target.
 
-The static C++ runtime needs no flags here: the zig family links its libc++
-statically by default, and the gcc family gets it through the built-in
-`static_libgcc` feature the replacement args enable.
+The static C++ runtime is the family's business: the zig family links its
+libc++ statically by itself, and the clang and gcc families render their
+`static_cxx_flags` for a target that asks for it.
 
 All targets are emitted in sorted order so the generated file is stable.
 """
 
-load("//cc/private:families.bzl", "FAMILIES")
+load("//cc/private:families.bzl", "FAMILIES", "family_needs_prefix")
 load("//cc/private:hosts.bzl", "HOST_EXEC_COMPATIBLE_WITH", "host_repo_suffix")
 
 visibility(["//cc:__subpackages__"])
@@ -38,6 +43,8 @@ _CPP_COMPILE = "@rules_cc//cc/toolchains/actions:cpp_compile_actions"
 _ASSEMBLY = "@rules_cc//cc/toolchains/actions:assembly_actions"
 _LINK = "@rules_cc//cc/toolchains/actions:link_actions"
 _AR = "@rules_cc//cc/toolchains/actions:ar_actions"
+_OBJCOPY = "@rules_cc//cc/toolchains/actions:objcopy_embed_data"
+_STRIP = "@rules_cc//cc/toolchains/actions:strip"
 
 # The actions each tool role serves. Roles come from the family tables
 # (`cc`, `cxx`, `ar`). The sets are kept disjoint: the C compiler takes the
@@ -49,6 +56,8 @@ _ROLE_ACTIONS = {
     "ar": [_AR],
     "cc": [_ASSEMBLY, _C_COMPILE],
     "cxx": [_CPP_COMPILE, _LINK],
+    "objcopy": [_OBJCOPY],
+    "strip": [_STRIP],
 }
 
 # The feature set that replaces Bazel's legacy action-config features with the
@@ -60,23 +69,45 @@ def _labels(labels):
     """Renders a list of label strings as a Starlark list literal."""
     return "[" + ", ".join(["\"%s\"" % l for l in labels]) + "]"
 
-def _tool_lines(cname, hostsuffix, repo, fam, tools, env):
-    """Renders one `cc_tool` per tool role of a compiler on one host."""
+def _tool_lines(cname, tname, hostsuffix, repo, fam, tools, env, prefix):
+    """Renders one `cc_tool` per tool role of a compiler on one host.
+
+    A family whose tool paths carry a `{prefix}` placeholder (the gcc
+    family) resolves its tools per target — the prefix is the target's
+    `tool_prefix` — so its `cc_tool`s are named after `tname`; the other
+    families resolve theirs once per compiler and share them (`tname` is
+    empty). The paths — the compiler's `tools` overrides or the family
+    defaults — are formatted with `prefix`, which is empty for a family
+    without the placeholder.
+    """
+    owner = tname or cname
     lines = []
     for role in sorted(fam.tools):
-        binary = tools.get(role, fam.tools[role])
+        binary = tools.get(role, fam.tools[role]).format(prefix = prefix)
         if fam.subcommands.get(role, ""):
             # The family runs a subcommand: the tool is the launcher the
-            # archive repo wrote for it.
+            # archive repo wrote for it. Launchers are named after the
+            # compiler, never the target.
             src = "@%s//:%s-%s" % (repo, cname, role)
         else:
             # The tool is the binary itself.
             src = "@%s//:%s" % (repo, binary)
+        if family_needs_prefix(fam):
+            # A gcc toolchain keeps its headers under its target directory —
+            # the C++ headers in <triple>/include, the libc ones in the
+            # sysroot it carries (<triple>/sysroot) and finds relative to its
+            # own install — so the tool runs with the whole archive as its
+            # data and the archive root as its include allowlist.
+            data = ["@%s//:all_files" % repo]
+            allowlist = ["@%s//:root" % repo]
+        else:
+            data = ["@%s//:compiler_files" % repo]
+            allowlist = ["@%s//:toolchain_root" % repo]
         lines.append("cc_tool(")
-        lines.append("    name = \"tool_%s_%s_%s\"," % (cname, hostsuffix, role))
+        lines.append("    name = \"tool_%s_%s_%s\"," % (owner, hostsuffix, role))
         lines.append("    src = \"%s\"," % src)
-        lines.append("    data = [\"@%s//:compiler_files\"]," % repo)
-        lines.append("    allowlist_include_directories = [\"@%s//:toolchain_root\"]," % repo)
+        lines.append("    data = %s," % repr(data))
+        lines.append("    allowlist_include_directories = %s," % repr(allowlist))
         if env:
             lines.append("    env = %s," % repr(env))
         lines.append("    tags = [\"manual\"],")
@@ -84,13 +115,14 @@ def _tool_lines(cname, hostsuffix, repo, fam, tools, env):
         lines.append("")
     return lines
 
-def _tool_map_lines(cname, hostsuffix, fam):
+def _tool_map_lines(owner, hostsuffix, fam):
+    """Renders the `cc_tool_map` of one compiler or target on one host."""
     lines = ["cc_tool_map("]
-    lines.append("    name = \"tools_%s_%s\"," % (cname, hostsuffix))
+    lines.append("    name = \"tools_%s_%s\"," % (owner, hostsuffix))
     lines.append("    tools = {")
     for role in sorted(fam.tools):
         for action in _ROLE_ACTIONS[role]:
-            lines.append("        \"%s\": \":tool_%s_%s_%s\"," % (action, cname, hostsuffix, role))
+            lines.append("        \"%s\": \":tool_%s_%s_%s\"," % (action, owner, hostsuffix, role))
     lines.append("    },")
     lines.append(")")
     lines.append("")
@@ -106,13 +138,53 @@ def _cc_args_lines(name, actions, args_attrs):
     lines.append("")
     return lines
 
+def _family_args_lines(cname, hostsuffix, fam):
+    """Renders the family's default args, per (compiler, host).
+
+    The `args` field covers every compile, assemble and link action; the
+    `link_args` field is link-only. Both are optional: a family without the
+    field simply renders none (the zig family needs none — its launchers and
+    the per-target `-target` carry everything).
+    """
+    lines = []
+    args = getattr(fam, "args", [])
+    if args:
+        lines.extend(_cc_args_lines("family_args_%s%s" % (cname, hostsuffix), [_COMPILE, _LINK], [
+            "    args = %s," % repr(args),
+        ]))
+    link_args = getattr(fam, "link_args", [])
+    if link_args:
+        lines.extend(_cc_args_lines("family_link_args_%s%s" % (cname, hostsuffix), [_LINK], [
+            "    args = %s," % repr(link_args),
+        ]))
+    return lines
+
+def _static_cxx_args_lines(tname, hostsuffix, fam, t):
+    """Renders the static C++ runtime link flags of one (target, host).
+
+    The flags are the family's `static_cxx_flags` (empty for a family that
+    links the C++ runtime statically by itself, like zig). Freestanding
+    targets link nothing by default (`-nostdlib`), so they get no runtime
+    flags either.
+    """
+    flags = getattr(fam, "static_cxx_flags", [])
+    if not t.static_cxx_runtime or t.freestanding or not flags:
+        return []
+    return _cc_args_lines("static_cxx_%s%s" % (tname, hostsuffix), [_LINK], [
+        "    args = %s," % repr(flags),
+    ])
+
 def _plain_target_args_lines(tname, t):
     """Renders the per-target `cc_args` that are pure strings."""
     lines = []
 
-    lines.extend(_cc_args_lines("target_args_%s" % tname, [_COMPILE, _LINK], [
-        "    args = [\"-target\", \"%s\"]," % t.triple,
-    ]))
+    # `-target <triple>` is how the clang and zig families select the target.
+    # A prefixed family (gcc) needs no triple flag: its driver is named after
+    # the target (`x86_64-linux-gcc`), which is the selection itself.
+    if not family_needs_prefix(FAMILIES[t.compiler_family]):
+        lines.extend(_cc_args_lines("target_args_%s" % tname, [_COMPILE, _LINK], [
+            "    args = [\"-target\", \"%s\"]," % t.triple,
+        ]))
 
     if t.freestanding:
         # No startfiles and no default libraries for freestanding targets
@@ -182,14 +254,46 @@ def _dir_args_lines(tname, hostsuffix, repo, t):
 
     return lines
 
-def _toolchain_lines(tname, t, host, hostsuffix, repo):
-    """Renders the `cc_toolchain` and `toolchain()` of one (target, host)."""
+def _sysroot_repo_label(sysroot_name, host, archives):
+    """Returns the `@cc_archive_...` label of the sysroot variant for `host`.
+
+    The sysroot is data, not a tool: an archive declared for the compiler's
+    host is used directly, otherwise the archive's any-host variant is. A
+    sysroot that covers neither fails with a clear message instead of
+    rendering a repository reference that cannot load.
+    """
+    variants = archives[sysroot_name]
+    if host in variants:
+        suffix = host_repo_suffix(host)
+    elif "" in variants:
+        suffix = host_repo_suffix("")
+    else:
+        fail("cc: target sysroot '{}' has no variant for host '{}' and no any-host variant; declared hosts: {}".format(
+            sysroot_name,
+            host or "any host",
+            ", ".join(sorted(variants.keys())) or "none",
+        ))
+    return "cc_archive_%s%s" % (sysroot_name, suffix)
+
+def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner):
+    """Renders the `cc_toolchain` and `toolchain()` of one (target, host).
+
+    `tool_owner` names the tool map to use: the target for a prefixed
+    family (its tools are per target), the compiler otherwise.
+    """
     tc = tname + hostsuffix
     args = [
         ":mode_args",
         ":mode_link_args",
-        ":target_args_%s" % tname,
     ]
+    if not family_needs_prefix(fam):
+        args.append(":target_args_%s" % tname)
+    if getattr(fam, "args", []):
+        args.append(":family_args_%s%s" % (t.compiler, hostsuffix))
+    if getattr(fam, "link_args", []):
+        args.append(":family_link_args_%s%s" % (t.compiler, hostsuffix))
+    if _static_cxx_args_lines(tname, hostsuffix, fam, t):
+        args.append(":static_cxx_%s%s" % (tname, hostsuffix))
     if t.freestanding:
         args.append(":freestanding_%s" % tname)
     for i in range(len(t.include_dirs)):
@@ -207,16 +311,19 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo):
     if t.sysroot:
         # The sysroot is an archive declared with `cc.archive`; its root
         # directory is passed to every compile, assemble and link action.
+        # `cc_sysroot` puts the sysroot's files into the data of those
+        # actions, so the compiler and linker read the sysroot's headers and
+        # libraries hermetically, never the host's.
         lines.append("cc_sysroot(")
         lines.append("    name = \"sysroot_%s\"," % tc)
-        lines.append("    sysroot = \"@cc_archive_%s%s//:root\"," % (t.sysroot, hostsuffix))
+        lines.append("    sysroot = \"@%s//:root\"," % _sysroot_repo_label(t.sysroot, host, archives))
         lines.append(")")
         lines.append("")
         args.append(":sysroot_%s" % tc)
 
     lines.append("cc_toolchain(")
     lines.append("    name = \"%s\"," % tc)
-    lines.append("    tool_map = \":tools_%s_%s\"," % (t.compiler, hostsuffix))
+    lines.append("    tool_map = \":tools_%s_%s\"," % (tool_owner, hostsuffix))
     lines.append("    args = %s," % _labels(args))
     lines.append("    known_features = [\"%s\"]," % _REPLACE_LEGACY_FEATURE)
     lines.append("    enabled_features = [\"%s\"]," % _REPLACE_LEGACY_FEATURE)
@@ -300,16 +407,35 @@ def hub_build_file(archives, compilers, targets):
         "",
     ]
 
-    # Per (compiler, host): the tools, generated once and shared by every
-    # target of that compiler.
+    # Per (compiler, host): the family's default args, and — for a family
+    # that resolves its tools once — the tools, shared by every target of
+    # that compiler. A prefixed family (its tool paths carry a `{prefix}`
+    # placeholder) resolves its tools per target instead, in the loop below.
     for cname in sorted(compilers.keys()):
         c = compilers[cname]
         fam = FAMILIES[c.family]
         for host in hosts_of[c.archive]:
             hostsuffix = host_repo_suffix(host)
             repo = "cc_archive_%s%s" % (c.archive, hostsuffix)
-            lines.extend(_tool_lines(cname, hostsuffix, repo, fam, c.tools, c.env))
+            lines.extend(_family_args_lines(cname, hostsuffix, fam))
+            if family_needs_prefix(fam):
+                continue
+            lines.extend(_tool_lines(cname, "", hostsuffix, repo, fam, c.tools, c.env, ""))
             lines.extend(_tool_map_lines(cname, hostsuffix, fam))
+
+    # Per (target, host): the tools of a prefixed family — the target's
+    # `tool_prefix` names them inside the archive.
+    for tname in sorted(targets.keys()):
+        t = targets[tname]
+        c = compilers[t.compiler]
+        fam = FAMILIES[c.family]
+        if not family_needs_prefix(fam):
+            continue
+        for host in hosts_of[c.archive]:
+            hostsuffix = host_repo_suffix(host)
+            repo = "cc_archive_%s%s" % (c.archive, hostsuffix)
+            lines.extend(_tool_lines(t.compiler, tname, hostsuffix, repo, fam, c.tools, c.env, t.tool_prefix))
+            lines.extend(_tool_map_lines(tname, hostsuffix, fam))
 
     # Per target: the args that are pure strings, independent of the host.
     for tname in sorted(targets.keys()):
@@ -324,7 +450,9 @@ def hub_build_file(archives, compilers, targets):
             hostsuffix = host_repo_suffix(host)
             repo = "cc_archive_%s%s" % (c.archive, hostsuffix)
             lines.extend(_dir_args_lines(tname, hostsuffix, repo, t))
-            lines.extend(_toolchain_lines(tname, t, host, hostsuffix, repo))
+            lines.extend(_static_cxx_args_lines(tname, hostsuffix, FAMILIES[c.family], t))
+            tool_owner = tname if family_needs_prefix(FAMILIES[c.family]) else t.compiler
+            lines.extend(_toolchain_lines(tname, t, host, hostsuffix, repo, FAMILIES[c.family], archives, tool_owner))
 
     return "\n".join(lines)
 

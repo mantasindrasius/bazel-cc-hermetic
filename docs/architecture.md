@@ -33,9 +33,10 @@ One `cc_archive` repository per `(archive, host)`:
 - downloads the archive with `urls` + `sha256` (+ optional `strip_prefix`,
   `type`) — a hermetic, checksum-pinned download;
 - exports `:all_files` plus one target per tool role (the binary, or the
-  launcher script when the family runs a subcommand), `:compiler_files` and
-  `:toolchain_root`/`:root` (the archive root, used for include/library
-  allowlists and sysroots).
+  launcher script when the family runs a subcommand; a prefixed family
+  exports every distinct tool path its targets resolve to — role → the
+  list of paths), `:compiler_files` and `:toolchain_root`/`:root` (the
+  archive root, used for include/library allowlists and sysroots).
 
 Repo names are `cc_archive_<archive><hostsuffix>`, where the host suffix comes
 from `cc/private/hosts.bzl` (`_linux_x86_64`, …, or `_any` for `host = ""`).
@@ -47,19 +48,30 @@ boundaries as `Label`s.
 `cc/private/hub_repo.bzl` renders the hub's `BUILD` file with the rules_cc
 rule-based API, all targets in sorted order for a stable generated file:
 
-- one `cc_tool` per `(compiler, host, tool role)`: its `src` lives in the
+- one `cc_tool` per `(compiler, host, tool role)` — per `(target, host,
+  tool role)` for a family whose tool paths carry a `{prefix}` placeholder
+  (the gcc family names its tools after the target): its `src` lives in the
   archive repository of that host variant, with the archive's
-  `allowlist_include_directories`. Toolchain resolution picks the host
-  variant, so only the archive for the current host ever downloads;
-- one `cc_tool_map` per `(compiler, host)`, mapping the rules_cc action sets
+  `allowlist_include_directories`. A gcc tool runs with the whole archive
+  as its data (its headers live under the target directory and the sysroot
+  it carries) and the archive root as its include allowlist. Toolchain
+  resolution picks the host variant, so only the archive for the current
+  host ever downloads;
+- one `cc_tool_map` per `(compiler, host)`, or per `(target, host)` for a
+  prefixed family, mapping the rules_cc action sets
   (`c_compile` + assembly → `cc`, the C++ compile/link sets → `cxx`,
   `ar_actions` → `ar`; disjoint by design);
-- per-target `cc_args` that are pure strings: `-target <triple>`, the
-  freestanding `-nostdlib -fno-sanitize=undefined`, and the consumer's
-  `copts`/`cxxopts`/`linkopts`;
+- per-target `cc_args` that are pure strings: `-target <triple>` for the
+  families that select the target by flag (`zig`, `clang` — a prefixed
+  family's driver is named after the target, which is the selection
+  itself), the freestanding `-nostdlib -fno-sanitize=undefined`, and the
+  consumer's `copts`/`cxxopts`/`linkopts`;
 - per-`(target, host)` `cc_args` that point into a host's archive: include
   and library directories as `subdirectory()` + formatted `-isystem`/`-L`
-  args, and a `cc_sysroot` when the target declares a sysroot archive;
+  args, and a `cc_sysroot` when the target declares a sysroot archive (the
+  sysroot repository resolves by the sysroot archive's own host variants —
+  the compiler's host first, then the any-host variant — and the sysroot's
+  files join the tools' data);
 - shared compilation-mode `cc_args` selected on `--compilation_mode`:
   `fastbuild` adds nothing, `dbg` adds `-g -O0`, `opt` adds
   `-O2 -DNDEBUG -ffunction-sections -fdata-sections` and `-Wl,--gc-sections`
@@ -72,17 +84,43 @@ The toolchain enables the
 `experimental_replace_legacy_action_config_features` flag, so the rule-based
 args replace Bazel's legacy action-config features instead of stacking on
 them — the generated toolchain, not the legacy feature set, decides the
-flags. The static C++ runtime needs no generated flags: the zig family links
-its libc++ statically by default, and the legacy `static_libgcc` behaviour
-is covered by the replacement args.
+flags. The static C++ runtime needs no generated flags for zig, whose family
+links its libc++ statically by default; the clang and gcc families render
+their `static_cxx_flags` at link when the target sets
+`static_cxx_runtime = True` (clang `-static-libstdc++`, gcc
+`-static-libstdc++ -static-libgcc`), and freestanding targets get none. The
+legacy `static_libgcc` behaviour is covered by the replacement args.
 
 ## Families and the launcher
 
 `cc/private/families.bzl` holds one table per compiler family — the default
 tool path per role, the subcommand each tool runs, the environment lines
-every launcher exports, and optional per-role shell preambles. Only the
-`zig` family is defined so far; the clang and gcc families arrive with their
-own nodes of the stack.
+every launcher exports, and optional per-role shell preambles. The `zig`,
+`clang` and `gcc` families are defined.
+
+The gcc family runs the archive's prefixed binaries directly
+(`bin/{prefix}gcc`, `bin/{prefix}g++`, `bin/{prefix}ar`,
+`bin/{prefix}strip`, `bin/{prefix}objcopy`) — no launcher. `{prefix}` is
+the target's `tool_prefix` (empty means the target's triple): a gcc
+toolchain names every tool after its target triplet
+(`x86_64-linux-gcc`, `xtensa-esp32-elf-gcc`, …), so its tools resolve per
+target — the hub renders one `cc_tool`/`cc_tool_map` per `(target, host)`
+for it, and no `-target` flag is generated (the driver's name selects the
+target). Family default args: `-no-canonical-prefixes`,
+`-fno-canonical-system-headers` and date redaction;
+`static_cxx_runtime = True` adds `-static-libstdc++ -static-libgcc` at
+link. gcc finds the sysroot an archive carries relative to its own install,
+so the tools run with the whole archive as their data and the archive's
+`libexec/` (cc1, cc1plus, collect2) joins the compiler files.
+
+The clang family runs the archive's binaries directly (`bin/clang`,
+`bin/clang++`, `bin/llvm-ar`, `bin/llvm-strip`, `bin/llvm-objcopy`) — no
+launcher — with family default args (`-no-canonical-prefixes`,
+`-Wno-builtin-macro-redefined`, date redaction) and `-fuse-ld=lld` at link.
+No family entry is needed for the linker: clang's driver picks the lld
+flavour that matches the target (`ld.lld` on ELF, `wasm-ld` on a wasm
+triple) from the archive's `bin/`, which the archive repository therefore
+puts into the tools' data.
 
 The zig family runs `zig cc` / `zig c++` / `zig ar` through a generated POSIX
 `sh` launcher per tool (written by `cc_archive` into the archive repository).
@@ -131,3 +169,22 @@ byte-level checks read the produced bytes through it.
   under `tests/fixtures/` and asserts the expected `fail()` message.
 - `tests/checks/*.sh` are shared byte-level checks (`od`/`grep -a`, portable
   to macOS) of produced binaries, exported as `sh_test`s for every example.
+
+## CI checks
+
+`.github/workflows/ci.yml` runs on pushes to `main` and on pull requests:
+
+- **`extension errors`** — `tests/extension_errors_test.sh`, the
+  tag-validation fixtures under `tests/fixtures/`. It needs no compiler
+  archives, so it fails fast and independent of the examples.
+- **`discover examples`** — lists every `examples/*/MODULE.bazel` workspace
+  and feeds the matrix of the next job, so a new example workspace becomes
+  its own check with no workflow edit.
+- **`example (<name>)`** — one check per example workspace, each running
+  `tests/run_examples.sh <name>` in all of that script's modes.
+
+The workflow is least-privilege (`permissions: contents: read`), cancels
+superseded runs (a `ci-<PR-or-ref>` concurrency group with
+`cancel-in-progress`), installs Bazelisk v1.31.0 — pinned and
+checksum-verified — only when the runner has no `bazel`, and caches only the
+Bazel repository cache (the archives are what is expensive to re-download).

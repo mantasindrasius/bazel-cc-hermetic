@@ -79,10 +79,14 @@ platform_binary(
 ```
 
 Bazel picks the host variant of an archive with toolchain resolution, so only
-the archive for the current host ever downloads. A runnable example lives in
-[`examples/zig`](examples/zig): host builds, cross builds (linux aarch64,
+the archive for the current host ever downloads. Runnable examples:
+[`examples/zig`](examples/zig) — host builds, cross builds (linux aarch64,
 macOS aarch64), freestanding wasm32, compilation modes and a static C++
-runtime, with no host compiler.
+runtime, with no host compiler; [`examples/clang`](examples/clang) — a linux
+x86_64 binary built against a Debian sysroot and a freestanding wasm32
+module, both with the same prebuilt clang; [`examples/gcc`](examples/gcc) —
+a linux x86_64 binary built with a prefixed gcc whose sysroot ships inside
+the compiler archive.
 
 ## The `cc` module extension
 
@@ -100,15 +104,24 @@ variant; every URL must hold the bytes pinned by `sha256`.
 
 Points at an archive (by name, any of its host variants) and a family that
 sets the default tool paths and flags. `tools` overrides single roles, e.g.
-`{"c": "bin/xtensa-esp32-elf-gcc"}`; `env` is set for every action.
+`{"c": "bin/xtensa-esp32-elf-gcc"}`; an override for a prefixed family may
+carry a `{prefix}` placeholder, formatted with the target's `tool_prefix`.
+`env` is set for every action.
 
-### `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts, cxxopts, linkopts, include_dirs, lib_dirs, freestanding, static_cxx_runtime)`
+### `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts, cxxopts, linkopts, include_dirs, lib_dirs, freestanding, static_cxx_runtime, tool_prefix)`
 
 One registered toolchain per `(target, host of its compiler)`:
 
-- `triple` becomes `-target <triple>`;
+- `triple` becomes `-target <triple>` (families that select the target by
+  driver name — `gcc` — need no triple flag);
+- `tool_prefix` is the prefix of the tools of a prefixed family (`gcc`)
+  inside the archive (`x86_64-linux-`); empty means the target's triple.
+  Families whose tools are not named after the target (`zig`, `clang`)
+  reject a `tool_prefix`;
 - `target_compatible_with` are the target's constraint values;
-- `sysroot` names a `cc.archive` whose root is passed as `--sysroot`;
+- `sysroot` names a `cc.archive` whose root is passed as `--sysroot`; its
+  headers and libraries are used instead of the host's, and its files are
+  added to the tools' inputs so they download with the toolchain;
 - `copts`, `cxxopts`, `linkopts` are appended to compile, C++ compile and
   link actions;
 - `include_dirs` and `lib_dirs` are relative to the compiler archive root
@@ -116,7 +129,8 @@ One registered toolchain per `(target, host of its compiler)`:
 - `freestanding = True` links with no startfiles and no default libraries
   (`-nostdlib`) for targets like `wasm32-freestanding`;
 - `static_cxx_runtime = True` (the default) links the C++ runtime
-  statically — zig links its libc++ statically by default.
+  statically — zig links its libc++ statically by default, clang passes
+  `-static-libstdc++`, gcc `-static-libstdc++ -static-libgcc`.
 
 Invalid names fail at module resolution with a message that names the
 problem: an unknown archive, compiler, sysroot or family, a duplicate
@@ -130,6 +144,8 @@ A family is a small table of default tool paths and flags
 | Family | c / c++ | link | ar | strip / objcopy | Notes |
 |---|---|---|---|---|---|
 | `zig` | `zig cc`, `zig c++` | `zig c++` | `zig ar` | not supported | a POSIX `sh` launcher per tool sets `ZIG_LOCAL_CACHE_DIR`/`ZIG_GLOBAL_CACHE_DIR` (under `${TMPDIR:-/tmp}/zig-cache`) and adds the subcommand |
+| `clang` | `bin/clang`, `bin/clang++` | `clang++ -fuse-ld=lld` | `bin/llvm-ar` | `bin/llvm-strip` / `bin/llvm-objcopy` | direct archive binaries, no launcher; default args add `-no-canonical-prefixes`, `-Wno-builtin-macro-redefined` and date redaction; the linker (`ld.lld` on ELF, `wasm-ld` on wasm) resolves from the archive's `bin/` |
+| `gcc` | `bin/{prefix}gcc`, `bin/{prefix}g++` | `bin/{prefix}g++` | `bin/{prefix}ar` | `bin/{prefix}strip` / `bin/{prefix}objcopy` | direct archive binaries, no launcher; `{prefix}` is the target's `tool_prefix` (empty means the triple); default args add `-no-canonical-prefixes`, `-fno-canonical-system-headers` and date redaction; static runtime links `-static-libstdc++ -static-libgcc` |
 
 ## Toolchain features
 
