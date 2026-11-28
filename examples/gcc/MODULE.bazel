@@ -1,0 +1,45 @@
+module(name = "example_gcc")
+
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_cc_hermetic",
+    path = "../..",
+)
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.28")
+bazel_dep(name = "rules_shell", version = "0.10.0")
+
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+
+# crosstool-NG gcc 14 for x86_64 with an Ubuntu bionic sysroot (glibc 2.27) inside the archive.
+# bootlin (the design's choice) was unreachable from the developer machine on 2026-11-28
+# (docs/deferred-answers/2026-11-28-gcc-toolchain-source.md).
+cc.archive(
+    name = "gcc",
+    host = "linux-x86_64",
+    sha256 = "3707fbcc5dc1887ce7b817cbeb99cdb75d80dcc7c2e0d136b83629556fa4b44c",
+    strip_prefix = "x-tools/x86_64-bionic-linux-gnu",
+    urls = ["https://github.com/tttapa/toolchains/releases/download/1.4.0/x-tools-x86_64-bionic-linux-gnu-gcc14.tar.xz"],
+)
+
+cc.compiler(
+    name = "gcc",
+    archive = "gcc",
+    family = "gcc",
+)
+
+cc.target(
+    name = "linux_x86_64",
+    compiler = "gcc",
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    tool_prefix = "x86_64-bionic-linux-gnu-",
+    triple = "x86_64-bionic-linux-gnu",
+)
+
+use_repo(cc, "cc_toolchains")
+
+register_toolchains("@cc_toolchains//:all")

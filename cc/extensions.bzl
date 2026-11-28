@@ -51,6 +51,7 @@ _target = tag_class(
         "lib_dirs": attr.string_list(default = []),
         "freestanding": attr.bool(default = False),
         "static_cxx_runtime": attr.bool(default = True),
+        "tool_prefix": attr.string(default = ""),  # TODO(pr-4): implement (gcc family tool names)
     },
 )
 

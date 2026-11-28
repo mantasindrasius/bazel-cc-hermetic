@@ -8,15 +8,15 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file — `b3573e9` (commit 1)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — root `bazel build //...` passes; examples red on n2's stubs (inherited)
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 5 tests in `examples/gcc` + the `tool_prefix` stub, red (blocked on n2's extension stub, then on this node's missing `gcc` family) — commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: `tool_prefix` attribute
   - [ ] Milestone 2: gcc family row
@@ -39,7 +39,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **4 of 7** · #pending
+**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **4 of 7** · [#6](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/6)
 **Branch**: `pr-4-bzlmod` · **Base**: `pr-3-bzlmod`
 **Successor**: `pr-5-bzlmod`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -133,7 +133,15 @@ After n2: zig only.
 
 **Method:** V1-fail→pass — acceptance tests in `examples/gcc`
 **Command:** `tests/run_examples.sh gcc`
-**Before:** recorded in pass 2 (commit 2): fails at module resolution (`tool_prefix` unknown attribute / `gcc` unknown family).
+**Before:** recorded 2026-11-28 in pass 2 (commit 2), `bazel --nohome_rc test //...` in `examples/gcc`:
+
+```
+Error in fail: not implemented
+ERROR: Analysis of target '//:hello' failed; build aborted: error evaluating module extension @@bazel_cc_hermetic+//cc:extensions.bzl%cc
+```
+
+Today the failure is n2's stub (inherited; wave 3). Once n2 is green it must fail on this node's
+own gap — `family = "gcc"` unknown / `tool_prefix` ignored — which `/green` re-verifies first.
 **After:** exits 0 in all three modes.
 
 ## Testing Plan
@@ -156,6 +164,8 @@ After n2: zig only.
 
 ## Decisions & Trade-offs
 
+- **crosstool-NG gcc 14 from `tttapa/toolchains`** instead of bootlin (unreachable on 2026-11-28) — deferred answer `docs/deferred-answers/2026-11-28-gcc-toolchain-source.md`. Prefix `x86_64-bionic-linux-gnu-`, sysroot inside the archive (glibc 2.27, `libstdc++.a`); gcc finds that sysroot relative to its own install, so the target declares no `sysroot`.
+- **`tool_prefix` stub** is a one-line attribute in n2's `_target` tag class (this node owns the attribute; n2 owns the file) — expect a small rebase conflict there after n2's green; keep both sides.
 - **bootlin stable x86-64 glibc**: self-contained sysroot, pinned, used by the rules_cc example.
 
 ## References
