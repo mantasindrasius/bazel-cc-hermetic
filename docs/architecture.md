@@ -131,3 +131,15 @@ byte-level checks read the produced bytes through it.
   under `tests/fixtures/` and asserts the expected `fail()` message.
 - `tests/checks/*.sh` are shared byte-level checks (`od`/`grep -a`, portable
   to macOS) of produced binaries, exported as `sh_test`s for every example.
+
+## CI checks
+
+`.github/workflows/ci.yml` runs three kinds of check on every pull request
+and on `main`: `extension errors` runs the tag-validation fixtures, and one
+`example (<name>)` check per example workspace runs that example in all of
+its modes — a `discover examples` job lists the `examples/*/MODULE.bazel`
+workspaces, so a new example becomes its own check with no workflow edit.
+The jobs run with least privilege (`contents: read`), cancel superseded runs
+of the same PR, download Bazelisk from a version-pinned, checksum-verified
+release when the runner has no `bazel`, and cache only the Bazel repository
+cache — never an output base.
