@@ -17,18 +17,18 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 6 go_tests failing on the boardgen stubs (`not implemented`) — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⛔ `/green #glm` Green — implement until every red test passes · **Result: 7/7 own tests green @ `4199db8`; halted on the example acceptance — the golden format cannot build a real core (ld-script declaration + SDK link group; `docs/deferred-answers/2026-11-28-arduino-n2-generated-core-build-format.md`), wiring deferred in `docs/todo/2026-11-28-arduino-n2-generated-core-example-wiring.md`**
+- [wf 3] ✅ `/green #glm` Green — implement until every red test passes · **Result: 7/7 tests green @ `4199db8`, example acceptance green after the supervisor's format refinement (a) — `blink_generated` links the generated 1.0.6 core, ELF Xtensa with `app_main`/`setup`/`loop` @ this commit**
   - [x] Milestone 1: rules_go + gazelle + go_deps in MODULE.bazel; `go.mod` — already landed with the red step (commit 2)
   - [x] Milestone 2: `board_gen` parsing (1.x, 2.x, menus, board list)
   - [x] Milestone 3: BUILD + `cc.target` snippet output; `arduino_library`
-  - [ ] Milestone 4: regenerated arduino_esp32 core builds — blocked on the format decision (`docs/todo/2026-11-28-arduino-n2-generated-core-example-wiring.md`); the output is checked in (`esp32_core.generated.BUILD`) with its up-to-date test passing
+  - [x] Milestone 4: regenerated arduino_esp32 core builds — green after the deferred-answer refinement: `data` + `:sdk_libs` + the recipe's link group; goldens and the checked-in output regenerated with the tool
   - [x] Acceptance: `//arduino:board_gen_1x_test`
   - [x] Acceptance: `//arduino:board_gen_2x_test`
   - [x] Acceptance: `//arduino:board_gen_3x_test`
   - [x] Acceptance: `//arduino:board_gen_menu_test`
   - [x] Acceptance: `//arduino:board_gen_shared_variant_test`
   - [x] Acceptance: `//arduino:board_gen_list_test`
-  - [ ] Acceptance: `//:generated_core_elf_test` (examples/arduino_esp32) — blocked on the format decision (see Milestone 4)
+  - [x] Acceptance: `//:generated_core_elf_test` (examples/arduino_esp32)
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/arduino.md` — create: the generator, its flags, `arduino_library`
@@ -94,7 +94,7 @@ Real dependency edges, as opposed to the branch line:
 
 ## Deferred Answers
 
-- `docs/deferred-answers/2026-11-28-arduino-n2-generated-core-build-format.md` — the generated core BUILD's format cannot build a real core (ld-script declaration, SDK link group); written by `[wf 3]`'s green, Status: Awaiting supervisor
+- `docs/deferred-answers/2026-11-28-arduino-n2-generated-core-build-format.md` — the generated core BUILD's format cannot build a real core (ld-script declaration, SDK link group); written by `[wf 3]`'s green, refined by the supervisor to a) (the hand-written mechanics: `data`, `:sdk_libs`, the recipe's link group) and implemented in this change
 
 ## Summary
 
