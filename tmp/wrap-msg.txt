@@ -1,0 +1,48 @@
+docs(bzlmod): wrap n4 — gcc family, tool_prefix and examples/gcc
+
+Wrapped the n4 changeset, PRD and initial discovery into the stable docs:
+docs/features/toolchains.md gains the gcc family, the `tool_prefix`
+attribute and the list-per-role `tools` extension; README.md documents
+`tool_prefix` on `cc.target`, the `{prefix}` placeholder in `cc.compiler`
+tool overrides and the gcc row of the families table; docs/architecture.md
+describes the per-target cc_tool/cc_tool_map of a prefixed family, the
+`libexec/**` glob in the archive's compiler files and the gcc family row.
+History: docs/changesets/2026-11-28-bzlmod-n4-gcc-family.md and
+docs/changelog/2026-11-28-bzlmod-n4-gcc-family.md. Deleted this node's own
+docs/1-WIP files (changeset, PRD, initial-discovery companion).
+
+Deferred answers this PR added (listed in the PR body; the records stay):
+- docs/deferred-answers/2026-11-28-gcc-toolchain-source.md — which gcc
+  should examples/gcc pin? → crosstool-NG gcc 14 from tttapa/toolchains
+  1.4.0 instead of the unreachable bootlin toolchain (asker)
+
+Verification: root `bazel --nohome_rc build //...` green; BAZEL_STARTUP_OPTS=--nohome_rc
+tests/run_examples.sh gcc, zig, clang all green (the diff touches the
+shared rules under cc/); tests/extension_errors_test.sh green; buildifier
+not installed on this machine — skipped, noted in the PR body.
+
+Workflow:
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file — `b3573e9` (commit 1)
+  - [x] Record initial discovery
+  - [x] Cross-check docs/todo/ and docs/code-issues/
+  - [x] Create/update PRD documentation
+  - [x] Create changeset
+  - [x] Build and baseline healthy (Step 7) — root `bazel build //...` passes; examples red on n2's stubs (inherited)
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 5 tests in `examples/gcc` + the `tool_prefix` stub, red (blocked on n2's extension stub, then on this node's missing `gcc` family) — commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 5/5 green @ commit 3 (this commit)
+  - [x] Milestone 1: `tool_prefix` attribute — `cc/extensions.bzl` `_target` (resolved per target: explicit prefix, else the triple; rejected on families that name no prefixed tools), plumbed through `_collect_targets` → hub → archive repo
+  - [x] Milestone 2: gcc family row — `cc/private/families.bzl` `FAMILIES["gcc"]` (prefixed tool paths `bin/{prefix}gcc` / `g++` / `ar` / `strip` / `objcopy`, g++ links; `-no-canonical-prefixes -fno-canonical-system-headers` + date redaction; `-static-libstdc++ -static-libgcc`)
+  - [x] Milestone 3: `examples/gcc` green in all modes — `tests/run_examples.sh gcc`: `test //...`, `test -c opt //...`, `build --force_pic //...` all exit 0
+  - [x] Acceptance: `//:hello_test`
+  - [x] Acceptance: `//:sysroot_glibc_version_test`
+  - [x] Acceptance: `//:compilation_mode_test`
+  - [x] Acceptance: `//:static_cxx_runtime_test`
+  - [x] Acceptance: `//:no_host_paths_test`
+- [wf 4] ✅ 2026-11-28 `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready · docs wrapped
+  - [x] Verification executed — result recorded
+  - [x] `docs/features/toolchains.md` — add the gcc family and `tool_prefix`
+  - [x] `docs/changesets/2026-11-28-bzlmod-n4-gcc-family.md` — write the history entry
+
+Docs-Wrap: /wrap-context-docs

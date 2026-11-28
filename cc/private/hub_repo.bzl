@@ -434,7 +434,7 @@ def hub_build_file(archives, compilers, targets):
         for host in hosts_of[c.archive]:
             hostsuffix = host_repo_suffix(host)
             repo = "cc_archive_%s%s" % (c.archive, hostsuffix)
-            lines.extend(_tool_lines(cname, tname, hostsuffix, repo, fam, c.tools, c.env, t.tool_prefix))
+            lines.extend(_tool_lines(t.compiler, tname, hostsuffix, repo, fam, c.tools, c.env, t.tool_prefix))
             lines.extend(_tool_map_lines(tname, hostsuffix, fam))
 
     # Per target: the args that are pure strings, independent of the host.

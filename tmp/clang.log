@@ -1,0 +1,87 @@
+=== clang: bazel test //...
+Starting local Bazel server (9.3.3) and connecting to it...
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+Analyzing: 8 targets (5 packages loaded, 6 targets configured)
+Analyzing: 8 targets (5 packages loaded, 8 targets configured)
+
+Analyzing: 8 targets (123 packages loaded, 1937 targets configured)
+
+Analyzing: 8 targets (123 packages loaded, 1937 targets configured)
+
+Analyzing: 8 targets (124 packages loaded, 19973 targets configured)
+
+INFO: Analyzed 8 targets (125 packages loaded, 20480 targets configured).
+[27 / 39] 1 / 4 tests; Compiling src/hello_test.cc; 0s linux-sandbox ... (4 actions running)
+[28 / 39] 1 / 4 tests; Compiling src/hello_test.cc; 10s linux-sandbox ... (3 actions running)
+[28 / 39] 1 / 4 tests; Compiling src/hello_test.cc; 11s linux-sandbox ... (4 actions running)
+[32 / 39] 1 / 4 tests; Linking sysroot_glibc_version_test; 1s linux-sandbox ... (2 actions, 1 running)
+[32 / 39] 1 / 4 tests; Linking sysroot_glibc_version_test; 3s linux-sandbox ... (3 actions running)
+[33 / 39] 1 / 4 tests; Linking hello_test; 5s linux-sandbox ... (3 actions, 2 running)
+[35 / 40] 2 / 4 tests; Linking hello_test; 6s linux-sandbox ... (2 actions running)
+[37 / 40] 2 / 4 tests; [Prepa] runfiles for //:hello_test
+INFO: Found 4 targets and 4 test targets...
+INFO: Elapsed time: 30.401s, Critical Path: 20.46s
+INFO: 42 processes: 28 internal, 18 linux-sandbox.
+INFO: Build completed successfully, 42 total actions
+//:hello_test                                                            PASSED in 0.0s
+//:no_host_paths_test                                                    PASSED in 0.0s
+//:sysroot_glibc_version_test                                            PASSED in 0.0s
+//:wasm32_module_test                                                    PASSED in 0.0s
+
+Executed 4 out of 4 tests: 4 tests pass.
+There were tests whose specified size is too big. Use the --test_verbose_timeout_warnings command line option to see which ones these are.
+=== clang: bazel test -c opt //...
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+WARNING: Build option --compilation_mode has changed, discarding analysis cache (this can be expensive, see https://bazel.build/advanced/performance/iteration-speed).
+Analyzing: 8 targets (0 packages loaded, 0 targets configured)
+Analyzing: 8 targets (0 packages loaded, 0 targets configured)
+
+Analyzing: 8 targets (87 packages loaded, 20429 targets configured)
+[14 / 14] 1 / 1 tests; no actions running
+INFO: Analyzed 8 targets (87 packages loaded, 20429 targets configured).
+[27 / 39] 1 / 4 tests; Compiling src/main.cc; 1s linux-sandbox ... (4 actions running)
+[28 / 39] 1 / 4 tests; Compiling src/main.cc; 5s linux-sandbox ... (4 actions, 3 running)
+[29 / 39] 1 / 4 tests; Compiling src/hello_test.cc; 6s linux-sandbox ... (3 actions running)
+[30 / 39] 1 / 4 tests; Compiling src/greeting.cc; 8s linux-sandbox ... (2 actions running)
+[31 / 39] 1 / 4 tests; Compiling src/greeting.cc; 10s linux-sandbox ... (2 actions, 1 running)
+[35 / 40] 2 / 4 tests; Linking hello; 1s linux-sandbox ... (2 actions running)
+[38 / 41] 2 / 4 tests; Linking hello_test; 2s linux-sandbox ... (2 actions, 1 running)
+[39 / 41] 3 / 4 tests; Linking hello_test; 4s linux-sandbox
+[40 / 41] 3 / 4 tests; [Prepa] runfiles for //:hello_test
+INFO: Found 4 targets and 4 test targets...
+INFO: Elapsed time: 18.805s, Critical Path: 16.77s
+INFO: 42 processes: 28 internal, 18 linux-sandbox.
+INFO: Build completed successfully, 42 total actions
+//:hello_test                                                            PASSED in 0.0s
+//:no_host_paths_test                                                    PASSED in 0.7s
+//:sysroot_glibc_version_test                                            PASSED in 0.0s
+//:wasm32_module_test                                                    PASSED in 0.0s
+
+Executed 4 out of 4 tests: 4 tests pass.
+There were tests whose specified size is too big. Use the --test_verbose_timeout_warnings command line option to see which ones these are.
+=== clang: bazel build --force_pic //...
+Computing main repo mapping: 
+Loading: 
+Loading: 0 packages loaded
+WARNING: Build options --compilation_mode and --force_pic have changed, discarding analysis cache (this can be expensive, see https://bazel.build/advanced/performance/iteration-speed).
+Analyzing: 8 targets (0 packages loaded, 0 targets configured)
+Analyzing: 8 targets (0 packages loaded, 0 targets configured)
+
+INFO: From Linking add_wasm:
+clang++: warning: argument unused during compilation: '-pie' [-Wunused-command-line-argument]
+INFO: Analyzed 8 targets (0 packages loaded, 1454 targets configured).
+[28 / 38] Compiling src/hello_test.cc; 0s linux-sandbox ... (3 actions, 2 running)
+[29 / 38] Compiling src/hello_test.cc; 2s linux-sandbox ... (3 actions running)
+[30 / 38] Compiling src/main.cc; 3s linux-sandbox ... (3 actions, 2 running)
+[30 / 38] Compiling src/main.cc; 5s linux-sandbox ... (3 actions running)
+[31 / 38] Compiling src/main.cc; 11s linux-sandbox ... (2 actions running)
+[35 / 38] [Prepa] Linking hello
+INFO: Found 8 targets...
+INFO: Elapsed time: 13.790s, Critical Path: 12.78s
+INFO: 11 processes: 27 action cache hit, 1 internal, 10 linux-sandbox.
+INFO: Build completed successfully, 11 total actions
+all examples passed: clang

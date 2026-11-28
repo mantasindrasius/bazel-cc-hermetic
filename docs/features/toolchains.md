@@ -58,6 +58,9 @@ and produces registered toolchains for any number of target platforms.
 - A clang example: [`examples/clang`](../../examples/clang) — a linux x86_64
   binary built against a Debian sysroot (not the host's glibc) and a
   freestanding wasm32 module, both with the same prebuilt clang.
+- A gcc example: [`examples/gcc`](../../examples/gcc) — a linux x86_64
+  binary built with a prefixed crosstool-NG gcc 14 whose sysroot (glibc
+  2.27) ships inside the compiler archive.
 
 ### Hermeticity
 
@@ -77,10 +80,14 @@ The full API reference with examples lives in [`README.md`](../../README.md)
   download per `(name, host)`; `host` ∈ `linux-x86_64`, `linux-aarch64`,
   `macos-x86_64`, `macos-aarch64`, or `""` (any host).
 - `cc.compiler(name, archive, family, tools, env)` — a compiler over an
-  archive; `family` sets the default tools and flags (`zig`, `clang`).
+  archive; `family` sets the default tools and flags (`zig`, `clang`,
+  `gcc`). A `tools` override for a prefixed family (`gcc`) may carry a
+  `{prefix}` placeholder, formatted with the target's `tool_prefix`.
 - `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts,
   cxxopts, linkopts, include_dirs, lib_dirs, freestanding,
-  static_cxx_runtime)` — one toolchain per `(target, host of its compiler)`.
+  static_cxx_runtime, tool_prefix)` — one toolchain per `(target, host of
+  its compiler)`; `tool_prefix` names the tools of a prefixed family
+  (`gcc`) inside the archive — empty means the target's triple.
 - `platform_binary(name, binary, platform)` — builds `binary` for `platform`
   via a transition on `--platforms`, executable when the input is.
 
@@ -121,6 +128,12 @@ register_toolchains("@cc_toolchains//:all")
   sysroot's glibc rather than the host's (sysroot headers are used), no host
   path in the binary, and a freestanding wasm32 module (`\0asm` v1 exporting
   `add`) built with the same compiler.
+- ✅ **Completed**: the gcc example `examples/gcc/` builds and all its tests
+  pass (`tests/run_examples.sh gcc`): a linux x86_64 `cc_test` with a
+  `cc_library` dep, `__GLIBC__`/`__GLIBC_MINOR__` equal to the sysroot's
+  glibc 2.27 inside the compiler archive, `NDEBUG` iff `opt`, no
+  `libstdc++.so` in the binary's dynamic section (static C++ runtime), and
+  no host path in the binary.
 
 ### Hermeticity
 
@@ -135,7 +148,11 @@ register_toolchains("@cc_toolchains//:all")
   currently pins zig 0.17.1 for linux x86_64 in the example; the clang
   example pins Chromium's prebuilt clang
   (`clang-llvmorg-24-init-17044-gc3223914-69`, 59 MB) for linux x86_64 and
-  Chromium's Debian bullseye amd64 sysroot as its sysroot archive.
+  Chromium's Debian bullseye amd64 sysroot as its sysroot archive; the gcc
+  example pins crosstool-NG gcc 14 from `tttapa/toolchains` 1.4.0
+  (`x-tools-x86_64-bionic-linux-gnu-gcc14.tar.xz`, 129 MB, tool prefix
+  `x86_64-bionic-linux-gnu-`), whose bionic sysroot (glibc 2.27) and
+  `libstdc++.a` ship inside the compiler archive.
 - Bazel 9, `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
 
 ## Related Documentation
