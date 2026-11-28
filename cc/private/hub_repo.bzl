@@ -1,0 +1,343 @@
+"""The hub repository `@cc_toolchains`: rule-based toolchains for every (target, host).
+
+`hub_build_file` renders the whole `BUILD` file of the hub from the validated
+tag model of the `cc` extension:
+
+- one `cc_tool` per (compiler, host, tool role), whose `src` lives in the
+  archive repository of that host variant — toolchain resolution picks the
+  host, so only the matching archive is ever fetched;
+- one `cc_tool_map` per (compiler, host);
+- per-target `cc_args` that are pure strings: the `-target` triple,
+  freestanding linking, and the user's `copts`, `cxxopts` and `linkopts`;
+- per-(target, host) `cc_args` that point into a host's archive: archive
+  relative include and library directories, and the `--sysroot` when the
+  target declares a sysroot;
+- shared `cc_args` for the compilation modes (`fastbuild` gets no extra
+  flags, `dbg` gets `-g -O0`, `opt` gets `-O2 -DNDEBUG
+  -ffunction-sections -fdata-sections` and `--gc-sections` at link), selected
+  on `--compilation_mode`;
+- a `cc_toolchain` and a `toolchain()` per (target, host), with
+  `exec_compatible_with` from the host and `target_compatible_with` from the
+  target.
+
+The static C++ runtime needs no flags here: the zig family links its libc++
+statically by default, and the gcc family gets it through the built-in
+`static_libgcc` feature the replacement args enable.
+
+All targets are emitted in sorted order so the generated file is stable.
+"""
+
+load("//cc/private:families.bzl", "FAMILIES")
+load("//cc/private:hosts.bzl", "HOST_EXEC_COMPATIBLE_WITH", "host_repo_suffix")
+
+visibility(["//cc:__subpackages__"])
+
+_COMPILE = "@rules_cc//cc/toolchains/actions:compile_actions"
+_C_COMPILE = "@rules_cc//cc/toolchains/actions:c_compile"
+_CPP_COMPILE = "@rules_cc//cc/toolchains/actions:cpp_compile_actions"
+_ASSEMBLY = "@rules_cc//cc/toolchains/actions:assembly_actions"
+_LINK = "@rules_cc//cc/toolchains/actions:link_actions"
+_AR = "@rules_cc//cc/toolchains/actions:ar_actions"
+
+# The actions each tool role serves. Roles come from the family tables
+# (`cc`, `cxx`, `ar`). The sets are kept disjoint: the C compiler takes the
+# single `c_compile` action and the assembly actions, the C++ compiler takes
+# the cpp compile set (C++ compile, header parsing, modules, LTO backend) and
+# the link actions. A family that lacks a role simply never maps its actions
+# (Bazel fails only if such an action is actually run).
+_ROLE_ACTIONS = {
+    "ar": [_AR],
+    "cc": [_ASSEMBLY, _C_COMPILE],
+    "cxx": [_CPP_COMPILE, _LINK],
+}
+
+# The feature set that replaces Bazel's legacy action-config features with the
+# rule-based args: compile and link flags, PIC and force-PIC, static libgcc,
+# sysroot handling, libraries to link, and so on.
+_REPLACE_LEGACY_FEATURE = "@rules_cc//cc/toolchains/args:experimental_replace_legacy_action_config_features"
+
+def _labels(labels):
+    """Renders a list of label strings as a Starlark list literal."""
+    return "[" + ", ".join(["\"%s\"" % l for l in labels]) + "]"
+
+def _tool_lines(cname, hostsuffix, repo, fam, tools, env):
+    """Renders one `cc_tool` per tool role of a compiler on one host."""
+    lines = []
+    for role in sorted(fam.tools):
+        binary = tools.get(role, fam.tools[role])
+        if fam.subcommands.get(role, ""):
+            # The family runs a subcommand: the tool is the launcher the
+            # archive repo wrote for it.
+            src = "@%s//:%s-%s" % (repo, cname, role)
+        else:
+            # The tool is the binary itself.
+            src = "@%s//:%s" % (repo, binary)
+        lines.append("cc_tool(")
+        lines.append("    name = \"tool_%s_%s_%s\"," % (cname, hostsuffix, role))
+        lines.append("    src = \"%s\"," % src)
+        lines.append("    data = [\"@%s//:compiler_files\"]," % repo)
+        lines.append("    allowlist_include_directories = [\"@%s//:toolchain_root\"]," % repo)
+        if env:
+            lines.append("    env = %s," % repr(env))
+        lines.append("    tags = [\"manual\"],")
+        lines.append(")")
+        lines.append("")
+    return lines
+
+def _tool_map_lines(cname, hostsuffix, fam):
+    lines = ["cc_tool_map("]
+    lines.append("    name = \"tools_%s_%s\"," % (cname, hostsuffix))
+    lines.append("    tools = {")
+    for role in sorted(fam.tools):
+        for action in _ROLE_ACTIONS[role]:
+            lines.append("        \"%s\": \":tool_%s_%s_%s\"," % (action, cname, hostsuffix, role))
+    lines.append("    },")
+    lines.append(")")
+    lines.append("")
+    return lines
+
+def _cc_args_lines(name, actions, args_attrs):
+    """Renders one `cc_args`; `args_attrs` holds the already-rendered attribute lines."""
+    lines = ["cc_args("]
+    lines.append("    name = \"%s\"," % name)
+    lines.append("    actions = %s," % _labels(actions))
+    lines.extend(args_attrs)
+    lines.append(")")
+    lines.append("")
+    return lines
+
+def _plain_target_args_lines(tname, t):
+    """Renders the per-target `cc_args` that are pure strings."""
+    lines = []
+
+    lines.extend(_cc_args_lines("target_args_%s" % tname, [_COMPILE, _LINK], [
+        "    args = [\"-target\", \"%s\"]," % t.triple,
+    ]))
+
+    if t.freestanding:
+        # No startfiles and no default libraries for freestanding targets
+        # (wasm32-freestanding and friends); the sanitizer runtime is one of
+        # the default libraries, so it is switched off at compile time too.
+        lines.extend(_cc_args_lines("freestanding_%s" % tname, [_COMPILE, _LINK], [
+            "    args = [\"-nostdlib\", \"-fno-sanitize=undefined\"],",
+        ]))
+
+    if t.copts:
+        lines.extend(_cc_args_lines("copts_%s" % tname, [_COMPILE], [
+            "    args = %s," % repr(t.copts),
+        ]))
+
+    if t.cxxopts:
+        lines.extend(_cc_args_lines("cxxopts_%s" % tname, [_CPP_COMPILE], [
+            "    args = %s," % repr(t.cxxopts),
+        ]))
+
+    if t.linkopts:
+        lines.extend(_cc_args_lines("linkopts_%s" % tname, [_LINK], [
+            "    args = %s," % repr(t.linkopts),
+        ]))
+
+    return lines
+
+def _dir_args_lines(tname, hostsuffix, repo, t):
+    """Renders the per-(target, host) `cc_args` that point into a host's archive."""
+    lines = []
+
+    for i, d in enumerate(t.include_dirs):
+        sub = "include_%s%s_%d" % (tname, hostsuffix, i)
+        lines.append("subdirectory(")
+        lines.append("    name = \"%s\"," % sub)
+        lines.append("    parent = \"@%s//:root\"," % repo)
+        lines.append("    path = \"%s\"," % d)
+        lines.append(")")
+        lines.append("")
+        lines.extend(_cc_args_lines(
+            "include_args_%s%s_%d" % (tname, hostsuffix, i),
+            [_COMPILE],
+            [
+                "    args = [\"-isystem\", \"{dir}\"],",
+                "    format = {\"dir\": \":%s\"}," % sub,
+                "    data = [\":%s\"]," % sub,
+                "    allowlist_include_directories = [\":%s\"]," % sub,
+            ],
+        ))
+
+    for i, d in enumerate(t.lib_dirs):
+        sub = "libdir_%s%s_%d" % (tname, hostsuffix, i)
+        lines.append("subdirectory(")
+        lines.append("    name = \"%s\"," % sub)
+        lines.append("    parent = \"@%s//:root\"," % repo)
+        lines.append("    path = \"%s\"," % d)
+        lines.append(")")
+        lines.append("")
+        lines.extend(_cc_args_lines(
+            "lib_dir_args_%s%s_%d" % (tname, hostsuffix, i),
+            [_LINK],
+            [
+                "    args = [\"-L{dir}\"],",
+                "    format = {\"dir\": \":%s\"}," % sub,
+                "    data = [\":%s\"]," % sub,
+            ],
+        ))
+
+    return lines
+
+def _toolchain_lines(tname, t, host, hostsuffix, repo):
+    """Renders the `cc_toolchain` and `toolchain()` of one (target, host)."""
+    tc = tname + hostsuffix
+    args = [
+        ":mode_args",
+        ":mode_link_args",
+        ":target_args_%s" % tname,
+    ]
+    if t.freestanding:
+        args.append(":freestanding_%s" % tname)
+    for i in range(len(t.include_dirs)):
+        args.append(":include_args_%s%s_%d" % (tname, hostsuffix, i))
+    for i in range(len(t.lib_dirs)):
+        args.append(":lib_dir_args_%s%s_%d" % (tname, hostsuffix, i))
+    if t.copts:
+        args.append(":copts_%s" % tname)
+    if t.cxxopts:
+        args.append(":cxxopts_%s" % tname)
+    if t.linkopts:
+        args.append(":linkopts_%s" % tname)
+
+    lines = []
+    if t.sysroot:
+        # The sysroot is an archive declared with `cc.archive`; its root
+        # directory is passed to every compile, assemble and link action.
+        lines.append("cc_sysroot(")
+        lines.append("    name = \"sysroot_%s\"," % tc)
+        lines.append("    sysroot = \"@cc_archive_%s%s//:root\"," % (t.sysroot, hostsuffix))
+        lines.append(")")
+        lines.append("")
+        args.append(":sysroot_%s" % tc)
+
+    lines.append("cc_toolchain(")
+    lines.append("    name = \"%s\"," % tc)
+    lines.append("    tool_map = \":tools_%s_%s\"," % (t.compiler, hostsuffix))
+    lines.append("    args = %s," % _labels(args))
+    lines.append("    known_features = [\"%s\"]," % _REPLACE_LEGACY_FEATURE)
+    lines.append("    enabled_features = [\"%s\"]," % _REPLACE_LEGACY_FEATURE)
+    lines.append("    compiler = \"%s\"," % t.compiler_family)
+    lines.append("    target_system_name = \"%s\"," % t.triple)
+    lines.append(")")
+    lines.append("")
+    lines.append("toolchain(")
+    lines.append("    name = \"%s_toolchain\"," % tc)
+    lines.append("    toolchain = \":%s\"," % tc)
+    lines.append("    toolchain_type = \"@bazel_tools//tools/cpp:toolchain_type\",")
+    lines.append("    exec_compatible_with = %s," % _labels(HOST_EXEC_COMPATIBLE_WITH.get(host, [])))
+    lines.append("    target_compatible_with = %s," % _labels(t.target_compatible_with))
+    lines.append(")")
+    lines.append("")
+    return lines
+
+def hub_build_file(archives, compilers, targets):
+    """Renders the `BUILD` file of the `@cc_toolchains` hub repository.
+
+    Args:
+      archives: archive name -> host -> archive tag attributes.
+      compilers: compiler name -> struct(archive, family, tools, env).
+      targets: target name -> struct with the target tag attributes and
+        `compiler_family` (the family of its compiler).
+
+    Returns:
+      The BUILD file content as a string.
+    """
+    hosts_of = {}
+    for aname in sorted(archives.keys()):
+        hosts_of[aname] = sorted(archives[aname].keys())
+
+    lines = [
+        "# Generated by bazel_cc_hermetic's cc extension; do not edit.",
+        "#",
+        "# One registered C++ toolchain per (target, host of its compiler), built",
+        "# with the rules_cc rule-based API. Bazel picks the host archive with",
+        "# toolchain resolution, so only the archive of the current host downloads.",
+        "",
+        "load(\"@rules_cc//cc/toolchains:args.bzl\", \"cc_args\")",
+        "load(\"@rules_cc//cc/toolchains:tool.bzl\", \"cc_tool\")",
+        "load(\"@rules_cc//cc/toolchains:tool_map.bzl\", \"cc_tool_map\")",
+        "load(\"@rules_cc//cc/toolchains:toolchain.bzl\", \"cc_toolchain\")",
+        "load(\"@rules_cc//cc/toolchains/args:sysroot.bzl\", \"cc_sysroot\")",
+        "load(\"@bazel_skylib//rules/directory:subdirectory.bzl\", \"subdirectory\")",
+        "",
+        "package(default_visibility = [\"//visibility:public\"])",
+        "",
+        "# Compilation modes: fastbuild gets no extra flags, dbg gets -g -O0, and",
+        "# opt gets -O2 -DNDEBUG -ffunction-sections -fdata-sections plus",
+        "# -Wl,--gc-sections at link.",
+        "config_setting(",
+        "    name = \"mode_opt\",",
+        "    values = {\"compilation_mode\": \"opt\"},",
+        ")",
+        "",
+        "config_setting(",
+        "    name = \"mode_dbg\",",
+        "    values = {\"compilation_mode\": \"dbg\"},",
+        ")",
+        "",
+        "cc_args(",
+        "    name = \"mode_args\",",
+        "    actions = [\"%s\"]," % _COMPILE,
+        "    args = select({",
+        "        \":mode_opt\": [\"-O2\", \"-DNDEBUG\", \"-ffunction-sections\", \"-fdata-sections\"],",
+        "        \":mode_dbg\": [\"-g\", \"-O0\"],",
+        "        \"//conditions:default\": [],",
+        "    }),",
+        ")",
+        "",
+        "cc_args(",
+        "    name = \"mode_link_args\",",
+        "    actions = [\"%s\"]," % _LINK,
+        "    args = select({",
+        "        \":mode_opt\": [\"-Wl,--gc-sections\"],",
+        "        \"//conditions:default\": [],",
+        "    }),",
+        ")",
+        "",
+    ]
+
+    # Per (compiler, host): the tools, generated once and shared by every
+    # target of that compiler.
+    for cname in sorted(compilers.keys()):
+        c = compilers[cname]
+        fam = FAMILIES[c.family]
+        for host in hosts_of[c.archive]:
+            hostsuffix = host_repo_suffix(host)
+            repo = "cc_archive_%s%s" % (c.archive, hostsuffix)
+            lines.extend(_tool_lines(cname, hostsuffix, repo, fam, c.tools, c.env))
+            lines.extend(_tool_map_lines(cname, hostsuffix, fam))
+
+    # Per target: the args that are pure strings, independent of the host.
+    for tname in sorted(targets.keys()):
+        lines.extend(_plain_target_args_lines(tname, targets[tname]))
+
+    # Per (target, host): the archive-relative args, the toolchain and the
+    # toolchain() declaration.
+    for tname in sorted(targets.keys()):
+        t = targets[tname]
+        c = compilers[t.compiler]
+        for host in hosts_of[c.archive]:
+            hostsuffix = host_repo_suffix(host)
+            repo = "cc_archive_%s%s" % (c.archive, hostsuffix)
+            lines.extend(_dir_args_lines(tname, hostsuffix, repo, t))
+            lines.extend(_toolchain_lines(tname, t, host, hostsuffix, repo))
+
+    return "\n".join(lines)
+
+def _hub_impl(rctx):
+    rctx.file("BUILD.bazel", rctx.attr.build_file_content)
+
+cc_toolchains_hub = repository_rule(
+    implementation = _hub_impl,
+    attrs = {
+        "build_file_content": attr.string(
+            mandatory = True,
+            doc = "The rendered BUILD file of the hub.",
+        ),
+    },
+    doc = "The hub repository holding the generated rule-based toolchains.",
+)

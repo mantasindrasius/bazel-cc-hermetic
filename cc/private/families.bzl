@@ -1,0 +1,112 @@
+"""The compiler families the `cc` extension knows.
+
+A family is a small table that says how the tools of a compiler archive are
+run:
+
+- `tools`: the default path of each tool role (`cc`, `cxx`, `ar`) inside the
+  archive; the `tools` attribute of `cc.compiler` overrides entries.
+- `subcommands`: the subcommand the tool is launched with; `""` means the
+  binary itself is the tool and no launcher is written (the clang and gcc
+  families call their binaries directly).
+- `launcher_env`: the `export` lines every launcher of the family sets, written
+  literally into the generated POSIX `sh` launcher.
+
+Only the `zig` family is defined so far; the clang and gcc families arrive
+with their own nodes of the stack.
+"""
+
+visibility(["//cc:__subpackages__"])
+
+FAMILIES = {
+    "zig": struct(
+        doc = "zig cc / zig c++ / zig ar, through a POSIX sh launcher per tool",
+        tools = {
+            "ar": "zig",
+            "cc": "zig",
+            "cxx": "zig",
+        },
+        subcommands = {
+            "ar": "ar",
+            "cc": "cc",
+            "cxx": "c++",
+        },
+        # zig needs a writable cache; it lives under TMPDIR, outside the
+        # sandbox, the same choice hermetic_cc_toolchain makes. zig creates
+        # the folder itself. ZIG_LIB_DIR pins the archive's own lib folder:
+        # relative to the launcher, so the include paths zig emits stay
+        # exec-root-relative and Bazel can match them against the archive's
+        # allowlisted directories.
+        launcher_env = [
+            "ZIG_LOCAL_CACHE_DIR=${TMPDIR:-/tmp}/zig-cache",
+            "ZIG_GLOBAL_CACHE_DIR=${TMPDIR:-/tmp}/zig-cache",
+            "ZIG_LIB_DIR=\"$(dirname \"$0\")/lib\"",
+        ],
+        # Extra shell run before the exec line, per tool role. Two
+        # incompatibilities between zig and Bazel's legacy archiver/PIC
+        # features are normalized here:
+        # - zig's ar only understands llvm-ar style flags (`rcsD <archive>
+        #   <objects>`), while Bazel passes llvm-libtool-darwin style flags
+        #   (`-D -no_warning_for_no_symbols -static -o <archive>`) for apple
+        #   targets;
+        # - Bazel's force-PIC feature passes `-pie` / `-Wl,-pie` at link,
+        #   which zig's driver rejects.
+        launcher_preambles = {
+            "ar": """# zig ar only understands llvm-ar style flags; normalize the
+# llvm-libtool-darwin style flags Bazel passes for apple targets
+# (-D -no_warning_for_no_symbols -static -o <archive>) to `rcsD <archive>`.
+case ${1:-} in
+  -*)
+    marker=__zig_ar_end_$$
+    set -- "$@" "$marker"
+    out=
+    prev=
+    while [ $# -gt 0 ]; do
+      if [ "$1" = "$marker" ]; then
+        shift
+        break
+      fi
+      if [ "$prev" = "-o" ]; then
+        out=$1
+      else
+        case $1 in
+          -D|-no_warning_for_no_symbols|-static|-o) ;;
+          *) set -- "$@" "$1" ;;
+        esac
+      fi
+      prev=$1
+      shift
+    done
+    set -- rcsD ${out:+"$out"} "$@"
+    ;;
+esac
+""",
+            "cxx": """# Drop Bazel's force-PIC `-pie` / `-Wl,-pie` link flags, which zig's
+# driver rejects as unsupported linker args.
+marker=__zig_cxx_end_$$
+set -- "$@" "$marker"
+while [ $# -gt 0 ]; do
+  if [ "$1" = "$marker" ]; then
+    shift
+    break
+  fi
+  case $1 in
+    -pie|-Wl,-pie) ;;
+    *) set -- "$@" "$1" ;;
+  esac
+  shift
+done
+""",
+        },
+    ),
+}
+
+def family(family_name, compiler_name):
+    """Returns the family table for `family_name`, failing with a clear message."""
+    fam = FAMILIES.get(family_name)
+    if fam == None:
+        fail("cc: compiler '{}' has unknown family '{}'; known families: {}".format(
+            compiler_name,
+            family_name,
+            ", ".join(sorted(FAMILIES.keys())),
+        ))
+    return fam

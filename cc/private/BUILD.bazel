@@ -1,0 +1,29 @@
+"""Private modules of the `cc` extension; loaded by `cc/extensions.bzl` only."""
+
+load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+
+package(default_visibility = ["//visibility:public"])
+
+bzl_library(
+    name = "archive_repo",
+    srcs = ["archive_repo.bzl"],
+)
+
+bzl_library(
+    name = "families",
+    srcs = ["families.bzl"],
+)
+
+bzl_library(
+    name = "hosts",
+    srcs = ["hosts.bzl"],
+)
+
+bzl_library(
+    name = "hub_repo",
+    srcs = ["hub_repo.bzl"],
+    deps = [
+        ":families",
+        ":hosts",
+    ],
+)

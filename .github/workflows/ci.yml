@@ -1,0 +1,37 @@
+# Linux CI: the extension error fixtures first (they fail fast and need no
+# compiler archives), then every example workspace in all of its modes.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Bazelisk
+        run: |
+          if ! command -v bazel >/dev/null 2>&1; then
+            curl -fsSL -o /usr/local/bin/bazel \
+              https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-amd64
+            chmod +x /usr/local/bin/bazel
+          fi
+          bazel --version
+
+      - name: Cache the Bazel repository cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/bazel
+          key: bazel-${{ runner.os }}-${{ hashFiles('MODULE.bazel.lock', 'examples/*/MODULE.bazel.lock') }}
+          restore-keys: |
+            bazel-${{ runner.os }}-
+
+      - name: Extension error tests
+        run: tests/extension_errors_test.sh
+
+      - name: Example tests
+        run: tests/run_examples.sh

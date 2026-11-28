@@ -1,0 +1,16 @@
+module(
+    name = "fixture_lib",
+    version = "0.0.0",
+)
+
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+
+# A library module must not declare toolchains: only the root module may.
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+cc.archive(
+    name = "zig",
+    host = "linux-x86_64",
+    sha256 = "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
+    strip_prefix = "zig-x86_64-linux-0.17.1",
+    urls = ["https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz"],
+)

@@ -1,0 +1,129 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "platform_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+platform(
+    name = "linux_aarch64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+    ],
+)
+
+platform(
+    name = "macos_aarch64",
+    constraint_values = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:macos",
+    ],
+)
+
+platform(
+    name = "wasm32",
+    constraint_values = [
+        "@platforms//cpu:wasm32",
+        "@platforms//os:none",
+    ],
+)
+
+cc_library(
+    name = "greeting",
+    srcs = ["src/greeting.cc"],
+    hdrs = ["src/greeting.h"],
+)
+
+# Host (linux x86_64) — compile, link and run with zig, no host compiler.
+cc_test(
+    name = "hello_test",
+    srcs = ["src/hello_test.cc"],
+    deps = [":greeting"],
+)
+
+cc_test(
+    name = "hello_c_test",
+    srcs = ["src/hello.c"],
+)
+
+cc_test(
+    name = "compilation_mode_test",
+    srcs = ["src/compilation_mode_test.cc"],
+    env = {"MODE": "$(COMPILATION_MODE)"},
+)
+
+cc_binary(
+    name = "hello",
+    srcs = ["src/main.cc"],
+    deps = [":greeting"],
+)
+
+sh_test(
+    name = "static_cxx_runtime_test",
+    srcs = [CHECKS + ":no_dynamic_cxx_runtime.sh"],
+    args = ["$(rootpath :hello)"],
+    data = [":hello"],
+)
+
+sh_test(
+    name = "no_host_paths_test",
+    srcs = [CHECKS + ":no_host_paths.sh"],
+    args = ["$(rootpath :hello)"],
+    data = [":hello"],
+)
+
+# Cross targets, built in the same `bazel test //...` through platform_binary.
+platform_binary(
+    name = "hello_linux_aarch64",
+    binary = ":hello",
+    platform = ":linux_aarch64",
+)
+
+sh_test(
+    name = "linux_aarch64_elf_test",
+    srcs = [CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :hello_linux_aarch64)",
+        "183",
+    ],
+    data = [":hello_linux_aarch64"],
+)
+
+platform_binary(
+    name = "hello_macos_aarch64",
+    binary = ":hello",
+    platform = ":macos_aarch64",
+)
+
+sh_test(
+    name = "macos_aarch64_macho_test",
+    srcs = [CHECKS + ":macho_arm64.sh"],
+    args = ["$(rootpath :hello_macos_aarch64)"],
+    data = [":hello_macos_aarch64"],
+)
+
+# Freestanding wasm32: no libc, no entry point, one exported function.
+cc_binary(
+    name = "add_wasm",
+    srcs = ["src/add.c"],
+    linkopts = ["-Wl,--no-entry"],
+    target_compatible_with = ["@platforms//cpu:wasm32"],
+)
+
+platform_binary(
+    name = "add_wasm32",
+    binary = ":add_wasm",
+    platform = ":wasm32",
+)
+
+sh_test(
+    name = "wasm32_freestanding_test",
+    srcs = [CHECKS + ":wasm_module.sh"],
+    args = [
+        "$(rootpath :add_wasm32)",
+        "add",
+    ],
+    data = [":add_wasm32"],
+)
