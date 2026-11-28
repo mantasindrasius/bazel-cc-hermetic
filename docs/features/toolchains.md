@@ -61,6 +61,18 @@ and produces registered toolchains for any number of target platforms.
 - A gcc example: [`examples/gcc`](../../examples/gcc) — a linux x86_64
   binary built with a prefixed crosstool-NG gcc 14 whose sysroot (glibc
   2.27) ships inside the compiler archive.
+- A WASI example: [`examples/wasi`](../../examples/wasi) — C and C++ modules
+  built for `wasm32-wasip1` with wasi-sdk (a clang-family compiler) against
+  a separate wasi-sysroot archive, run by a pinned wasmtime in the tests.
+  The target needs three attributes on top of the sysroot: `include_dirs`
+  naming the libc++ include directory shipped inside the wasi-sdk archive
+  (`share/wasi-sysroot/include/wasm32-wasip1/noeh/c++/v1` — the sysroot's
+  own `include/c++/v1` anchor is deliberately empty and Bazel drops empty
+  directories from action sandboxes, so clang's WASI driver emits no C++
+  include path without it; see `docs/todo/2026-11-28-wasi-sysroot-cxx-include-anchor.md`),
+  `cxxopts = ["-fno-exceptions"]` (the noeh libc++ the driver links defines
+  no `__cxa_throw`), and `static_cxx_runtime = False` (WASI ships only
+  static libraries, so the family's `-static-libstdc++` is a no-op warning).
 
 ### Hermeticity
 
@@ -134,6 +146,12 @@ register_toolchains("@cc_toolchains//:all")
   glibc 2.27 inside the compiler archive, `NDEBUG` iff `opt`, no
   `libstdc++.so` in the binary's dynamic section (static C++ runtime), and
   no host path in the binary.
+- ✅ **Completed**: the WASI example `examples/wasi/` builds and all its
+  tests pass (`tests/run_examples.sh wasi`): a C module and a C++ module
+  (iostream, libc++ from the wasi-sysroot) built with wasi-sdk for
+  `wasm32-wasip1`, each run by wasmtime in the test printing its expected
+  line, and a module check that the output starts with `\0asm` v1 and
+  imports from `wasi_snapshot_preview1`.
 
 ### Hermeticity
 
@@ -150,9 +168,12 @@ register_toolchains("@cc_toolchains//:all")
   (`clang-llvmorg-24-init-17044-gc3223914-69`, 59 MB) for linux x86_64 and
   Chromium's Debian bullseye amd64 sysroot as its sysroot archive; the gcc
   example pins crosstool-NG gcc 14 from `tttapa/toolchains` 1.4.0
-  (`x-tools-x86_64-bionic-linux-gnu-gcc14.tar.xz`, 129 MB, tool prefix
+  (  `x-tools-x86_64-bionic-linux-gnu-gcc14.tar.xz`, 129 MB, tool prefix
   `x86_64-bionic-linux-gnu-`), whose bionic sysroot (glibc 2.27) and
-  `libstdc++.a` ship inside the compiler archive.
+  `libstdc++.a` ship inside the compiler archive; the WASI example pins
+  wasi-sdk 34 (`wasi-sdk-34.0-x86_64-linux.tar.gz`) and the matching
+  wasi-sysroot 34 as a separate sysroot archive (any host), plus wasmtime
+  v51.0.0 as a test-only tool.
 - Bazel 9, `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
 
 ## Related Documentation

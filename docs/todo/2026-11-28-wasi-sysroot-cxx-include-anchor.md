@@ -5,6 +5,7 @@
 **Touches:** `cc/private/hub_repo.bzl` (`_dir_args_lines`), `cc/private/archive_repo.bzl`, `cc/extensions.bzl` (`cc.target`), `examples/wasi/`
 **Consent:** n/a — future enhancement
 **Status:** Open
+**Progress:** 2026-11-28, PR #7 (stack `#bzlmod` 5/7) wrap — disposition: follow-up PR, off `main` after the stack lands. The fix touches only n3-owned `cc/` API surface (`_dir_args_lines` resolving against the sysroot archive, empty-directory survival in the archive fileset); no `#bzlmod` node plans a `cc/` change, and `examples/wasi` already works through target attributes.
 
 ## What is left
 
