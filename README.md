@@ -92,10 +92,13 @@ separate wasi-sysroot, run by wasmtime in the tests;
 [`examples/arduino_esp32`](examples/arduino_esp32) — a full Arduino ESP32
 sketch built with the xtensa ESP32 gcc and linked with the Arduino core
 and the ESP-IDF SDK libraries and linker scripts into a complete Xtensa
-ELF; [`examples/multi_toolchain`](examples/multi_toolchain) — zig, clang
+ELF, through `arduino_project` into a flashable image with `bazel run`
+serial-upload and OTA targets;
+[`examples/multi_toolchain`](examples/multi_toolchain) — zig, clang
 and wasi-sdk in one workspace, each binary naming its toolchain with
-`cc_target_binary`/`cc_target_test`, and one `cc_library` built by three
-of them.
+`cc_target_binary`/`cc_target_test`, one `cc_library` built by three of
+them and shared with the workspace's ESP32 sketch through
+`arduino_project`.
 
 ## The `cc` module extension
 
@@ -225,7 +228,8 @@ Bazel as `bazel --nohome_rc …`).
 - Feature: [`docs/features/toolchains.md`](docs/features/toolchains.md) —
   requirements and acceptance criteria for the toolchains capability
 - Feature: [`docs/features/arduino.md`](docs/features/arduino.md) —
-  the Arduino core generator (`board_gen`) and `arduino_library`
+  the Arduino core generator (`board_gen`), `arduino_library`, and the
+  firmware rules (`arduino_firmware`, `arduino_project`, serial upload, OTA)
 - Architecture: [`docs/architecture.md`](docs/architecture.md) — how an
   archive becomes a registered toolchain
 - History: [`docs/changelog/`](docs/changelog/) — one entry per wrapped PRD
