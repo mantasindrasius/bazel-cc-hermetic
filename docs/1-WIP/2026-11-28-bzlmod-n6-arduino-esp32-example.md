@@ -17,7 +17,7 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 3 ELF tests in `examples/arduino_esp32` + the `esp32_core.BUILD` stub, red (blocked on n2's stub and n4's gcc family, then on this node's core wiring) — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⛔ 2026-11-28 `/green #glm` Green — implement until every red test passes · 2/3 green @ `HEAD` (`sketch_elf_machine_test`, `sketch_entry_test`, both modes); `sketch_symbols_test` is unsatisfiable as written — see the halt note under this row
+- [wf 3] ⏳ `/green #glm` Green — implement until every red test passes · resumed: the developer chose a) fix the test (2026-11-28) — `tests/elf_symbols.sh` now reads `.symtab` and checks defined symbols; the test asserts `app_main`, `_Z5setupv`, `_Z4loopv`
   - [x] Stack rebased onto origin/pr-5-bzlmod (base rewritten 8176a4e → b5cc8bd) and published; ancestor-functionality gate passed — n4's gcc family with `tool_prefix` and n2's `platform_binary`/freestanding/extension core are real, no stubs left in `cc/`
   - [x] Red verified — failed inside this node's own `esp32_core.BUILD` stub (its empty `cc_library` cannot even load under Bazel 9 without a `load()`), not an environment failure
   - [x] Milestone 1: xtensa toolchain declared with the gcc family
@@ -148,7 +148,7 @@ After n4: gcc family with `tool_prefix`; no embedded example.
 ## Acceptance Tests
 
 - **sh_test**: the sketch ELF has `e_machine` = 94 (Xtensa) (`//:sketch_elf_machine_test`)
-- **sh_test**: the ELF defines `setup`, `loop` and `app_main` — the core and the sketch are linked together (`//:sketch_symbols_test`)
+- **sh_test**: the ELF's symbol table defines `app_main`, `_Z5setupv` (setup) and `_Z4loopv` (loop) — the core and the sketch are linked together (`//:sketch_symbols_test`)
 - **sh_test**: the ELF has an entry point inside the IRAM/flash ranges set by the linker scripts (non-zero `e_entry`) (`//:sketch_entry_test`)
 
 ## Technical Debt & Production Readiness
@@ -157,6 +157,7 @@ After n4: gcc family with `tool_prefix`; no embedded example.
 
 ## Decisions & Trade-offs
 
+- **Symbol test fixed after the green halt** (developer's answer to the ⛔, 2026-11-28): the red test grepped the ELF bytes for bare names, but `setup`/`loop` are C++ symbols (`_Z5setupv`, `_Z4loopv`) and GNU ld suffix-merges strings. `tests/elf_symbols.sh` now parses the ELF section headers and `.symtab` (POSIX `od`/`awk`) and requires each name to be defined.
 - **The core wiring is this node's green** (`esp32_core.BUILD`, owned here): sources `cores/esp32/**`, `variants/esp32`, `tools/sdk/include/**`, defines and link recipe from the core's `platform.txt` (`recipe.c.combine.pattern`, board "ESP32 Dev Module"), `tools/sdk/lib/*.a`, `tools/sdk/ld/*.ld`.
 - **Archives** are the ones the old `WORKSPACE` pinned (gcc 5.2.0 `96f5f6e7…`, core 1.0.6 `982da9aa…`); both reachable on GitHub on 2026-11-28.
 - **`@platforms//cpu:xtensa`** exists in platforms 1.1.0, so no example-local constraint is needed.
