@@ -16,6 +16,32 @@ platform(
     constraint_values = LINUX_X86_64,
 )
 
+# Selects between the two linux x86_64 clang toolchains: the Debian sysroot
+# with a dynamic C++ runtime (the default) and the gcc 14 sysroot with a static
+# one. Public: the generated toolchains in @cc_toolchains reference the values.
+constraint_setting(
+    name = "cxx_runtime",
+    default_constraint_value = ":dynamic_cxx_runtime",
+    visibility = ["//visibility:public"],
+)
+
+constraint_value(
+    name = "dynamic_cxx_runtime",
+    constraint_setting = ":cxx_runtime",
+    visibility = ["//visibility:public"],
+)
+
+constraint_value(
+    name = "static_cxx_runtime",
+    constraint_setting = ":cxx_runtime",
+    visibility = ["//visibility:public"],
+)
+
+platform(
+    name = "linux_x86_64_static",
+    constraint_values = LINUX_X86_64 + [":static_cxx_runtime"],
+)
+
 platform(
     name = "wasm32",
     constraint_values = [
@@ -101,4 +127,30 @@ sh_test(
         "62",
     ],
     data = [":hello_linux_x86_64"],
+)
+
+# clang with a static C++ runtime (libstdc++.a from the gcc 14 sysroot).
+platform_binary(
+    name = "hello_static",
+    binary = ":hello",
+    platform = ":linux_x86_64_static",
+)
+
+sh_test(
+    name = "static_cxx_runtime_test",
+    srcs = [CHECKS + ":no_dynamic_cxx_runtime.sh"],
+    args = ["$(rootpath :hello_static)"],
+    data = [":hello_static"],
+    target_compatible_with = LINUX_X86_64,
+)
+
+sh_test(
+    name = "hello_static_test",
+    srcs = ["tests/run_prints.sh"],
+    args = [
+        "$(rootpath :hello_static)",
+        "'Hello, world'",
+    ],
+    data = [":hello_static"],
+    target_compatible_with = LINUX_X86_64,
 )

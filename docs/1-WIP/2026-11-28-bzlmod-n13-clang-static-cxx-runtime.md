@@ -13,10 +13,10 @@
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — `tests/run_examples.sh clang` green on main before the red edits
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · static target + 2 failing tests (commit 2)
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: the gcc 14 archive and the `linux_x86_64_static` target resolve
   - [ ] Milestone 2: `hello_static` links statically against libstdc++; tests green; todo record deleted
@@ -36,7 +36,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 ## Stack Context
 
 **Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **13 of 13** · #pending
-**Branch**: `pr-13-bzlmod` · **Base**: `pr-12-bzlmod`
+**Branch**: `pr-13-bzlmod` · **Base**: `pr-12-bzlmod` (restacked after #11 and #12 landed)
 **Successor**: `none — top of stack`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
 **Workflow**: preset `feature` · planned by `/plan-pr-stack` (run by `/yolo-pr-stack #glm`) · pass-2 = stubs + failing acceptance tests (`/plan-red` steps 7–9) — the rows themselves are this changeset's `## Workflow`
@@ -129,7 +129,9 @@ In: `examples/clang` static target and test, the gcc 14 archive reused, any rend
 
 **Method:** V1-fail→pass
 **Command:** `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh clang`
-**Before:** recorded in commit 2 (red).
+**Before:** (commit 2, red) `tests/run_examples.sh clang` → exit 1. Toolchain resolution selects `@cc_toolchains//:linux_x86_64_static_linux_x86_64` for `//:linux_x86_64_static`, and the compile fails: `src/main.cc:1:10: fatal error: 'iostream' file not found` — the libstdc++ headers (`x86_64-bionic-linux-gnu/include/c++/14.4.0`) and gcc's runtime objects (`lib/gcc/x86_64-bionic-linux-gnu/14.4.0`) sit next to the sysroot, outside it. The dynamic tests (`//:hello_test`, `//:sysroot_glibc_version_test`, `//:no_host_paths_test`, `//:linux_x86_64_elf_test`) still pass.
+
+Layout facts for green (the archive as `examples/gcc` extracts it, `x-tools/x86_64-bionic-linux-gnu/`): `x86_64-bionic-linux-gnu/sysroot/lib/libstdc++.a` (in the sysroot), `x86_64-bionic-linux-gnu/include/c++/14.4.0/` (headers), `lib/gcc/x86_64-bionic-linux-gnu/14.4.0/` (crtbegin.o, libgcc.a). The red declares `gcc14_sysroot` with the sysroot strip prefix; green may change the archive declaration(s) — same URL and sha256 only.
 **After:** `//:static_cxx_runtime_test` and every existing clang test pass.
 
 ## Testing Plan
