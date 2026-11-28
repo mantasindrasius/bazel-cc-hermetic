@@ -17,9 +17,9 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · `ci-macos.yml` job + macOS archives + `//:linux_x86_64_elf_test` (clang), red on the macOS runner — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: macOS archives in zig, clang, wasi examples
-  - [ ] Milestone 2: macOS CI job
+- [wf 3] ⏳ 2026-11-28 `/green #glm` Green — implement until every red test passes ·
+  - [x] Milestone 1: macOS archives in zig, clang, wasi examples — landed in the Red commits (`2d4ad04`), proven on CI
+  - [x] Milestone 2: macOS CI job — `.github/workflows/ci-macos.yml`, landed in the Red commits (`305d385`'s parent)
   - [ ] Milestone 3: CI green on macOS and Linux
   - [ ] Acceptance: CI `example (zig, macos-latest)`, `example (clang, macos-latest)`, `example (wasi, macos-latest)`
   - [ ] Acceptance: `examples/clang` `//:linux_x86_64_elf_test` on both hosts
@@ -36,9 +36,9 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **7 of 7** · [#9](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/9)
+**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **7 of 8** · [#9](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/9)
 **Branch**: `pr-7-bzlmod` · **Base**: `pr-6-bzlmod`
-**Successor**: `none — top of stack`. This PR's own GitHub URL is recorded here after submit.
+**Successor**: `pr-8-bzlmod` ([#10](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/10)). This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
 **Workflow**: preset `feature` · planned by `/plan-pr-stack` (run by `/yolo-pr-stack #glm`) · pass-2 = stubs + failing acceptance tests (`/plan-red` steps 7–9) — the rows themselves are this changeset's `## Workflow`
 

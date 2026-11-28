@@ -9,6 +9,23 @@ WASI = [
     "@platforms//os:wasi",
 ]
 
+# wasmtime is a host tool: the macOS host runs the macOS (aarch64) build, the
+# Linux host the x86_64 one. Only the selected archive is ever fetched.
+WASMTIME_DATA = select({
+    ":macos_host": ["@wasmtime_macos//:wasmtime"],
+    "//conditions:default": ["@wasmtime//:wasmtime"],
+})
+
+WASMTIME_ARG = select({
+    ":macos_host": ["$(rootpath @wasmtime_macos//:wasmtime)"],
+    "//conditions:default": ["$(rootpath @wasmtime//:wasmtime)"],
+})
+
+config_setting(
+    name = "macos_host",
+    constraint_values = ["@platforms//os:macos"],
+)
+
 platform(
     name = "wasm32_wasip1",
     constraint_values = WASI,
@@ -41,29 +58,25 @@ platform_binary(
 sh_test(
     name = "hello_c_wasi_test",
     srcs = ["tests/run_wasm.sh"],
-    args = [
-        "$(rootpath @wasmtime//:wasmtime)",
+    args = WASMTIME_ARG + [
         "$(rootpath :hello_c_wasm)",
         "'Hello, WASI'",
     ],
     data = [
         ":hello_c_wasm",
-        "@wasmtime",
-    ],
+    ] + WASMTIME_DATA,
 )
 
 sh_test(
     name = "hello_cxx_wasi_test",
     srcs = ["tests/run_wasm.sh"],
-    args = [
-        "$(rootpath @wasmtime//:wasmtime)",
+    args = WASMTIME_ARG + [
         "$(rootpath :hello_cxx_wasm)",
         "'Hello, WASI C++'",
     ],
     data = [
         ":hello_cxx_wasm",
-        "@wasmtime",
-    ],
+    ] + WASMTIME_DATA,
 )
 
 sh_test(

@@ -24,10 +24,13 @@ platform(
     ],
 )
 
+# Only the linux x86_64 toolchain exists here: on other hosts (macOS) the
+# target is incompatible and skipped, as the design says (no Apple SDK).
 cc_library(
     name = "greeting",
     srcs = ["src/greeting.cc"],
     hdrs = ["src/greeting.h"],
+    target_compatible_with = LINUX_X86_64,
 )
 
 # Linux x86_64 with the Debian sysroot. Incompatible (skipped) on other hosts.
