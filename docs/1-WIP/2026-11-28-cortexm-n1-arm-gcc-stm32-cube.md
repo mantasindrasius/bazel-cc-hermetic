@@ -17,13 +17,13 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · red commit
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: compiler archives, target and vendor BUILD files; `//:firmware` links
-  - [ ] Milestone 2: `main.c` prints the line on USART1 (HSI, LL drivers)
-  - [ ] Milestone 3: QEMU and Renode runners green; CI green on Linux and macOS
-  - [ ] Acceptance: `//:firmware_qemu_uart_test`
-  - [ ] Acceptance: `//:firmware_renode_uart_test`
-  - [ ] Acceptance: ELF tests
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 5/5 green @ <sha>
+  - [x] Milestone 1: compiler archives, target and vendor BUILD files; `//:firmware` links
+  - [x] Milestone 2: `main.c` prints the line on USART1 (HSI, LL drivers)
+  - [x] Milestone 3: QEMU and Renode runners green; CI green on Linux and macOS (the runners green locally; the CI part only the PR's `example (stm32_cube, …)` checks can prove — pending when green closed)
+  - [x] Acceptance: `//:firmware_qemu_uart_test`
+  - [x] Acceptance: `//:firmware_renode_uart_test`
+  - [x] Acceptance: ELF tests
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — Cortex-M targets and emulator tests
@@ -73,12 +73,12 @@ Real dependency edges, as opposed to the branch line:
 
 Cross-check (`/plan-pr-stack` Step 2b) of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on `main` (`e156f0e`):
 
-| Record | Verdict |
-|---|---|
-| `docs/todo/2026-11-28-{clang-static-cxx-runtime-untested,macos-x86-64-hosts-untested,wasi-sysroot-cxx-include-anchor}.md` | not related — `cc/` clang, macOS x86_64 and wasi; being closed by `#bzlmod` n11–n13 (#20–#22) |
-| `docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md` | **relevant, settled** — a relocated gcc may resolve its install prefix absolutely; the `{archive_root}` placeholder in `cc.compiler(env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"})` is the decided fix, and the xPack gcc 15 starts with the same `env` as `examples/esp_idf` |
-| `docs/deferred-answers/2026-11-28-home-bazelrc-config-coder.md` | machine note — run Bazel as `bazel --nohome_rc` here |
-| other `docs/deferred-answers/*` | not related — clang, zig, the x86_64 gcc source, ESP-IDF generation, query wildcard, static C++ runtime |
+| Record | Verdict | Outcome |
+|---|---|---|
+| `docs/todo/2026-11-28-{clang-static-cxx-runtime-untested,macos-x86-64-hosts-untested,wasi-sysroot-cxx-include-anchor}.md` | not related — `cc/` clang, macOS x86_64 and wasi; being closed by `#bzlmod` n11–n13 (#20–#22) | ➖ **Unchanged** — this change stayed inside `examples/stm32_cube` and `tests/checks`; records untouched |
+| `docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md` | **relevant, settled** — a relocated gcc may resolve its install prefix absolutely; the `{archive_root}` placeholder in `cc.compiler(env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"})` is the decided fix, and the xPack gcc 15 starts with the same `env` as `examples/esp_idf` | ✅ **Applied** — `examples/stm32_cube/MODULE.bazel` (the `arm_gcc` `cc.compiler` tag) sets `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}` exactly as the settled answer decides; the record itself stays as written |
+| `docs/deferred-answers/2026-11-28-home-bazelrc-config-coder.md` | machine note — run Bazel as `bazel --nohome_rc` here | ➖ **Followed** — every local Bazel run in this green phase used `--nohome_rc` (`BAZEL_STARTUP_OPTS=--nohome_rc` for the example script) |
+| other `docs/deferred-answers/*` | not related — clang, zig, the x86_64 gcc source, ESP-IDF generation, query wildcard, static C++ runtime | ➖ **Unchanged** — none touched |
 | `docs/code-issues/` | empty |
 
 No restructure prerequisite.
