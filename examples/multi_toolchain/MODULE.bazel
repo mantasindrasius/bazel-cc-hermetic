@@ -119,7 +119,7 @@ cc.target(
     name = "wasm32_wasip1",
     compiler = "wasi_sdk",
     cxxopts = ["-fno-exceptions"],
-    include_dirs = ["share/wasi-sysroot/include/wasm32-wasip1/noeh/c++/v1"],
+    sysroot_include_dirs = ["include/wasm32-wasip1/noeh/c++/v1"],
     static_cxx_runtime = False,
     sysroot = "wasi_sysroot",
     target_compatible_with = [
@@ -181,7 +181,7 @@ cc.target(
     triple = "xtensa-esp32-elf",
 )
 
-use_repo(cc, "cc_toolchains")
+use_repo(cc, "cc_archive_wasi_sysroot_any", "cc_toolchains")
 
 register_toolchains("@cc_toolchains//:all")
 
