@@ -1,0 +1,133 @@
+# Architecture
+
+How `bazel_cc_hermetic` works inside: the module extension, the generated
+repositories, the hub, the compiler families and the launchers, and the
+hermeticity design. The consumer-facing API is documented in
+[`README.md`](README.md) and [`docs/features/toolchains.md`](docs/features/toolchains.md).
+
+## The `cc` module extension
+
+`cc/extensions.bzl` defines the `cc` module extension with three tag classes:
+`archive`, `compiler` and `target`. Its implementation:
+
+1. Rejects tags from any non-root module (`mod.is_root` check) — toolchain
+   declarations belong to the consuming workspace, not to a dependency.
+2. Collects and validates the tags (`_collect_archives`,
+   `_collect_compilers`, `_collect_targets`): every archive must carry a
+   `sha256`, names must be unique per `(name, host)` / per compiler / per
+   target, references must resolve (compiler → archive, target → compiler,
+   sysroot → archive), tool-role overrides must exist in the family table,
+   and every `fail()` message names the offending tag.
+3. Generates one repository per `(archive, host)` variant via the
+   `cc_archive` repository rule (`cc/private/archive_repo.bzl`), which
+   downloads the pinned archive and exports its tool files.
+4. Generates the hub repository `@cc_toolchains` (`cc/private/hub_repo.bzl`)
+   whose `BUILD` file is rendered from the validated tag model.
+
+The extension declares `reproducible = True` in its metadata.
+
+## Generated repositories
+
+One `cc_archive` repository per `(archive, host)`:
+
+- downloads the archive with `urls` + `sha256` (+ optional `strip_prefix`,
+  `type`) — a hermetic, checksum-pinned download;
+- exports `:all_files` plus one target per tool role (the binary, or the
+  launcher script when the family runs a subcommand), `:compiler_files` and
+  `:toolchain_root`/`:root` (the archive root, used for include/library
+  allowlists and sysroots).
+
+Repo names are `cc_archive_<archive><hostsuffix>`, where the host suffix comes
+from `cc/private/hosts.bzl` (`_linux_x86_64`, …, or `_any` for `host = ""`).
+Code never hardcodes `external/<repo>/…` paths; everything crosses repository
+boundaries as `Label`s.
+
+## The hub: `@cc_toolchains`
+
+`cc/private/hub_repo.bzl` renders the hub's `BUILD` file with the rules_cc
+rule-based API, all targets in sorted order for a stable generated file:
+
+- one `cc_tool` per `(compiler, host, tool role)`: its `src` lives in the
+  archive repository of that host variant, with the archive's
+  `allowlist_include_directories`. Toolchain resolution picks the host
+  variant, so only the archive for the current host ever downloads;
+- one `cc_tool_map` per `(compiler, host)`, mapping the rules_cc action sets
+  (`c_compile` + assembly → `cc`, the C++ compile/link sets → `cxx`,
+  `ar_actions` → `ar`; disjoint by design);
+- per-target `cc_args` that are pure strings: `-target <triple>`, the
+  freestanding `-nostdlib -fno-sanitize=undefined`, and the consumer's
+  `copts`/`cxxopts`/`linkopts`;
+- per-`(target, host)` `cc_args` that point into a host's archive: include
+  and library directories as `subdirectory()` + formatted `-isystem`/`-L`
+  args, and a `cc_sysroot` when the target declares a sysroot archive;
+- shared compilation-mode `cc_args` selected on `--compilation_mode`:
+  `fastbuild` adds nothing, `dbg` adds `-g -O0`, `opt` adds
+  `-O2 -DNDEBUG -ffunction-sections -fdata-sections` and `-Wl,--gc-sections`
+  at link;
+- one `cc_toolchain` + `toolchain()` per `(target, host)`, with
+  `exec_compatible_with` from the host table and `target_compatible_with`
+  from the target.
+
+The toolchain enables the
+`experimental_replace_legacy_action_config_features` flag, so the rule-based
+args replace Bazel's legacy action-config features instead of stacking on
+them — the generated toolchain, not the legacy feature set, decides the
+flags. The static C++ runtime needs no generated flags: the zig family links
+its libc++ statically by default, and the legacy `static_libgcc` behaviour
+is covered by the replacement args.
+
+## Families and the launcher
+
+`cc/private/families.bzl` holds one table per compiler family — the default
+tool path per role, the subcommand each tool runs, the environment lines
+every launcher exports, and optional per-role shell preambles. Only the
+`zig` family is defined so far; the clang and gcc families arrive with their
+own nodes of the stack.
+
+The zig family runs `zig cc` / `zig c++` / `zig ar` through a generated POSIX
+`sh` launcher per tool (written by `cc_archive` into the archive repository).
+The launcher:
+
+- sets `ZIG_LOCAL_CACHE_DIR`/`ZIG_GLOBAL_CACHE_DIR` to
+  `${TMPDIR:-/tmp}/zig-cache` — zig needs a writable cache, and outside the
+  sandbox is the same choice hermetic_cc_toolchain makes (zig creates the
+  directory itself);
+- sets `ZIG_LIB_DIR` relative to the launcher itself
+  (`$(dirname "$0")/lib`), so the include paths zig emits stay
+  exec-root-relative and Bazel can match them against the archive's
+  allowlisted directories;
+- `exec`s the zig binary with the role's subcommand and the arguments.
+
+Two incompatibilities between zig and Bazel's legacy features are normalized
+in the launcher's per-role preambles, so the generated `cc_args` stay plain:
+
+- **`ar` flag normalization** — zig's archiver only understands llvm-ar
+  style flags (`rcsD <archive> <objects>`), while Bazel passes
+  llvm-libtool-darwin style flags (`-D -no_warning_for_no_symbols -static -o
+  <archive>`) for apple targets. The `ar` preamble rewrites the latter into
+  `rcsD` form.
+- **Dropping `-pie`** — Bazel's force-PIC feature passes `-pie`/`-Wl,-pie`
+  at link, which zig's driver rejects as unsupported linker args; the `cxx`
+  preamble filters them out.
+
+## `platform_binary`
+
+`cc/defs.bzl` defines `platform_binary(name, binary, platform)`: a rule whose
+`binary` attribute carries a transition on `//command_line_option:platforms`
+(inputs are kept, only the platforms change), so the binary builds for the
+given `platform()` in the same build as the host targets. Bazel requires an
+executable rule to produce its own executable, so the rule emits a **symlink**
+to the transitioned binary's executable as its own executable output and
+forwards the binary's files and runfiles; `bazel run` can execute it and
+byte-level checks read the produced bytes through it.
+
+## Test infrastructure
+
+- `tests/run_examples.sh` runs `bazel test //...` in each example workspace
+  (one per argument, all without) in the default mode and in `-c opt`, then
+  `bazel build --force_pic //...`; it takes extra Bazel startup options from
+  `BAZEL_STARTUP_OPTS`.
+- `tests/extension_errors_test.sh` runs `bazel mod graph` in each fixture
+  under `tests/fixtures/` and asserts the expected `fail()` message.
+- `tests/checks/*.sh` are shared byte-level checks (`od`/`grep -a`, portable
+  to macOS) of produced binaries, exported as `sh_test`s for every example.

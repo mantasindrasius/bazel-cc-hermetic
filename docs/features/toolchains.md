@@ -1,0 +1,131 @@
+# Toolchains
+
+## Overview
+
+The `cc` module extension turns compiler archives declared in a consumer's
+`MODULE.bazel` into hermetic, registered C++ toolchains. A consumer declares
+compiler archives (each pinned by checksum), the compilers that use them and
+the target platforms to build for; the extension generates one rule-based
+toolchain ([rules_cc](https://github.com/bazelbuild/rules_cc) 0.2.x
+rule-based API) per `(target, host)` and registers it. `cc_library`,
+`cc_binary` and `cc_test` then build with no host compiler, headers or libc
+present — cross targets included, in the same build as host targets, through
+the `platform_binary` rule.
+
+## Technical Context
+
+### Problem Statement
+
+A Bazel module that needs a specific C/C++ compiler (clang, gcc, zig, an
+Arduino/ESP32 gcc, wasi-sdk, …) either relies on the host toolchain — which
+breaks hermeticity and reproducibility — or hand-writes a toolchain per
+compiler and platform. There was no single API that takes a compiler archive
+and produces registered toolchains for any number of target platforms.
+
+### Target Consumers
+
+- **Bazel module authors** who need reproducible C/C++ builds regardless of
+  what is installed on the machine.
+- **Cross-compiling projects** (firmware, embedded, wasm) that build for
+  several target platforms in one build.
+- **Integration point**: the consumer's `MODULE.bazel` (the `cc` extension
+  tags), `BUILD` files (`platform_binary`), and `.bazelrc`
+  (`BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1`).
+
+## Requirements
+
+### Core Capabilities
+
+- Declare compiler and sysroot archives with URLs and a pinned `sha256`.
+- Declare compilers that point at an archive and a family, with per-role tool
+  overrides and environment.
+- Declare targets (triple, constraints, flags, sysroot, freestanding, static
+  C++ runtime) and get one registered toolchain per `(target, host)`.
+- Toolchain selection is lazy per host: only the archive variant for the
+  current host downloads.
+- Build a target's binary for another platform in the same build with
+  `platform_binary`.
+- Invalid declarations (non-root use, unknown archive/compiler/sysroot,
+  duplicate names, unpinned archives) fail at module resolution with a
+  message naming the problem.
+
+### Developer Experience
+
+- Clear attribute names and validation errors that name the offending tag.
+- A minimal working example: [`examples/zig`](../../examples/zig) — host
+  builds, cross builds (linux aarch64, macOS aarch64), freestanding wasm32,
+  compilation modes and a static C++ runtime, with no host compiler.
+
+### Hermeticity
+
+- The generated toolchains run only binaries from the declared archives —
+  never the host compiler, host headers or host libc. Consumers set
+  `--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1` so Bazel never detects a
+  host toolchain.
+- Compiler include/library paths point only into the downloaded archive.
+
+## API
+
+The full API reference with examples lives in [`README.md`](../../README.md)
+(§ The `cc` module extension, § Families, § Toolchain features,
+§ `platform_binary`). In short:
+
+- `cc.archive(name, host, urls, sha256, strip_prefix, type)` — one archive
+  download per `(name, host)`; `host` ∈ `linux-x86_64`, `linux-aarch64`,
+  `macos-x86_64`, `macos-aarch64`, or `""` (any host).
+- `cc.compiler(name, archive, family, tools, env)` — a compiler over an
+  archive; `family` sets the default tools and flags (currently `zig`).
+- `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts,
+  cxxopts, linkopts, include_dirs, lib_dirs, freestanding,
+  static_cxx_runtime)` — one toolchain per `(target, host of its compiler)`.
+- `platform_binary(name, binary, platform)` — builds `binary` for `platform`
+  via a transition on `--platforms`, executable when the input is.
+
+## Integration Example
+
+```starlark
+# MODULE.bazel — a minimal consumer
+bazel_dep(name = "bazel_cc_hermetic", version = "0.1.0")
+
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+cc.archive(name = "zig", host = "linux-x86_64",
+           urls = ["https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz"],
+           sha256 = "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
+           strip_prefix = "zig-x86_64-linux-0.17.1")
+cc.compiler(name = "zig", archive = "zig", family = "zig")
+cc.target(name = "linux_x86_64", compiler = "zig",
+          triple = "x86_64-linux-gnu.2.28",
+          target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"])
+use_repo(cc, "cc_toolchains")
+register_toolchains("@cc_toolchains//:all")
+```
+
+## Acceptance Criteria
+
+### Functional
+
+- ✅ **Completed**: the example `examples/zig/` builds and all its tests pass
+  (`tests/run_examples.sh zig`: host `cc_test`s, cross builds for linux
+  aarch64 and macOS aarch64 through `platform_binary`, freestanding wasm32,
+  compilation modes, static C++ runtime).
+- ✅ **Completed**: a non-root module using `cc` tags fails with a message
+  containing `only the root module` (fixture `tests/fixtures/non_root_module`).
+- ✅ **Completed**: a compiler naming a missing archive fails with a message
+  naming the archive (fixture `tests/fixtures/unknown_archive`).
+
+### Hermeticity
+
+- ✅ **Completed**: a built binary names no host path (`/usr/include`,
+  `/usr/lib/gcc`, `/usr/lib/x86_64-linux-gnu`) — `//:no_host_paths_test`.
+- ✅ **Completed**: the host test binary names no `libstdc++.so`/`libc++.so`
+  in its dynamic section — `//:static_cxx_runtime_test`.
+
+## Dependencies
+
+- Compiler archives, pinned by `sha256` per `(archive, host)`. The zig family
+  currently pins zig 0.17.1 for linux x86_64 in the example.
+- Bazel 9, `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
+
+## Related Documentation
+
+- [Architecture](../architecture.md) — how an archive becomes a registered toolchain

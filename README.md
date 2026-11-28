@@ -168,6 +168,12 @@ tests/extension_errors_test.sh       # the tag-validation fixtures
 
 On a machine whose `~/.bazelrc` sets options that must not leak into these
 builds, pass `BAZEL_STARTUP_OPTS=--nohome_rc` to the two scripts (and run
-Bazel as `bazel --nohome_rc …`). See
-[`.agents/`](.agents/README.md) for assistant guidance and
-`docs/` for the design and architecture notes.
+Bazel as `bazel --nohome_rc …`).
+
+## Documentation
+
+- Feature: [`docs/features/toolchains.md`](docs/features/toolchains.md) —
+  requirements and acceptance criteria for the toolchains capability
+- Architecture: [`docs/architecture.md`](docs/architecture.md) — how an
+  archive becomes a registered toolchain
+- History: [`docs/changelog/`](docs/changelog/) — one entry per wrapped PRD
