@@ -4,7 +4,7 @@
 **Source:** `docs/1-WIP/2026-11-28-cortexm-n3-nrf52-zephyr.md` (PR #26, stack `#cortexm` node 3/3)
 **Asked by:** `/plan-pr-stack` pass 2 of n3 — planning fork, claude-opus-5-5
 **Touches:** `examples/nrf52_zephyr/**`, the `#cortexm` stack shape
-**Status:** Awaiting supervisor
+**Status:** Answered by the developer
 
 ## Question
 
@@ -45,3 +45,12 @@ option: under b) they move to `#zephyr` n2/n3 unchanged.
 
 - **a)**: nothing to undo — n3's green implements the whole route.
 - **b)**: re-plan with `/plan-pr-stack` (`#zephyr`); close or retitle PR #26.
+
+## Developer answer
+
+**Decision:** keep Zephyr as `#cortexm` n3 (PR #26) — not a separate `#zephyr` stack, not dropped.
+**Answered by:** the developer, 2026-11-28, through the `/yolo-pr-stack` orchestrator.
+
+Consequences for green: n3 owns the three hermetic tools (cmake, ninja, Python with a pip lock)
+and the exporter, inside this PR. Each new archive is pinned with sha256 and uses a release at
+least two weeks old. The node stays complexity 5, and it lands after n2.
