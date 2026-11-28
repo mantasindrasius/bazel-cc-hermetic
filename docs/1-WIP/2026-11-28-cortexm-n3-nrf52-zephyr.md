@@ -13,10 +13,10 @@
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7)
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · red commit
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: hermetic cmake, ninja and Python for the generator; Zephyr configures for `nrf52840dk/nrf52840`
   - [ ] Milestone 2: the export — compile commands → `zephyr.generated.BUILD`, generated headers → `generated/`; single-pass link with `CONFIG_ISR_TABLES_LOCAL_DECLARATION`
@@ -36,7 +36,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Cortex-M examples: STM32 and nRF52 native stacks with emulator runs · slug **`#cortexm`** — this PR is **3 of 3** · #pending
+**Stack**: Cortex-M examples: STM32 and nRF52 native stacks with emulator runs · slug **`#cortexm`** — this PR is **3 of 3** · #26
 **Branch**: `pr-3-cortexm` · **Base**: `pr-2-cortexm`
 **Successor**: `none — top of stack`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -135,6 +135,18 @@ In: the generator, the checked-in output, one app, the Renode test. Out: west, s
 **Command:** `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh nrf52_zephyr`
 **Before:** red commit: the generator stub exits `not implemented`; every test fails.
 **After:** all tests pass on Linux.
+
+### Red evidence (2026-11-28, pass 2)
+
+`bazel --nohome_rc test //... --keep_going` in `examples/nrf52_zephyr` on linux-x86_64:
+
+| Test | Red result | Why |
+|---|---|---|
+| `//:generated_up_to_date_test` | FAILED — `zephyr_gen: not implemented` | the generator is a stub |
+| `//:app_elf_machine_test`, `//:app_vectors_test`, `//:app_renode_uart_test` | not built — loading `@zephyr` fails: `zephyr.generated.BUILD is not generated yet: run bazel run //:zephyr_gen` | the checked-in export is a placeholder `fail()` |
+
+The Zephyr v4.4.2 archive fetches and its sha256 verifies. The module archives' sha256 were taken by streaming.
+**Open scope question** for the supervisor: `docs/deferred-answers/2026-11-28-cortexm-n3-zephyr-scope.md` (recommended: a `#zephyr` stack of its own). Do not start this node's `[G]` before it is answered.
 
 ## Testing Plan
 

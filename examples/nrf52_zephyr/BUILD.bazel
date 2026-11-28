@@ -1,0 +1,129 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "platform_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+NRF52840 = [
+    "@platforms//cpu:armv7e-mf",
+    "@platforms//os:none",
+]
+
+LINE = "Hello World! nrf52840dk/nrf52840"
+
+exports_files(["zephyr.generated.BUILD"])
+
+platform(
+    name = "nrf52840",
+    constraint_values = NRF52840,
+)
+
+# `bazel run //:zephyr_gen` configures Zephyr v4.4.2 for nrf52840dk/nrf52840 with app/prj.conf,
+# and writes zephyr.generated.BUILD (sources, defines, flags) and generated/ (autoconf.h,
+# devicetree_generated.h, syscall headers, offsets.h, linker.cmd). Both are checked in.
+sh_binary(
+    name = "zephyr_gen",
+    srcs = ["tools/zephyr_gen.sh"],
+)
+
+sh_test(
+    name = "generated_up_to_date_test",
+    srcs = ["tools/zephyr_gen.sh"],
+    args = ["--check"],
+    data = [
+        "zephyr.generated.BUILD",
+    ] + glob(["generated/**"], allow_empty = True),
+)
+
+# The app: Zephyr's hello_world on the kernel the generated BUILD file describes.
+cc_binary(
+    name = "app",
+    srcs = ["app/src/main.c"],
+    target_compatible_with = NRF52840,
+    deps = ["@zephyr//:zephyr"],
+)
+
+platform_binary(
+    name = "app_nrf52840",
+    binary = ":app",
+    platform = ":nrf52840",
+)
+
+sh_test(
+    name = "app_elf_machine_test",
+    srcs = [CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :app_nrf52840)",
+        "40",
+    ],
+    data = [":app_nrf52840"],
+)
+
+sh_test(
+    name = "app_vectors_test",
+    srcs = [CHECKS + ":elf_cortexm_vectors.sh"],
+    args = [
+        "$(rootpath :app_nrf52840)",
+        "0x00000000",
+        "0x20000000",
+        "0x20040000",
+    ],
+    data = [":app_nrf52840"],
+)
+
+# The emulators are test tools: the test is built for the host, so these selects read the host.
+config_setting(
+    name = "host_linux_x86_64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+config_setting(
+    name = "host_linux_aarch64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+alias(
+    name = "renode",
+    actual = select({
+        ":host_linux_x86_64": "@renode_linux_x86_64//:renode",
+        ":host_linux_aarch64": "@renode_linux_aarch64//:renode",
+    }),
+)
+
+alias(
+    name = "renode_files",
+    actual = select({
+        ":host_linux_x86_64": "@renode_linux_x86_64//:files",
+        ":host_linux_aarch64": "@renode_linux_aarch64//:files",
+    }),
+)
+
+# Renode's nrf52840 platform: Zephyr's console is uart0 on nrf52840dk. Linux hosts only.
+sh_test(
+    name = "app_renode_uart_test",
+    srcs = ["tests/uart_run.sh"],
+    args = [
+        "renode",
+        "$(rootpath :renode)",
+        "$(rootpath :app_nrf52840)",
+        "platforms/cpus/nrf52840.repl:sysbus.uart0",
+        "'%s'" % LINE,
+    ],
+    data = [
+        ":app_nrf52840",
+        ":renode",
+        ":renode_files",
+    ],
+    target_compatible_with = select({
+        ":host_linux_x86_64": [],
+        ":host_linux_aarch64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
