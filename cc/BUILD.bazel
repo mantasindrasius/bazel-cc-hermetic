@@ -1,3 +1,5 @@
+"""The public `cc` package: the module extension and the public rules."""
+
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 
 package(default_visibility = ["//visibility:public"])
@@ -10,6 +12,12 @@ exports_files([
 bzl_library(
     name = "extensions",
     srcs = ["extensions.bzl"],
+    deps = [
+        "//cc/private:archive_repo",
+        "//cc/private:families",
+        "//cc/private:hosts",
+        "//cc/private:hub_repo",
+    ],
 )
 
 bzl_library(

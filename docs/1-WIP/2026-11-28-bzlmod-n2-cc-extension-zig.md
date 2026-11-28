@@ -18,7 +18,7 @@
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: `cc.archive`/`cc.compiler`/`cc.target` tags with validation (root only, names, hosts, duplicates)
+  - [x] Milestone 1: `cc.archive`/`cc.compiler`/`cc.target` tags with validation (root only, names, hosts, duplicates)
   - [ ] Milestone 2: archive repo rule per `(archive, host)`; hub `@cc_toolchains` with `toolchain()` per `(target, host)`
   - [ ] Milestone 3: rule-based generation (`cc_tool`, `cc_tool_map`, `cc_args`, `cc_toolchain`) + shared features (modes, PIC, static runtime, freestanding)
   - [ ] Milestone 4: zig family + POSIX `sh` launcher

@@ -1,6 +1,17 @@
-"""The `cc` module extension: compiler archives and targets in, registered C++ toolchains out."""
+"""The `cc` module extension: compiler archives and targets in, registered C++ toolchains out.
 
-HOSTS = ["linux-x86_64", "linux-aarch64", "macos-x86_64", "macos-aarch64"]
+Declare archives, compilers and targets in the root module's `MODULE.bazel`,
+then `use_repo(cc, "cc_toolchains")` and
+`register_toolchains("@cc_toolchains//:all")`. One repository is generated per
+`(archive, host)` and one hub repository `@cc_toolchains` per extension, with
+one registered toolchain per `(target, host of its compiler)`; see
+`cc/private/hub_repo.bzl`. Only the root module may declare tags.
+"""
+
+load("//cc/private:archive_repo.bzl", "cc_archive")
+load("//cc/private:families.bzl", "FAMILIES", "family")
+load("//cc/private:hosts.bzl", "HOSTS", "host_label", "host_repo_suffix")
+load("//cc/private:hub_repo.bzl", "cc_toolchains_hub", "hub_build_file")
 
 _archive = tag_class(
     doc = "A compiler or sysroot archive. Same `name` with a different `host` declares a host variant; `host = \"\"` means any host.",
@@ -43,8 +54,151 @@ _target = tag_class(
     },
 )
 
+def _declared_archives(archives):
+    return ", ".join(sorted(archives.keys()))
+
+def _collect_archives(modules):
+    archives = {}
+    for mod in modules:
+        for tag in mod.tags.archive:
+            if not tag.sha256:
+                fail("cc: archive '{}' must be pinned with sha256".format(tag.name))
+            variants = archives.setdefault(tag.name, {})
+            if tag.host in variants:
+                fail("cc: archive '{}' is declared twice for host '{}'".format(tag.name, host_label(tag.host)))
+            variants[tag.host] = struct(
+                urls = tag.urls,
+                sha256 = tag.sha256,
+                strip_prefix = tag.strip_prefix,
+                type = tag.type,
+            )
+    return archives
+
+def _collect_compilers(modules, archives):
+    compilers = {}
+    for mod in modules:
+        for tag in mod.tags.compiler:
+            if tag.name in compilers:
+                fail("cc: compiler '{}' is declared twice".format(tag.name))
+            if tag.archive not in archives:
+                fail("cc: compiler '{}' references unknown archive '{}'; declared archives: {}".format(
+                    tag.name,
+                    tag.archive,
+                    ", ".join(sorted(archives.keys())) or "none",
+                ))
+            fam = family(tag.family, tag.name)
+            for role in tag.tools.keys():
+                if role not in fam.tools:
+                    fail("cc: compiler '{}' sets unknown tool '{}'; the '{}' family knows: {}".format(
+                        tag.name,
+                        role,
+                        tag.family,
+                        ", ".join(sorted(fam.tools.keys())),
+                    ))
+            compilers[tag.name] = struct(
+                archive = tag.archive,
+                family = tag.family,
+                tools = tag.tools,
+                env = tag.env,
+            )
+    return compilers
+
+def _collect_targets(modules, archives, compilers):
+    targets = {}
+    for mod in modules:
+        for tag in mod.tags.target:
+            if tag.name in targets:
+                fail("cc: target '{}' is declared twice".format(tag.name))
+            if tag.compiler not in compilers:
+                fail("cc: target '{}' references unknown compiler '{}'; declared compilers: {}".format(
+                    tag.name,
+                    tag.compiler,
+                    ", ".join(sorted(compilers.keys())) or "none",
+                ))
+            if tag.sysroot and tag.sysroot not in archives:
+                fail("cc: target '{}' has unknown sysroot '{}'; declared archives: {}".format(
+                    tag.name,
+                    tag.sysroot,
+                    _declared_archives(archives),
+                ))
+            targets[tag.name] = struct(
+                compiler = tag.compiler,
+                compiler_family = compilers[tag.compiler].family,
+                triple = tag.triple,
+                target_compatible_with = tag.target_compatible_with,
+                sysroot = tag.sysroot,
+                copts = tag.copts,
+                cxxopts = tag.cxxopts,
+                linkopts = tag.linkopts,
+                include_dirs = tag.include_dirs,
+                lib_dirs = tag.lib_dirs,
+                freestanding = tag.freestanding,
+                static_cxx_runtime = tag.static_cxx_runtime,
+            )
+    return targets
+
+def _archive_tool_attrs(archive_name, compilers):
+    """Computes the tool and launcher attributes one archive repo needs.
+
+    Returns (tools, launchers, subcommands, launcher_env): the tool binaries to
+    export, and — for every compiler of this archive whose family runs a
+    subcommand — the launcher script to write, the subcommand it passes and the
+    environment lines it sets.
+    """
+    tools = {}
+    launchers = {}
+    subcommands = {}
+    launcher_env = {}
+    for cname in sorted(compilers.keys()):
+        c = compilers[cname]
+        if c.archive != archive_name:
+            continue
+        fam = FAMILIES[c.family]
+        for role in sorted(fam.tools):
+            binary = c.tools.get(role, fam.tools[role])
+            tools[role] = binary
+            subcommand = fam.subcommands.get(role, "")
+            if subcommand:
+                script = "{}-{}".format(cname, role)
+                launchers[script] = binary
+                subcommands[script] = subcommand
+                launcher_env[script] = "\n".join(fam.launcher_env)
+    return tools, launchers, subcommands, launcher_env
+
 def _cc_impl(module_ctx):
-    fail("not implemented")  # TODO(pr-2): implement
+    modules = module_ctx.modules
+    for mod in modules:
+        if mod.is_root:
+            continue
+        if mod.tags.archive or mod.tags.compiler or mod.tags.target:
+            fail("cc: module '{}' is not the root module; only the root module may declare toolchains with cc tags".format(mod.name))
+
+    archives = _collect_archives(modules)
+    compilers = _collect_compilers(modules, archives)
+    targets = _collect_targets(modules, archives, compilers)
+
+    for aname in sorted(archives.keys()):
+        tools, launchers, subcommands, launcher_env = _archive_tool_attrs(aname, compilers)
+        for host in sorted(archives[aname].keys()):
+            tag = archives[aname][host]
+            cc_archive(
+                name = "cc_archive_{}{}".format(aname, host_repo_suffix(host)),
+                urls = tag.urls,
+                sha256 = tag.sha256,
+                strip_prefix = tag.strip_prefix,
+                type = tag.type,
+                tools = tools,
+                launchers = launchers,
+                subcommands = subcommands,
+                launcher_env = launcher_env,
+            )
+
+    cc_toolchains_hub(
+        name = "cc_toolchains",
+        build_file_content = hub_build_file(archives, compilers, targets),
+    )
+
+    return module_ctx.extension_metadata(reproducible = True)
 
 cc = module_extension(
     implementation = _cc_impl,
