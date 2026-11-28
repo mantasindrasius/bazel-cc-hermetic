@@ -94,6 +94,10 @@ sketch built with the xtensa ESP32 gcc and linked with the Arduino core
 and the ESP-IDF SDK libraries and linker scripts into a complete Xtensa
 ELF, through `arduino_project` into a flashable image with `bazel run`
 serial-upload and OTA targets;
+[`examples/arduino_esp32_2x`](examples/arduino_esp32_2x) — the same shape
+on arduino-esp32 2.0.14: a generated core BUILD, a WiFi + PubSubClient
+sketch (a src-layout third-party library), and the core's ELF bootloader
+converted into the flashable image;
 [`examples/multi_toolchain`](examples/multi_toolchain) — zig, clang
 and wasi-sdk in one workspace, each binary naming its toolchain with
 `cc_target_binary`/`cc_target_test`, one `cc_library` built by three of
