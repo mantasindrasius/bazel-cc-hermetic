@@ -59,7 +59,10 @@ rule-based API, all targets in sorted order for a stable generated file:
   `copts`/`cxxopts`/`linkopts`;
 - per-`(target, host)` `cc_args` that point into a host's archive: include
   and library directories as `subdirectory()` + formatted `-isystem`/`-L`
-  args, and a `cc_sysroot` when the target declares a sysroot archive;
+  args, and a `cc_sysroot` when the target declares a sysroot archive (the
+  sysroot repository resolves by the sysroot archive's own host variants —
+  the compiler's host first, then the any-host variant — and the sysroot's
+  files join the tools' data);
 - shared compilation-mode `cc_args` selected on `--compilation_mode`:
   `fastbuild` adds nothing, `dbg` adds `-g -O0`, `opt` adds
   `-O2 -DNDEBUG -ffunction-sections -fdata-sections` and `-Wl,--gc-sections`
@@ -72,17 +75,28 @@ The toolchain enables the
 `experimental_replace_legacy_action_config_features` flag, so the rule-based
 args replace Bazel's legacy action-config features instead of stacking on
 them — the generated toolchain, not the legacy feature set, decides the
-flags. The static C++ runtime needs no generated flags: the zig family links
-its libc++ statically by default, and the legacy `static_libgcc` behaviour
-is covered by the replacement args.
+flags. The static C++ runtime needs no generated flags for zig, whose family
+links its libc++ statically by default; the clang family renders its
+`static_cxx_flags` (`-static-libstdc++`) at link when the target sets
+`static_cxx_runtime = True`, and freestanding targets get none. The legacy
+`static_libgcc` behaviour is covered by the replacement args.
 
 ## Families and the launcher
 
 `cc/private/families.bzl` holds one table per compiler family — the default
 tool path per role, the subcommand each tool runs, the environment lines
-every launcher exports, and optional per-role shell preambles. Only the
-`zig` family is defined so far; the clang and gcc families arrive with their
-own nodes of the stack.
+every launcher exports, and optional per-role shell preambles. The `zig` and
+`clang` families are defined; the gcc family arrives with its own node of
+the stack.
+
+The clang family runs the archive's binaries directly (`bin/clang`,
+`bin/clang++`, `bin/llvm-ar`, `bin/llvm-strip`, `bin/llvm-objcopy`) — no
+launcher — with family default args (`-no-canonical-prefixes`,
+`-Wno-builtin-macro-redefined`, date redaction) and `-fuse-ld=lld` at link.
+No family entry is needed for the linker: clang's driver picks the lld
+flavour that matches the target (`ld.lld` on ELF, `wasm-ld` on a wasm
+triple) from the archive's `bin/`, which the archive repository therefore
+puts into the tools' data.
 
 The zig family runs `zig cc` / `zig c++` / `zig ar` through a generated POSIX
 `sh` launcher per tool (written by `cc_archive` into the archive repository).
@@ -131,3 +145,22 @@ byte-level checks read the produced bytes through it.
   under `tests/fixtures/` and asserts the expected `fail()` message.
 - `tests/checks/*.sh` are shared byte-level checks (`od`/`grep -a`, portable
   to macOS) of produced binaries, exported as `sh_test`s for every example.
+
+## CI checks
+
+`.github/workflows/ci.yml` runs on pushes to `main` and on pull requests:
+
+- **`extension errors`** — `tests/extension_errors_test.sh`, the
+  tag-validation fixtures under `tests/fixtures/`. It needs no compiler
+  archives, so it fails fast and independent of the examples.
+- **`discover examples`** — lists every `examples/*/MODULE.bazel` workspace
+  and feeds the matrix of the next job, so a new example workspace becomes
+  its own check with no workflow edit.
+- **`example (<name>)`** — one check per example workspace, each running
+  `tests/run_examples.sh <name>` in all of that script's modes.
+
+The workflow is least-privilege (`permissions: contents: read`), cancels
+superseded runs (a `ci-<PR-or-ref>` concurrency group with
+`cancel-in-progress`), installs Bazelisk v1.31.0 — pinned and
+checksum-verified — only when the runner has no `bazel`, and caches only the
+Bazel repository cache (the archives are what is expensive to re-download).
