@@ -30,6 +30,15 @@ cc.archive(
     urls = ["https://github.com/earlephilhower/esp-quick-toolchain/releases/download/3.0.4-gcc10.3/x86_64-apple-darwin14.xtensa-lx106-elf-1757bed.210717.tar.gz"],
 )
 
+# No macOS arm64 build exists (see above): the arm64 hosts run the x86_64 build.
+cc.archive(
+    name = "xtensa_lx106_gcc",
+    host = "macos-aarch64",
+    sha256 = "5a0b00ca67476f89847776330b6cf2c161092ce798c98e28aeac0f7e11d7116a",
+    strip_prefix = "xtensa-lx106-elf",
+    urls = ["https://github.com/earlephilhower/esp-quick-toolchain/releases/download/3.0.4-gcc10.3/x86_64-apple-darwin14.xtensa-lx106-elf-1757bed.210717.tar.gz"],
+)
+
 cc.compiler(
     name = "xtensa_lx106_gcc",
     archive = "xtensa_lx106_gcc",

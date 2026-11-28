@@ -311,6 +311,16 @@ func (c *core) flagTokens(line string, depth int) ([]string, error) {
 			tokens = append(tokens, token)
 			continue
 		}
+		if strings.ContainsRune(path, '{') {
+			// A response file whose path still holds an unexpanded builder
+			// placeholder ({build.path}/build_opt.h of the 2.x cores: the
+			// Arduino builder writes it when it runs the recipe), so the file
+			// it names does not exist in the core to read. The token passes
+			// through unexpanded — the readers that care about the tokens'
+			// content (the recipe defines) filter placeholder tokens out.
+			tokens = append(tokens, token)
+			continue
+		}
 		file := c.resolve(path)
 		content, err := file.ReadFile()
 		if err != nil {
