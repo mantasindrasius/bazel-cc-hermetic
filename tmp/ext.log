@@ -1,3 +1,0 @@
-ok   non_root_module: fails with 'only the root module'
-ok   unknown_archive: fails with 'missing_archive'
-all fixtures fail as expected
