@@ -17,17 +17,17 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 9 tests in `examples/multi_toolchain` + the arm64 workflow, failing on the `cc_target_binary`/`cc_target_test` stubs — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: per-target platforms and the selector flag in the hub
-  - [ ] Milestone 2: `cc_target_binary`, `cc_target_test`
-  - [ ] Milestone 3: `examples/multi_toolchain` green; all other examples unchanged
-  - [ ] Acceptance: `//:pick_clang_test`
-  - [ ] Acceptance: `//:pick_zig_test`
-  - [ ] Acceptance: `//:host_named_test`
-  - [ ] Acceptance: `//:wasm_named_test`
-  - [ ] Acceptance: `//:unknown_target_test`
-  - [ ] Acceptance: `//:shared_host_test`, `//:shared_aarch64_elf_test`, `//:shared_wasi_test` (one `cc_library` across toolchains)
-  - [ ] Acceptance: CI `multi-toolchain run (arm64)` prints the shared line on aarch64
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 9/9 green @ `4bae78f`, all three `tests/run_examples.sh` modes, `bazel --nohome_rc build //...`, and the `multi-toolchain run (arm64)` CI check green on the pushed head — run by the session's own model (the invocation named it the implementer; `#glm` offload not used)
+  - [x] Milestone 1: per-target platforms and the selector flag in the hub — `c96dc1d`
+  - [x] Milestone 2: `cc_target_binary`, `cc_target_test` — `c96dc1d`
+  - [x] Milestone 3: `examples/multi_toolchain` green; all other examples unchanged — zig, clang, wasi, arduino_esp32, gcc green locally; `example (esp_idf)` green on CI; `-c opt` fixture fix `7fad413`
+  - [x] Acceptance: `//:pick_clang_test`
+  - [x] Acceptance: `//:pick_zig_test`
+  - [x] Acceptance: `//:host_named_test`
+  - [x] Acceptance: `//:wasm_named_test`
+  - [x] Acceptance: `//:unknown_target_test`
+  - [x] Acceptance: `//:shared_host_test`, `//:shared_aarch64_elf_test`, `//:shared_wasi_test` (one `cc_library` across toolchains)
+  - [x] Acceptance: CI `multi-toolchain run (arm64)` prints the shared line on aarch64 — green on head `4bae78f`
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — selecting a toolchain by target name
@@ -80,9 +80,11 @@ Real dependency edges, as opposed to the branch line:
 
 | File | Change |
 |---|---|
-| `cc/private/hub_repo.bzl` | per-target `platform`, `target_settings` on each `toolchain()` |
+| `cc/private/hub_repo.bzl` | per-target `platform`, `target_settings` on each `toolchain()`, generated `targets.bzl` |
 | `cc/BUILD.bazel` | `string_flag` `toolchain`, its `config_setting`s |
 | `cc/defs.bzl` | `cc_target_binary`, `cc_target_test` |
+| `MODULE.bazel` | the module `use_repo`s its own hub (`cc` extension, no tags), so `cc/defs.bzl` can see `@cc_toolchains` |
+| `.github/workflows/ci-macos.yml` | `multi_toolchain` added to the Linux-only exclusion list — every compiler archive of the example is a `linux-x86_64` host |
 | `examples/multi_toolchain/**` | new |
 
 ## Related Feature Documentation
@@ -127,6 +129,24 @@ In: per-target platforms, the selector flag, the two wrapper rules, `examples/mu
 #### `examples/multi_toolchain`
 - **Tests**: see Acceptance Tests.
 
+### Notes from the green run
+
+- **`cc/defs.bzl` sees `@cc_toolchains` through the module's own `use_repo`** (`MODULE.bazel`):
+  labels in a `.bzl` file resolve in their own repository's mapping, and a consumer's hub is
+  visible only where it `use_repo`s it — so the module runs its own extension (declaring no tags)
+  and `use_repo`s the same shared hub. The wrappers then load the generated `targets.bzl`
+  (`TARGETS`) wherever they are used.
+- **An unknown `target` is reported by the rule implementation, not the transition** (`cc/defs.bzl`,
+  `_check_target`): a `fail()` inside a transition aborts the analysis of every dependent target
+  and no analysis test can assert on its message, so the transition keeps the incoming
+  configuration for an unknown name and the impl fails with the target's name and the declared
+  list (`//cc_toolchains//:no_such_target`-style Bazel errors would abort the same way).
+- **The `which_compiler` fixture survives `-O2`** (`examples/multi_toolchain/src/which_compiler.c`):
+  the marker literal is read through a `volatile` pointer — at `-O2` the plain
+  `kBuiltBy[0] == 0` folds to a constant and the literal leaves the binary's bytes, which the
+  `pick_*` tests grep for. The test rules and scripts are unchanged
+  (`docs/deferred-answers/2026-11-28-which-compiler-fixture-opt.md`).
+
 ## Verification
 
 **Method:** V1-fail→pass
@@ -161,6 +181,10 @@ In: per-target platforms, the selector flag, the two wrapper rules, `examples/mu
 - **A separate workflow** (`multi-toolchain.yml`), so #bzlmod's `cross-host.yml` (n10, not yet merged) is not touched.
 - **String flag + `target_settings`**, so default resolution is unchanged when the flag is unset.
 - **Per-target `platform` generated in the hub**, so users need no constraint of their own for the common case.
+
+## Deferred Answers
+
+- `docs/deferred-answers/2026-11-28-which-compiler-fixture-opt.md` (Technical, green) — the `which_compiler` fixture is optimized out of the binary at `-O2` → fix the fixture (`volatile` read), tests untouched; decided under `#yolo`, awaiting review
 
 ## References
 
