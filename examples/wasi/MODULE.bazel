@@ -39,6 +39,23 @@ cc.target(
     name = "wasm32_wasip1",
     compiler = "wasi_sdk",
     sysroot = "wasi_sysroot",
+    # The wasi-sysroot release keeps its libc++ headers in the eh/noeh trees
+    # (include/wasm32-wasip1/{eh,noeh}/c++/v1) and leaves include/c++/v1 — the
+    # directory clang's WASI driver requires to exist before it emits any C++
+    # include path — empty. Bazel does not materialize empty directories into
+    # action sandboxes, so the driver would find no C++ headers at all. The
+    # target therefore names the C++ include directory of the same release
+    # shipped inside the wasi-sdk archive (byte-identical to the wasi-sysroot
+    # one); the noeh tree matches WASI's default of no exceptions.
+    include_dirs = ["share/wasi-sysroot/include/wasm32-wasip1/noeh/c++/v1"],
+    # The noeh libc++ that the driver links does not define __cxa_throw, so
+    # the modules are compiled without exceptions (-fno-exceptions), matching
+    # the library actually linked.
+    cxxopts = ["-fno-exceptions"],
+    # WASI ships only static libraries: the C++ runtime is always linked
+    # statically, and the clang family's -static-libstdc++ flag is a no-op
+    # warning there, so the static-runtime args are turned off.
+    static_cxx_runtime = False,
     target_compatible_with = [
         "@platforms//cpu:wasm32",
         "@platforms//os:wasi",

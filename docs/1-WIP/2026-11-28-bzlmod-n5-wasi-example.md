@@ -17,13 +17,13 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 3 tests in `examples/wasi`, red (blocked on n2's stub, then on n3's clang family) — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: wasi-sdk + wasi-sysroot archives and the `wasm32-wasip1` target
-  - [ ] Milestone 2: wasmtime test harness
-  - [ ] Milestone 3: `examples/wasi` green
-  - [ ] Acceptance: `//:hello_c_wasi_test`
-  - [ ] Acceptance: `//:hello_cxx_wasi_test`
-  - [ ] Acceptance: `//:wasi_imports_test`
+- [wf 3] ✅ 2026-11-28 `/green #yolo` Green — implement until every red test passes · 3/3 green — commit 3
+  - [x] Milestone 1: wasi-sdk + wasi-sysroot archives and the `wasm32-wasip1` target
+  - [x] Milestone 2: wasmtime test harness
+  - [x] Milestone 3: `examples/wasi` green
+  - [x] Acceptance: `//:hello_c_wasi_test`
+  - [x] Acceptance: `//:hello_cxx_wasi_test`
+  - [x] Acceptance: `//:wasi_imports_test`
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — add the WASI example
@@ -146,6 +146,8 @@ After n3: clang family and sysroots exist; no WASI example.
 - **`run_examples.modes`** drops the `--force_pic` mode: a wasm module is not a PIE.
 - **`@platforms//os:wasi`** for the target and the platform.
 - **Separate wasi-sysroot archive** as `sysroot`, so no new API for a sysroot inside the compiler archive.
+- **Green finding — the libc++ include anchor** (`docs/todo/2026-11-28-wasi-sysroot-cxx-include-anchor.md`): the wasi-sysroot keeps `include/c++/v1` empty (headers live in the `eh`/`noeh` multiarch trees) and Bazel drops empty directories from action sandboxes, so clang's WASI driver emits no C++ include path in a sandboxed compile (`iostream: file not found`; unsandboxed the same command compiles). `cc.target`'s `include_dirs` reach only the compiler's archive, so the target names the same release's libc++ directory shipped inside the wasi-sdk archive (`share/wasi-sysroot/include/wasm32-wasip1/noeh/c++/v1`, byte-identical to the separate sysroot's copy) instead of a `cc/` change reaching into the sysroot.
+- **Green finding — noeh, not exceptions**: the driver links the noeh libc++, which defines no `__cxa_throw`; at `-O2` the inlined `std::string` throw path breaks the link. The target compiles `-fno-exceptions` (matching the linked library) and sets `static_cxx_runtime = False` (WASI ships only static libraries; the family's `-static-libstdc++` is a no-op warning there).
 
 ## References
 
