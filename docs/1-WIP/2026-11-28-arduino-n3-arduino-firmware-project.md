@@ -17,16 +17,16 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · OTA + parttool go_tests and the image/layout/project tests in `examples/arduino_esp32` and `examples/multi_toolchain`, failing on the stubs — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: esptool per host
-  - [ ] Milestone 2: `arduino_firmware`
-  - [ ] Milestone 3: OTA client + runnable upload/OTA rules
-  - [ ] Milestone 4: `arduino_project` macro; examples/arduino_esp32 uses it
+- [wf 3] ⛔ 2026-11-28 `/green #glm` Green — implement until every red test passes · halted: n3's own work is green (`//arduino/...` 10/10, `build //...` green) but the example acceptance tests stay red on the predecessor's `TODO(pr-1)` `cc_target_binary` stub — this base (`origin/pr-2-arduino`) was cut from `pr-1-arduino` before n1's green landed; options: (a) rebase `pr-2-arduino` onto n1's green `origin/pr-1-arduino` (`e5677d4`), then single-mode `/pr-stack-rebase` here and re-run `/green` — nothing to undo, or (b) let n3's PR review proceed with the four esp32 acceptance tests marked blocked (decision recorded in `docs/deferred-answers/2026-11-28-arduino-n3-base-predates-n1-green.md`)
+  - [x] Milestone 1: esptool per host
+  - [x] Milestone 2: `arduino_firmware`
+  - [x] Milestone 3: OTA client + runnable upload/OTA rules
+  - [x] Milestone 4: `arduino_project` macro; examples/arduino_esp32 uses it
   - [ ] Acceptance: `//:firmware_image_test`
   - [ ] Acceptance: `//:firmware_layout_test`
-  - [ ] Acceptance: `//arduino/ota:ota_test`
+  - [x] Acceptance: `//arduino/ota:ota_test`
   - [ ] Acceptance: `//:project_targets_test` (examples/arduino_esp32)
-  - [ ] Acceptance: `//arduino/parttool:parttool_test`
+  - [x] Acceptance: `//arduino/parttool:parttool_test`
   - [ ] Acceptance: `examples/multi_toolchain` `//:shared_esp32_elf_test`, `//:shared_esp32_links_shared_test`, `//:shared_esp32_image_test`
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
@@ -75,6 +75,17 @@ Real dependency edges, as opposed to the branch line:
 ### Greenable independently?
 
 **no — blocked by n1** (`pr-1-arduino`): `arduino_project` builds its ELF with `cc_target_binary`.
+
+**Tree correction (green step 0b, 2026-11-28):** the wave plan said `cc_target_binary` is
+"finished when this node starts green", but `origin/pr-2-arduino` — the base this node rebases
+onto — was cut from `pr-1-arduino` before n1's green landed: `cc/defs.bzl` there still carries
+the `TODO(pr-1)` stubs. n1's finished green sits on `origin/pr-1-arduino`, which this node is
+forbidden to rebase onto. The tree wins; the wave line above was wrong. Green proceeded on the
+given base (everything n3 owns is implemented and `//arduino/...` is green), and the row halts ⛔
+on the acceptance tests that need the predecessor's behaviour — recorded in
+`docs/deferred-answers/2026-11-28-arduino-n3-base-predates-n1-green.md`. When `pr-2-arduino` is
+rebased onto n1's green, a single-mode `/pr-stack-rebase` here picks it up and the blocked tests
+can go green in this worktree.
 
 ### Trunk-merge safety
 
@@ -166,6 +177,12 @@ In: the rules, the macro, esptool per host, the OTA client, `examples/arduino_es
 - **The ESP32 sketch in `examples/multi_toolchain`** (developer request 2026-11-28): the same `//lib:shared` as the host, aarch64 and WASI builds; the core BUILD there is a copy of `examples/arduino_esp32`'s hand-written 1.0.6 one (generated cores come with n4/n5).
 - **OTA in Go**, not espota.py: no Python on any host.
 - **esptool standalone binaries** (v5.7.0) per host instead of Python esptool.
+
+## Deferred Answers
+
+- `docs/deferred-answers/2026-11-28-arduino-n3-base-predates-n1-green.md` — the base branch
+  predates n1's green; green proceeded on it and the row halts on the tests that need
+  `cc_target_binary`'s real behaviour (Technical).
 
 ## References
 
