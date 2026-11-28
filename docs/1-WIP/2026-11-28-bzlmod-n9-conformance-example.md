@@ -17,11 +17,26 @@
 - [wf 2] ✅ 2026-11-28 `/add-to-pr-stack` Red — reproduction test, committed · `//:keeps_symbol_table_test` red for the defect (`no symbol table (stripped?)`), 13 characterization tests green against `main` — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — fix until the reproduction passes ·
-  - [ ] Milestone 1: fix the zig family so `-Wl,-S` keeps the symbol table
-  - [ ] Milestone 2: `tests/run_examples.sh conformance` green in every mode; `zig` and `clang` examples still green
-  - [ ] Acceptance: `//:keeps_symbol_table_test` (reproduction)
-  - [ ] Acceptance: the 13 characterization tests stay green in every mode
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — fix until the reproduction passes · 14/14 green, see Result
+  - Result (2026-11-28): the defect is zig's driver, not the link args: with `-Wl,-S` (Bazel's
+    fastbuild strip-debug flag under the default `--strip=sometimes`) zig's cc driver emits lld's
+    strip-all `-s` — the same for `-Wl,--strip-debug` — so the whole symbol table disappears; driven
+    directly, zig's own `ld.lld` handles `-S`/`--strip-debug` correctly (debug sections gone,
+    `.symtab` kept). zig offers no strip-debug-only path through the driver (`zig objcopy
+    --strip-debug` is unimplemented for ELF, and no spelling reaches lld undisguised), so the fix
+    drops the strip-debug flag in the zig family's cxx launcher preamble (same normalization the
+    family already does for `-pie`): `cc/private/families.bzl`, the `cxx` preamble of
+    `FAMILIES["zig"]`. The binary keeps `.symtab` and its debug sections — see Decisions.
+    Verified: post-rebase red re-confirmed (fastbuild 13/14, `//:keeps_symbol_table_test` FAILED
+    with `no symbol table (stripped?)`; `-c opt` and `-c dbg` 14/14) → after the fix,
+    `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh conformance` exits 0 in all five
+    `run_examples.modes` (fastbuild 14/14, opt 14/14, dbg 14/14, `--force_pic` build, command-line
+    flags 2/2), `tests/run_examples.sh zig` and `... clang` still pass, root
+    `bazel --nohome_rc build //...` passes. Clang and gcc families untouched.
+  - [x] Milestone 1: fix the zig family so `-Wl,-S` keeps the symbol table — dropped in the cxx launcher preamble, `cc/private/families.bzl`
+  - [x] Milestone 2: `tests/run_examples.sh conformance` green in every mode; `zig` and `clang` examples still green
+  - [x] Acceptance: `//:keeps_symbol_table_test` (reproduction) — passes in fastbuild (and in opt/dbg, where it already did)
+  - [x] Acceptance: the 13 characterization tests stay green in every mode
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — a conformance section: which aspects are guaranteed and where they are tested
@@ -166,6 +181,7 @@ The 13 characterization tests would fail if a target's flags leaked into another
 - **Aspects chosen by the planner** (the developer asked for "all the possible aspects"): the 13 listed under Acceptance Tests; each is one test with a compile-time or byte-level assertion.
 - **Kind: Bug Fix** — 13 of 14 tests already pass (characterization); the red one reproduces a defect, so the bugfix preset applies.
 - **zig's linker has no `--defsym`**, so the linkopt test forces an archive member in with `-Wl,-u` and checks for its string.
+- **The strip fix drops `-Wl,-S` rather than translating it** (decided 2026-11-28, `#yolo`): zig's cc driver maps every strip-flavored linker flag — `-Wl,-S` and `-Wl,--strip-debug` alike — to lld's strip-all `-s`, and nothing in the zig archive expresses "strip debug only" (`zig objcopy --strip-debug` is unimplemented for ELF; no flag spelling reaches lld undisguised; zig's own `ld.lld` subcommand handles `-S` correctly but is unreachable without bypassing the driver, which owns the crt/libc wiring). The launcher therefore drops the flag: the fastbuild binary keeps `.symtab` **and** its debug sections, where clang/gcc strip the debug sections. The acceptance contract (symbol table kept) is met; the size cost of unstripped debug info in fastbuild is the deviation, documented in the preamble comment in `cc/private/families.bzl`. If zig ever grows a driver-level strip-debug, the drop can become a translation.
 - **No PRD**: the user-visible delta is the stripping fix, documented through the feature doc at wrap.
 
 ## References

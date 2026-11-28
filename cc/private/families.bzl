@@ -125,15 +125,22 @@ FAMILIES = {
             "ZIG_GLOBAL_CACHE_DIR=${TMPDIR:-/tmp}/zig-cache",
             "ZIG_LIB_DIR=\"$(dirname \"$0\")/lib\"",
         ],
-        # Extra shell run before the exec line, per tool role. Two
-        # incompatibilities between zig and Bazel's legacy archiver/PIC
-        # features are normalized here:
+        # Incompatibilities between zig's driver and Bazel's link flags,
+        # normalized per tool role:
         # - zig's ar only understands llvm-ar style flags (`rcsD <archive>
         #   <objects>`), while Bazel passes llvm-libtool-darwin style flags
         #   (`-D -no_warning_for_no_symbols -static -o <archive>`) for apple
         #   targets;
         # - Bazel's force-PIC feature passes `-pie` / `-Wl,-pie` at link,
-        #   which zig's driver rejects.
+        #   which zig's driver rejects;
+        # - Bazel's default `--strip=sometimes` passes `-Wl,-S` (strip debug
+        #   information only) in fastbuild, but zig's driver maps every
+        #   strip-flavored linker flag — `-Wl,-S` and `-Wl,--strip-debug`
+        #   alike — to lld's `-s` (strip all), which removes the symbol
+        #   table with the debug sections. zig offers no strip-debug-only
+        #   path (`zig objcopy --strip-debug` is unimplemented for ELF), so
+        #   the launcher drops the flag instead: the binary keeps its symbol
+        #   table and, at the cost of some size, its debug sections.
         launcher_preambles = {
             "ar": """# zig ar only understands llvm-ar style flags; normalize the
 # llvm-libtool-darwin style flags Bazel passes for apple targets
@@ -165,7 +172,11 @@ case ${1:-} in
 esac
 """,
             "cxx": """# Drop Bazel's force-PIC `-pie` / `-Wl,-pie` link flags, which zig's
-# driver rejects as unsupported linker args.
+# driver rejects as unsupported linker args, and Bazel's strip-debug flag
+# (`-Wl,-S` in fastbuild under the default --strip=sometimes, and the
+# equivalent `-Wl,--strip-debug`): zig's driver turns either into lld's
+# strip-all `-s`, which would remove the symbol table along with the debug
+# sections, and zig has no strip-debug-only path.
 marker=__zig_cxx_end_$$
 set -- "$@" "$marker"
 while [ $# -gt 0 ]; do
@@ -174,7 +185,7 @@ while [ $# -gt 0 ]; do
     break
   fi
   case $1 in
-    -pie|-Wl,-pie) ;;
+    -pie|-Wl,-pie|-Wl,-S|-Wl,--strip-debug) ;;
     *) set -- "$@" "$1" ;;
   esac
   shift
