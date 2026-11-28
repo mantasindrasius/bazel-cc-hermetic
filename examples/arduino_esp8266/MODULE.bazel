@@ -38,11 +38,36 @@ cc.compiler(
 
 # The target flags come from the core's platform.txt; board_gen prints this block (n2) and
 # the Green row pastes it here: copts / cxxopts / linkopts.
+# C-only flags (cc.target has no C-only attribute): -std=gnu17 -Wpointer-arith -Wno-implicit-function-declaration -Wl,-EL -fno-inline-functions -nostdlib
 cc.target(
     name = "esp8266",
     compiler = "xtensa_lx106_gcc",
     freestanding = True,
     static_cxx_runtime = False,
+    copts = [
+        "-w",
+        "-Werror=return-type",
+        "-free",
+        "-fipa-pta",
+        "-mlongcalls",
+        "-mtext-section-literals",
+        "-falign-functions=4",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-fno-exceptions",
+        "-DMMU_IRAM_SIZE=0x8000",
+        "-DMMU_ICACHE_SIZE=0x8000",
+    ],
+    cxxopts = [
+        "-fno-rtti",
+        "-std=gnu++17",
+    ],
+    # compiler.S.flags adds -I<toolchain>/include/ — the xtensa arch headers the
+    # assembly sources include (xtensa/coreasm.h); include_dirs renders it as an
+    # -isystem of the compiler archive.
+    include_dirs = [
+        "include",
+    ],
     target_compatible_with = [
         "@platforms//cpu:xtensa",
         "@platforms//os:none",
@@ -74,7 +99,7 @@ load("@bazel_cc_hermetic//arduino:defs.bzl", "arduino_library")
 
 arduino_library(
     name = "pubsubclient",
-    core = "@esp8266_core//:core",
+    deps = ["@esp8266_core//:core"],
     visibility = ["//visibility:public"],
 )
 """,
