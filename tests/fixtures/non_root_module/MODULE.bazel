@@ -1,0 +1,16 @@
+module(name = "fixture_non_root_module")
+
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_cc_hermetic",
+    path = "../../..",
+)
+
+bazel_dep(name = "fixture_lib", version = "0.0.0")
+local_path_override(
+    module_name = "fixture_lib",
+    path = "lib",
+)
+
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+use_repo(cc, "cc_toolchains")
