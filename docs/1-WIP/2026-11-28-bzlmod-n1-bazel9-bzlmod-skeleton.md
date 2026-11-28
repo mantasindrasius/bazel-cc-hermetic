@@ -8,12 +8,12 @@
 
 ## Workflow
 
-- [wf 1] ⏳ `/plan-pr-stack` Plan — changeset with a V3 `## Verification` and its before-state ·
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — changeset with a V3 `## Verification` and its before-state · plan `6cff7ea` (commit 1) · V3 before-output recorded — commit 2
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] State A, State B, Delta
   - [x] Milestones and Testing Plan
-  - [ ] Verification rung chosen and the V3 before-output recorded
+  - [x] Verification rung chosen and the V3 before-output recorded
   - [x] Rows and their TODOs written
 - [wf 2] ⬜ `/green #glm` Implement — the recorded command produces the planned after-state ·
   - [ ] Milestone 1: `.bazelversion` 9.3.3, `MODULE.bazel` with the four pinned `bazel_dep`s, `MODULE.bazel.lock` generated
@@ -32,7 +32,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **1 of 7** · #pending
+**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **1 of 7** · [#2](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/2)
 **Branch**: `pr-1-bzlmod` · **Base**: `origin/main`
 **Successor**: `pr-2-bzlmod`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: infra · behaviour-preserves — the `Type` from the header
@@ -132,7 +132,30 @@ In: Bazel version, `MODULE.bazel` + lockfile, `.bazelrc`, deletions, the design 
 
 **Method:** V3 — deterministic commands with recorded before- and after-output
 **Command:** `bazel version | head -1 && bazel build //... && bazel query //... && bazel mod graph`
-**Before:** recorded in pass 2 (commit 2) on this branch's base, with Bazel 5.4.0.
+**Before:** recorded 2026-11-28 on `origin/main` (`edcfeb3`) with Bazel 5.4.0, `bazel --nohome_rc` (see `docs/deferred-answers/2026-11-28-home-bazelrc-config-coder.md`):
+
+```
+$ bazel version | head -1
+Bazelisk version: v1.10.1
+Build label: 5.4.0                                     exit 0
+
+$ bazel query //...
+ERROR: …/toolchain/BUILD.bazel:48:20: //toolchain:hermetic_cc_config: missing value for mandatory attribute 'nm' in 'cc_toolchain_config' rule
+ERROR: …/toolchain/BUILD.bazel:48:20: //toolchain:hermetic_cc_config: missing value for mandatory attribute 'toolchain_dir_name' in 'cc_toolchain_config' rule
+ERROR: package contains errors: toolchain
+ERROR: error loading package 'toolchain': Package 'toolchain' contains errors     exit 7
+
+$ bazel build //...
+ERROR: …/toolchain/BUILD.bazel:48:20: //toolchain:hermetic_cc_config: no such attribute 'archiver' in 'cc_toolchain_config' rule
+ERROR: … no such attribute 'c_compiler' / 'cc_compiler' / 'compiler_features' / 'linker' / 'object_dump_tool' …   exit 1
+
+$ bazel mod graph
+Command 'mod' not found. Try 'bazel help'.             exit 2
+```
+
+So on `main` today neither `bazel build //...` nor `bazel query //...` succeeds; the change is
+from red to green, not green to green. Local runs on this machine use `bazel --nohome_rc` because
+`~/.bazelrc` sets an undefined `--config=coder`.
 **After:** `Bazelisk version: … / Build label: 9.3.3`; `bazel build //...` exits 0; `bazel query //...` prints exactly `//:MODULE.bazel`; `bazel mod graph` lists `rules_cc`, `platforms`, `bazel_skylib`, `rules_shell` as the direct deps of `<root> (bazel_cc_hermetic@0.0.0)`.
 
 V1 is not reachable: this node adds no behaviour and keeps no C++ target to test.
