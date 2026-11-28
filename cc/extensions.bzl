@@ -9,7 +9,7 @@ one registered toolchain per `(target, host of its compiler)`; see
 """
 
 load("//cc/private:archive_repo.bzl", "cc_archive")
-load("//cc/private:families.bzl", "FAMILIES", "family")
+load("//cc/private:families.bzl", "FAMILIES", "family", "family_needs_prefix")
 load("//cc/private:hosts.bzl", "HOSTS", "host_label", "host_repo_suffix")
 load("//cc/private:hub_repo.bzl", "cc_toolchains_hub", "hub_build_file")
 
@@ -51,7 +51,10 @@ _target = tag_class(
         "lib_dirs": attr.string_list(default = []),
         "freestanding": attr.bool(default = False),
         "static_cxx_runtime": attr.bool(default = True),
-        "tool_prefix": attr.string(default = ""),  # TODO(pr-4): implement (gcc family tool names)
+        "tool_prefix": attr.string(
+            default = "",
+            doc = "The prefix of the tools of a gcc-family compiler inside its archive (`x86_64-linux-`); empty means the target's triple.",
+        ),
     },
 )
 
@@ -122,6 +125,18 @@ def _collect_targets(modules, archives, compilers):
                     tag.sysroot,
                     _declared_archives(archives),
                 ))
+            fam = FAMILIES[compilers[tag.compiler].family]
+            if family_needs_prefix(fam):
+                # A prefixed family names its tools after the target; the
+                # triple is the prefix when none is declared explicitly.
+                tool_prefix = tag.tool_prefix or tag.triple + "-"
+            elif tag.tool_prefix:
+                fail("cc: target '{}' sets tool_prefix but the family '{}' of its compiler does not name its tools with a prefix".format(
+                    tag.name,
+                    compilers[tag.compiler].family,
+                ))
+            else:
+                tool_prefix = ""
             targets[tag.name] = struct(
                 compiler = tag.compiler,
                 compiler_family = compilers[tag.compiler].family,
@@ -135,17 +150,19 @@ def _collect_targets(modules, archives, compilers):
                 lib_dirs = tag.lib_dirs,
                 freestanding = tag.freestanding,
                 static_cxx_runtime = tag.static_cxx_runtime,
+                tool_prefix = tool_prefix,
             )
     return targets
 
-def _archive_tool_attrs(archive_name, compilers):
+def _archive_tool_attrs(archive_name, compilers, targets):
     """Computes the tool and launcher attributes one archive repo needs.
 
     Returns (tools, launchers, subcommands, launcher_env, launcher_preambles):
-    the tool binaries to export, and — for every compiler of this archive
-    whose family runs a subcommand — the launcher script to write, the
-    subcommand it passes, the environment lines it sets and the extra shell
-    it runs before the exec line.
+    the tool binaries to export (`tools`: role -> the paths, one per distinct
+    target prefix for a prefixed family), and — for every compiler of this
+    archive whose family runs a subcommand — the launcher script to write,
+    the subcommand it passes, the environment lines it sets and the extra
+    shell it runs before the exec line.
     """
     tools = {}
     launchers = {}
@@ -157,16 +174,33 @@ def _archive_tool_attrs(archive_name, compilers):
         if c.archive != archive_name:
             continue
         fam = FAMILIES[c.family]
-        for role in sorted(fam.tools):
-            binary = c.tools.get(role, fam.tools[role])
-            tools[role] = binary
-            subcommand = fam.subcommands.get(role, "")
-            if subcommand:
-                script = "{}-{}".format(cname, role)
-                launchers[script] = binary
-                subcommands[script] = subcommand
-                launcher_env[script] = "\n".join(fam.launcher_env)
-                launcher_preambles[script] = fam.launcher_preambles.get(role, "")
+        if family_needs_prefix(fam):
+            # A prefixed family names its tools per target: export every
+            # distinct prefixed path of every target of this compiler.
+            prefixes = []
+            for t in targets.values():
+                if t.compiler == cname and t.tool_prefix not in prefixes:
+                    prefixes.append(t.tool_prefix)
+            prefixes = sorted(prefixes)
+            for role in sorted(fam.tools):
+                paths = tools.setdefault(role, [])
+                for prefix in prefixes:
+                    path = c.tools.get(role, fam.tools[role]).format(prefix = prefix)
+                    if path not in paths:
+                        paths.append(path)
+        else:
+            for role in sorted(fam.tools):
+                paths = tools.setdefault(role, [])
+                path = c.tools.get(role, fam.tools[role])
+                if path not in paths:
+                    paths.append(path)
+                subcommand = fam.subcommands.get(role, "")
+                if subcommand:
+                    script = "{}-{}".format(cname, role)
+                    launchers[script] = path
+                    subcommands[script] = subcommand
+                    launcher_env[script] = "\n".join(fam.launcher_env)
+                    launcher_preambles[script] = fam.launcher_preambles.get(role, "")
     return tools, launchers, subcommands, launcher_env, launcher_preambles
 
 def _cc_impl(module_ctx):
@@ -182,7 +216,7 @@ def _cc_impl(module_ctx):
     targets = _collect_targets(modules, archives, compilers)
 
     for aname in sorted(archives.keys()):
-        tools, launchers, subcommands, launcher_env, launcher_preambles = _archive_tool_attrs(aname, compilers)
+        tools, launchers, subcommands, launcher_env, launcher_preambles = _archive_tool_attrs(aname, compilers, targets)
         for host in sorted(archives[aname].keys()):
             tag = archives[aname][host]
             cc_archive(

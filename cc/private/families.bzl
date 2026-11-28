@@ -4,7 +4,10 @@ A family is a small table that says how the tools of a compiler archive are
 run:
 
 - `tools`: the default path of each tool role (`cc`, `cxx`, `ar`) inside the
-  archive; the `tools` attribute of `cc.compiler` overrides entries.
+  archive; the `tools` attribute of `cc.compiler` overrides entries. A path
+  may carry a `{prefix}` placeholder (the gcc family): it is formatted with
+  the target's `tool_prefix`, so such a family resolves its tools per target
+  (`family_needs_prefix`).
 - `subcommands`: the subcommand the tool is launched with; `""` means the
   binary itself is the tool and no launcher is written (the clang and gcc
   families call their binaries directly).
@@ -63,6 +66,41 @@ FAMILIES = {
         # asks for the static runtime gets libstdc++ statically (libc++ comes
         # from the archive or the sysroot, never the host).
         static_cxx_flags = ["-static-libstdc++"],
+    ),
+    "gcc": struct(
+        doc = "prefixed gcc / g++ / ar from a gcc toolchain archive (crosstool-NG, bootlin, an ESP32 gcc, ...); the g++ driver links",
+        # Every tool of a gcc toolchain is named after its target triplet:
+        # `x86_64-linux-gcc`, `xtensa-esp32-elf-gcc`, ... The `{prefix}`
+        # placeholder is formatted with the target's `tool_prefix` (which
+        # defaults to the target's triple), so the family resolves its tools
+        # per target.
+        tools = {
+            "ar": "bin/{prefix}ar",
+            "cc": "bin/{prefix}gcc",
+            "cxx": "bin/{prefix}g++",
+            "objcopy": "bin/{prefix}objcopy",
+            "strip": "bin/{prefix}strip",
+        },
+        # The gcc family calls its binaries directly: no launchers, no
+        # subcommands. The linker needs no entry in `tools`: the `cxx` role
+        # serves the link actions, and g++ is the linker driver.
+        subcommands = {},
+        launcher_env = [],
+        launcher_preambles = {},
+        # -no-canonical-prefixes and -fno-canonical-system-headers keep the
+        # recorded paths relative to the archive instead of resolving them
+        # through the host filesystem; the date macros are redacted so builds
+        # are reproducible across days.
+        args = [
+            "-no-canonical-prefixes",
+            "-fno-canonical-system-headers",
+            "-D__DATE__=\"redacted\"",
+            "-D__TIME__=\"redacted\"",
+            "-D__TIMESTAMP__=\"redacted\"",
+        ],
+        # gcc links the C++ runtime dynamically by default; a target that
+        # asks for the static runtime gets libstdc++ and libgcc statically.
+        static_cxx_flags = ["-static-libstdc++", "-static-libgcc"],
     ),
     "zig": struct(
         doc = "zig cc / zig c++ / zig ar, through a POSIX sh launcher per tool",
@@ -145,6 +183,19 @@ done
         },
     ),
 }
+
+def family_needs_prefix(fam):
+    """True when the family's tool paths carry a `{prefix}` placeholder.
+
+    Such a family (the gcc one) names its tools after the target: the
+    `{prefix}` placeholder is formatted with the target's `tool_prefix`, so
+    its tools resolve per target. The other families resolve their tool
+    paths once per compiler.
+    """
+    for path in fam.tools.values():
+        if "{prefix}" in path:
+            return True
+    return False
 
 def family(family_name, compiler_name):
     """Returns the family table for `family_name`, failing with a clear message."""

@@ -17,15 +17,15 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 5 tests in `examples/gcc` + the `tool_prefix` stub, red (blocked on n2's extension stub, then on this node's missing `gcc` family) — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: `tool_prefix` attribute
-  - [ ] Milestone 2: gcc family row
-  - [ ] Milestone 3: `examples/gcc` green in all modes
-  - [ ] Acceptance: `//:hello_test`
-  - [ ] Acceptance: `//:sysroot_glibc_version_test`
-  - [ ] Acceptance: `//:compilation_mode_test`
-  - [ ] Acceptance: `//:static_cxx_runtime_test`
-  - [ ] Acceptance: `//:no_host_paths_test`
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 5/5 green @ commit 3 (this commit)
+  - [x] Milestone 1: `tool_prefix` attribute — `cc/extensions.bzl` `_target` (resolved per target: explicit prefix, else the triple; rejected on families that name no prefixed tools), plumbed through `_collect_targets` → hub → archive repo
+  - [x] Milestone 2: gcc family row — `cc/private/families.bzl` `FAMILIES["gcc"]` (prefixed tool paths `bin/{prefix}gcc` / `g++` / `ar` / `strip` / `objcopy`, g++ links; `-no-canonical-prefixes -fno-canonical-system-headers` + date redaction; `-static-libstdc++ -static-libgcc`)
+  - [x] Milestone 3: `examples/gcc` green in all modes — `tests/run_examples.sh gcc`: `test //...`, `test -c opt //...`, `build --force_pic //...` all exit 0
+  - [x] Acceptance: `//:hello_test`
+  - [x] Acceptance: `//:sysroot_glibc_version_test`
+  - [x] Acceptance: `//:compilation_mode_test`
+  - [x] Acceptance: `//:static_cxx_runtime_test`
+  - [x] Acceptance: `//:no_host_paths_test`
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — add the gcc family and `tool_prefix`
@@ -140,8 +140,10 @@ Error in fail: not implemented
 ERROR: Analysis of target '//:hello' failed; build aborted: error evaluating module extension @@bazel_cc_hermetic+//cc:extensions.bzl%cc
 ```
 
-Today the failure is n2's stub (inherited; wave 3). Once n2 is green it must fail on this node's
-own gap — `family = "gcc"` unknown / `tool_prefix` ignored — which `/green` re-verifies first.
+Re-verified at the start of green (after the rebase onto n2's tip): `tests/run_examples.sh gcc`
+failed with `cc: compiler 'gcc' has unknown family 'gcc'; known families: clang, zig` — exactly this
+node's gap. `zig` and `tests/extension_errors_test.sh` stayed green, and root `bazel build //...`
+passed.
 **After:** exits 0 in all three modes.
 
 ## Testing Plan

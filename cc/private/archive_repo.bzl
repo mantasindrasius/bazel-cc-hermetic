@@ -98,11 +98,12 @@ filegroup(
 # Everything a compiler tool of this archive needs at run time: the tools and
 # launchers themselves, plus the archive's own headers and libraries, and the
 # rest of the archive's bin/ directory (clang's driver resolves its linker
-# there: ld.lld, wasm-ld; gcc's driver its subprograms). The exported tools
-# are excluded from the globs and appended once at the end.
+# there: ld.lld, wasm-ld; gcc's driver its subprograms) and of its libexec/
+# directory (gcc's cc1, cc1plus, collect2). The exported tools are excluded
+# from the globs and appended once at the end.
 filegroup(
     name = "compiler_files",
-    srcs = {bins} + {libs} + {includes} + [{quoted}],
+    srcs = {bins} + {libs} + {includes} + {libexecs} + [{quoted}],
 )
 
 # The include-capable part of the archive, for `allowlist_include_directories`.
@@ -122,6 +123,7 @@ directory(
         bins = _glob_expr("bin/**", bad, exported),
         libs = _glob_expr("lib/**", bad, exported),
         includes = _glob_expr("include/**", bad, exported),
+        libexecs = _glob_expr("libexec/**", bad, exported),
         libs_x = _glob_expr("lib/**", bad, exported),
         includes_x = _glob_expr("include/**", bad, exported),
     )
@@ -135,9 +137,10 @@ def _cc_archive_impl(rctx):
     )
 
     exported = []
-    for path in rctx.attr.tools.values():
-        if path not in exported:
-            exported.append(path)
+    for paths in rctx.attr.tools.values():
+        for path in paths:
+            if path not in exported:
+                exported.append(path)
     for script in sorted(rctx.attr.launchers.keys()):
         _write_launcher(
             rctx,
@@ -167,9 +170,9 @@ cc_archive = repository_rule(
             default = "",
             doc = "The archive type (`tar.xz`, `zip`, ...); empty means inferred from the URL.",
         ),
-        "tools": attr.string_dict(
+        "tools": attr.string_list_dict(
             default = {},
-            doc = "Tool role (`cc`, `cxx`, `ar`) -> path of the tool binary inside the archive.",
+            doc = "Tool role (`cc`, `cxx`, `ar`) -> paths of the tool binaries inside the archive.",
         ),
         "launchers": attr.string_dict(
             default = {},
