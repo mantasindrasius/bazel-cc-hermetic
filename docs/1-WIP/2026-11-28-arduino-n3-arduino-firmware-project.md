@@ -17,7 +17,7 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · OTA + parttool go_tests and the image/layout/project tests in `examples/arduino_esp32` and `examples/multi_toolchain`, failing on the stubs — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⛔ 2026-11-28 `/green #glm` Green — implement until every red test passes · halted: n3's own work is green (`//arduino/...` 10/10, `build //...` green) but the example acceptance tests stay red on the predecessor's `TODO(pr-1)` `cc_target_binary` stub — this base (`origin/pr-2-arduino`) was cut from `pr-1-arduino` before n1's green landed; options: (a) rebase `pr-2-arduino` onto n1's green `origin/pr-1-arduino` (`e5677d4`), then single-mode `/pr-stack-rebase` here and re-run `/green` — nothing to undo, or (b) let n3's PR review proceed with the four esp32 acceptance tests marked blocked (decision recorded in `docs/deferred-answers/2026-11-28-arduino-n3-base-predates-n1-green.md`)
+- [wf 3] ⏳ 2026-11-28 `/green #glm` Green — implement until every red test passes · resumed after the supervisor answered the 0b halt (n1 merged to main `6318583`, base rebased to `6c18d35`): rebased onto the new base, finishing the blocked acceptance tests
   - [x] Milestone 1: esptool per host
   - [x] Milestone 2: `arduino_firmware`
   - [x] Milestone 3: OTA client + runnable upload/OTA rules
@@ -78,14 +78,13 @@ Real dependency edges, as opposed to the branch line:
 
 **Tree correction (green step 0b, 2026-11-28):** the wave plan said `cc_target_binary` is
 "finished when this node starts green", but `origin/pr-2-arduino` — the base this node rebases
-onto — was cut from `pr-1-arduino` before n1's green landed: `cc/defs.bzl` there still carries
-the `TODO(pr-1)` stubs. n1's finished green sits on `origin/pr-1-arduino`, which this node is
-forbidden to rebase onto. The tree wins; the wave line above was wrong. Green proceeded on the
-given base (everything n3 owns is implemented and `//arduino/...` is green), and the row halts ⛔
+onto — was cut from `pr-1-arduino` before n1's green landed: `cc/defs.bzl` there still carried
+the `TODO(pr-1)` stubs. The tree wins; the wave line above was wrong. Green proceeded on the
+given base (everything n3 owns is implemented and `//arduino/...` was green), and the row halted ⛔
 on the acceptance tests that need the predecessor's behaviour — recorded in
-`docs/deferred-answers/2026-11-28-arduino-n3-base-predates-n1-green.md`. When `pr-2-arduino` is
-rebased onto n1's green, a single-mode `/pr-stack-rebase` here picks it up and the blocked tests
-can go green in this worktree.
+`docs/deferred-answers/2026-11-28-arduino-n3-base-predates-n1-green.md`. The supervisor answered:
+n1 is merged into main (`6318583`) and the base was rebased to `6c18d35` (n2's own commits on
+main), so this node rebased onto it and resumed — nothing built on a wrong pick.
 
 ### Trunk-merge safety
 
