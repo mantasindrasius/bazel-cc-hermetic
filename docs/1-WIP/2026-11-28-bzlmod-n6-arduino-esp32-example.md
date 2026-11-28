@@ -17,28 +17,23 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 3 ELF tests in `examples/arduino_esp32` + the `esp32_core.BUILD` stub, red (blocked on n2's stub and n4's gcc family, then on this node's core wiring) — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⏳ `/green #glm` Green — implement until every red test passes · resumed: the developer chose a) fix the test (2026-11-28) — `tests/elf_symbols.sh` now reads `.symtab` and checks defined symbols; the test asserts `app_main`, `_Z5setupv`, `_Z4loopv`
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 3/3 green @ `a186e95` — `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh arduino_esp32` exits 0 (fastbuild and `--strip=never -c opt`); `tests/run_examples.sh gcc` still passes
   - [x] Stack rebased onto origin/pr-5-bzlmod (base rewritten 8176a4e → b5cc8bd) and published; ancestor-functionality gate passed — n4's gcc family with `tool_prefix` and n2's `platform_binary`/freestanding/extension core are real, no stubs left in `cc/`
   - [x] Red verified — failed inside this node's own `esp32_core.BUILD` stub (its empty `cc_library` cannot even load under Bazel 9 without a `load()`), not an environment failure
   - [x] Milestone 1: xtensa toolchain declared with the gcc family
   - [x] Milestone 2: Arduino core `cc_library` + `esp32` variant
   - [x] Milestone 3: full sketch link (SDK libs, linker scripts)
-  - [ ] Milestone 4: `examples/arduino_esp32` green — the full link exists and is correct (e_machine 94, entry 0x40081ee4, `app_main`, `_Z5setupv`, `_Z4loopv` defined), but `sketch_symbols_test` cannot pass (halt note below)
+  - [x] Milestone 4: `examples/arduino_esp32` green — full Xtensa sketch ELF: e_machine 94, entry 0x40081ee4, and the ELF defines `app_main`, `_Z5setupv`, `_Z4loopv`
   - [x] Acceptance: `//:sketch_elf_machine_test`
-  - [ ] Acceptance: `//:sketch_symbols_test` — unsatisfiable as written; the fix belongs to the Red row's owner
+  - [x] Acceptance: `//:sketch_symbols_test` — green after the developer chose a) (fix the test): `a186e95` rewrote `elf_symbols.sh` to read `.symtab` and assert the defined symbols `app_main`, `_Z5setupv`, `_Z4loopv`
   - [x] Acceptance: `//:sketch_entry_test`
 
-  2026-11-28 ⛔ **`sketch_symbols_test` cannot pass with production-quality wiring.** The sketch's
-  `setup`/`loop` are C++ and enter the symtab mangled (`_Z5setupv`, `_Z4loopv`); `elf_symbols.sh`
-  greps the ELF for the plain names delimited by non-identifier bytes. The plain names exist only
-  in DWARF, and GNU ld suffix-merges mergeable `.debug_str`: the pulled SDK members' own debug
-  strings (`__esp_stack_guard_setup`, `arc4_setup`, `mbedtls_platform_setup`, …) always swallow the
-  bare names — proven with a minimal replica (a pulled member defining `__esp_stack_guard_setup`
-  alone drops the bare `setup` from a link). A real Arduino IDE build of the same core hits the
-  same merge; `app_main` passes because it is `extern "C"`. Options: a) fix
-  `tests/elf_symbols.sh` (Red row's owner — this node may not change tests) to assert the defined
-  symbols by name via `nm`/`readelf` instead of a raw grep; b) drop the symbols sh_test and keep
-  the machine + entry proof; c) accept the 2/3 state as the node's outcome.
+  2026-11-28 ⛔→✅ the earlier halt on `sketch_symbols_test`: the sketch's `setup`/`loop` are C++
+  and enter the symtab mangled (`_Z5setupv`, `_Z4loopv`); the raw byte-grep for the plain names
+  cannot pass on any faithful build of this core — GNU ld suffix-merges mergeable `.debug_str`, so
+  the pulled SDK members' own debug strings (`__esp_stack_guard_setup`, `arc4_setup`,
+  `mbedtls_platform_setup`, …) always swallow the bare names (proven with a minimal replica). The
+  developer chose option a): the test now reads `.symtab` (`a186e95`) and the row closed green.
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — add the Arduino ESP32 example
