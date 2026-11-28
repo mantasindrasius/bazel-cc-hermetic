@@ -17,14 +17,14 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · red commit
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: board_gen generates the STM32duino core (`Nucleo_64`, `pnum=NUCLEO_F411RE`); goldens added for it; n2 goldens unchanged
-  - [ ] Milestone 2: the sketch links with the xPack gcc
-  - [ ] Milestone 3: Renode and QEMU UART runs green (QEMU: see Decisions)
-  - [ ] Acceptance: `//:generated_core_up_to_date_test`
-  - [ ] Acceptance: `//:sketch_renode_uart_test`
-  - [ ] Acceptance: `//:sketch_qemu_uart_test`
-  - [ ] Acceptance: ELF tests
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 6/6 green @ <sha>
+  - [x] Milestone 1: board_gen generates the STM32duino core (`Nucleo_64`, `pnum=NUCLEO_F411RE`); goldens added for it; n2 goldens unchanged — commit `77212f9` (`//arduino/...` 12/12, the n2 goldens byte-identical, `board_gen_2x_recipe_test` wired in)
+  - [x] Milestone 2: the sketch links with the xPack gcc — the generated core + SrcWrapper + `@arduino_api` compile and link (`:sketch_elf`, commit of this row)
+  - [x] Milestone 3: Renode and QEMU UART runs green — the sketch stays on the reset clock via the board's weak `SystemClock_Config` override (see Decisions); both emulators print the line
+  - [x] Acceptance: `//:generated_core_up_to_date_test`
+  - [x] Acceptance: `//:sketch_renode_uart_test`
+  - [x] Acceptance: `//:sketch_qemu_uart_test`
+  - [x] Acceptance: ELF tests (machine 40, vectors 0x08000000, symbols — `setup`/`loop` with C linkage, see Deferred Answers)
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/arduino.md` — STM32duino
@@ -85,13 +85,15 @@ Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or a
 
 Cross-check (`/add-to-pr-stack` Step 2b) of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on `pr-6-arduino`, plus the records the lower #arduino nodes added on their branches:
 
-| Record | Verdict |
-|---|---|
-| `docs/todo/2026-11-28-{clang-static-cxx-runtime-untested,macos-x86-64-hosts-untested,wasi-sysroot-cxx-include-anchor}.md` | not related — `cc/` (#bzlmod n11–n13) |
-| `docs/deferred-answers/2026-11-28-arduino-n2-generated-core-build-format.md` (on `pr-2-arduino`) | **relevant, settled**: generated cores declare their ld scripts directly and wrap the archive libraries in the recipe's link group — this node's `core.BUILD` is `board_gen` output and inherits that shape; the STM32duino and Adafruit recipes also use `-Wl,--start-group … --end-group` |
-| `docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md` | **relevant, settled**: a relocated gcc 15 takes `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}` |
-| `docs/deferred-answers/2026-11-28-which-compiler-fixture-opt.md` (on `pr-1-arduino`) | not related — the multi_toolchain fixture |
-| other `docs/deferred-answers/*` | not related |
+| Record | Verdict | Outcome |
+|---|---|---|
+| `docs/todo/2026-11-28-{clang-static-cxx-runtime-untested,macos-x86-64-hosts-untested,wasi-sysroot-cxx-include-anchor}.md` | not related — `cc/` (#bzlmod n11–n13) | ➖ **Unchanged** — nothing here touches those areas |
+| `docs/deferred-answers/2026-11-28-arduino-n2-generated-core-build-format.md` (on `pr-2-arduino`) | **relevant, settled**: generated cores declare their ld scripts directly and wrap the archive libraries in the recipe's link group — this node's `core.BUILD` is `board_gen` output and inherits that shape; the STM32duino and Adafruit recipes also use `-Wl,--start-group … --end-group` | ✅ **Resolved for this PR** — the STM32duino core.BUILD (commit `77212f9`, regenerated this row) keeps that shape; the record itself is not this PR's to close |
+| `docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md` | **relevant, settled**: a relocated gcc 15 takes `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}` | ✅ **Resolved for this PR** — the example's `cc.compiler(env = …)` (red commit) built and linked the core and sketch with xPack gcc 15.2.1 |
+| `docs/deferred-answers/2026-11-28-which-compiler-fixture-opt.md` (on `pr-1-arduino`) | not related — the multi_toolchain fixture | ➖ **Unchanged** |
+| other `docs/deferred-answers/*` | not related | ➖ **Unchanged** |
+| `docs/deferred-answers/2026-11-28-arduino-n7-elf-symbol-mangling.md` (written by this row) | — | ⚠ **New** — the red `sketch_elf_test` expected the ESP mangling (`_Z5setupv`); this family's sketches define `setup`/`loop` with C linkage (ArduinoCore-API's `Common.h` declares them in `extern "C"`). Test args corrected, awaiting supervisor |
+| `docs/todo/2026-11-28-arduino-project-esp-image-only.md` (written by this row) | — | ⚠ **New** — `arduino_project` cannot express an imageless board (its `arduino_firmware` assembles esptool images only); the example uses the imageless wiring the macro itself expands to. Future enhancement |
 
 The Cortex-M toolchain and emulator pattern are planned in the `#cortexm` stack (#24–#26): this node copies the xPack gcc / QEMU / Renode pins and the UART runner from `examples/stm32_cube` (#24) rather than depending on it. No restructure prerequisite.
 
@@ -128,7 +130,7 @@ In: the core, the generator changes, the sketch, ELF and emulator tests. Out: up
 
 ### State B (Target)
 
-- `examples/arduino_stm32`: `core.BUILD` generated and up to date; `:sketch_elf` is ARM with vectors at 0x08000000 and defines `setup`/`loop`; it prints `arduino_stm32: hello from Nucleo-F411RE` on USART2 in Renode (Linux) and — if the core's clock setup passes in QEMU — in QEMU.
+- `examples/arduino_stm32`: `core.BUILD` generated and up to date; `:sketch_elf` is ARM with vectors at 0x08000000 and defines `setup`/`loop`; it prints `arduino_stm32: hello from Nucleo-F411RE` on USART2 in Renode (Linux) and in QEMU (the sketch stays on the reset clock — see Decisions).
 
 ### Delta (What's Changing)
 
@@ -161,9 +163,15 @@ Findings for green, from `#cortexm` n1's red: the target is **not** `freestandin
 
 - **sh_test**: `//:generated_core_up_to_date_test` — board_gen reproduces `core.BUILD`
 - **sh_test**: `//:sketch_elf_machine_test` (40), `//:sketch_vectors_test` (0x08000000)
-- **sh_test**: `//:sketch_elf_test` — `_Z5setupv`, `_Z4loopv`, `main`, `Reset_Handler`
+- **sh_test**: `//:sketch_elf_test` — `setup`, `loop` (C linkage — see Deferred Answers), `main`, `Reset_Handler`
 - **sh_test**: `//:sketch_renode_uart_test` (Linux) — Renode `stm32f412` prints the line on `usart2`
 - **sh_test**: `//:sketch_qemu_uart_test` — QEMU `netduinoplus2` prints the line (serial index 1 = USART2)
+
+## Deferred Answers
+
+| Record | Question |
+|---|---|
+| `docs/deferred-answers/2026-11-28-arduino-n7-elf-symbol-mangling.md` | `sketch_elf_test`'s expected spelling of the sketch's entry points: the red test carried the ESP cores' C++ mangling (`_Z5setupv`, `_Z4loopv`); STM32duino sketches define them with C linkage. Corrected to `setup`/`loop`, awaiting supervisor |
 
 ## Technical Debt & Production Readiness
 
@@ -172,8 +180,10 @@ Findings for green, from `#cortexm` n1's red: the target is **not** `freestandin
 ## Decisions & Trade-offs
 
 - **Same chip as `#cortexm` n1** (F411), so the native and Arduino examples compare directly.
-- **QEMU risk:** STM32duino's `SystemClock_Config` for the F411RE starts the PLL and waits for RCC ready flags; QEMU's F405 machine has no RCC model. If the wait cannot pass in QEMU, green marks `sketch_qemu_uart_test` incompatible with a reason in the BUILD file and the changeset (Renode has an STM32F4 RCC model) — a recorded deferred answer, not a silent skip.
-- **The xPack gcc 15.2.1**, not the 14.2.1 the STM32duino index names: one compiler for the whole repo; if the core does not build with 15, pin the index's xPack 14.2.1 (consented as part of the request).
+- **QEMU:** resolved during green, without weakening the test. The board's weak `SystemClock_Config` (the variant's HSE-BYPASS + PLL config waits on RCC ready flags QEMU's F405 machine has no model for) is overridden in the sketch with a no-op: the firmware stays on the reset clock (HSI 16 MHz), the same approach `examples/stm32_cube` (#24) takes, and the USART prescalers read RCC's reset state identically on both emulators and on hardware. One ELF for both emulators; `sketch_qemu_uart_test` runs and passes (1.5 s).
+- **The sketch is wired imagelessly** (a `cc_binary` + `cc_target_binary`, the expansion `arduino_project` itself makes for `_elf`) instead of through the macro: the macro's `arduino_firmware` assembles esptool images only (`chip` esp32/esp8266, image assembly needing the ESP bootloader/partition inputs at analysis), and `bazel test //...` analyzes every target of the package. Upload is out of this PR's scope. Recorded as `docs/todo/2026-11-28-arduino-project-esp-image-only.md` (Future enhancement) — the example goes back to a single `arduino_project` call when `arduino/firmware.bzl` grows a non-ESP chip mode.
+- **The ArduinoCore-API is pinned** (`@arduino_api`, commit `bce6000` — the submodule commit STM32duino 3.1.0 points at): the release tarball ships `cores/arduino/api` as an empty submodule dir, and the core's sources include the API headers (`api/Common.h`). board_gen maps its include directories to that label (`--tool cores/arduino/api=@arduino_api//:api`), like the CMSIS tool packages (`--tool CMSIS-6.3.0=…`, `--tool CMSIS_DSP-1.17.0=…`).
+- **The xPack gcc 15.2.1**, not the 14.2.1 the STM32duino index names: one compiler for the whole repo; the core and sketch build and link with it (if a future core does not build with 15, pin the index's xPack 14.2.1 — consented as part of the request).
 
 ## References
 

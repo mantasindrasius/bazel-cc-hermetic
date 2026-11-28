@@ -5,6 +5,7 @@
 #   --arch STM32
 #   --tool CMSIS-6.3.0=@cmsis_6//:cmsis
 #   --tool CMSIS_DSP-1.17.0=@cmsis_dsp//:cmsis
+#   --tool cores/arduino/api=@arduino_api//:api
 #   --menu pnum=NUCLEO_F411RE
 #
 # Core: STM32 boards groups (Board to be selected from Tools submenu 'Board part number') 3.1.0
@@ -27,6 +28,16 @@ filegroup(
     ],
 )
 
+filegroup(
+    name = "ld_script_system_ldscript.ld",
+    srcs = ["system/ldscript.ld"],
+)
+
+filegroup(
+    name = "ld_script_variants_STM32F4xx_F411R_C-E_T_ldscript.ld",
+    srcs = ["variants/STM32F4xx/F411R(C-E)T/ldscript.ld"],
+)
+
 cc_library(
     name = "core",
     srcs = glob([
@@ -39,6 +50,8 @@ cc_library(
     hdrs = glob(
         [
             "cores/arduino/**/*.h",
+            "libraries/**/*.h",
+            "system/**/*.h",
             "variants/STM32F4xx/F411R(C-E)T/**",
         ],
         exclude = [
@@ -47,10 +60,16 @@ cc_library(
             "**/*.cpp",
         ],
         allow_empty = True,
-    ),
+    ) + glob([
+        "system/**/*.c",
+    ], allow_empty = True) + glob([
+        "system/**/*.s",
+    ], allow_empty = True) + glob([
+        "system/**/*.S",
+    ], allow_empty = True),
     data = [
-        "system/ldscript.ld",
-        "variants/STM32F4xx/F411R(C-E)T/ldscript.ld",
+        ":ld_script_system_ldscript.ld",
+        ":ld_script_variants_STM32F4xx_F411R_C-E_T_ldscript.ld",
     ],
     defines = [
         "ARDUINO=10607",
@@ -65,8 +84,8 @@ cc_library(
         "NDEBUG",
         "STM32F4xx",
         "ARDUINO_NUCLEO_64",
-        "BOARD_NAME=NUCLEO_F411RE",
-        "VARIANT_H=variant_NUCLEO_F411RE.h",
+        "BOARD_NAME=\\\"NUCLEO_F411RE\\\"",
+        "VARIANT_H=\\\"variant_NUCLEO_F411RE.h\\\"",
         "STM32F411xE",
         "HAL_UART_MODULE_ENABLED",
     ],
@@ -75,8 +94,6 @@ cc_library(
         "variants/STM32F4xx/F411R(C-E)T",
         "cores/arduino/avr",
         "cores/arduino/stm32",
-        "cores/arduino/api/deprecated",
-        "cores/arduino/api/deprecated-avr-comp",
         "libraries/SrcWrapper/inc",
         "libraries/SrcWrapper/inc/LL",
         "system/Drivers/STM32F4xx_HAL_Driver/Inc",
@@ -85,7 +102,6 @@ cc_library(
         "libraries/USBDevice/inc",
         "system/Middlewares/ST/STM32_USB_Device_Library/Core/Inc",
         "system/Middlewares/ST/STM32_USB_Device_Library/Core/Src",
-        "libraries/VirtIO/inc",
         "system/Middlewares/OpenAMP",
         "system/Middlewares/OpenAMP/open-amp/lib/include",
         "system/Middlewares/OpenAMP/libmetal/lib/include",
@@ -111,8 +127,8 @@ cc_library(
         "-Wl,--entry=Reset_Handler",
         "-Wl,--unresolved-symbols=report-all",
         "-Wl,--warn-common",
-        "-Wl,--default-script=$(execpath variants/STM32F4xx/F411R(C-E)T/ldscript.ld)",
-        "-Wl,--script=$(execpath system/ldscript.ld)",
+        "-Wl,--default-script=$(execpath :ld_script_variants_STM32F4xx_F411R_C-E_T_ldscript.ld)",
+        "-Wl,--script=$(execpath :ld_script_system_ldscript.ld)",
         "-Wl,--no-warn-rwx-segments",
         "-Wl,--start-group",
         "-lc",
@@ -123,6 +139,7 @@ cc_library(
     ],
     alwayslink = True,
     deps = [
+        "@arduino_api//:api",
         "@cmsis_6//:cmsis",
         "@cmsis_dsp//:cmsis",
     ],
@@ -140,6 +157,7 @@ cc_library(
     includes = [
         "libraries/SrcWrapper/src",
     ],
+    alwayslink = True,
     deps = [":core"],
 )
 

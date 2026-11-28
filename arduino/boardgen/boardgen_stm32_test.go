@@ -18,8 +18,11 @@ func TestGenerateStm32(t *testing.T) {
 		Menu:    map[string]string{"pnum": "NUCLEO_F411RE"},
 		Arch:    "STM32",
 		Tools: map[string]string{
-			"CMSIS-6.3.0":    "@cmsis_6//:cmsis",
+			"CMSIS-6.3.0":      "@cmsis_6//:cmsis",
 			"CMSIS_DSP-1.17.0": "@cmsis_dsp//:cmsis",
+			// cores/arduino/api is a git submodule of the core, empty in the release
+			// archive: its include directories are mapped by path prefix.
+			"cores/arduino/api": "@arduino_api//:api",
 		},
 	})
 	assertGolden(t, "core_stm32_nucleo_f411re.BUILD", res.BuildFile)

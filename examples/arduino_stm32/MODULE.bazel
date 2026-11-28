@@ -62,9 +62,10 @@ cc.target(
     # Not freestanding: that renders -nostdlib, but the startup needs gcc's crti/crtn and the
     # archive's own newlib-nano (nano/nosys specs). Nothing comes from the host.
     freestanding = False,
+    # The core's linkopts (the generated core.BUILD) already carry --specs=nano.specs;
+    # a second one makes gcc's spec renaming fail.
     linkopts = CORTEX_M4F + [
         "-Wl,--gc-sections",
-        "--specs=nano.specs",
         "--specs=nosys.specs",
     ],
     static_cxx_runtime = False,
@@ -92,15 +93,33 @@ http_archive(
     urls = ["https://github.com/stm32duino/Arduino_Core_STM32/archive/refs/tags/3.1.0.tar.gz"],
 )
 
-# The tool packages STM32duino's platform.txt names: CMSIS-6.3.0, CMSIS_DSP-1.17.0, CMSIS_NN-7.0.0.
-_TOOL_BUILD = """
-filegroup(name = "files", srcs = glob(["**"], exclude = ["**/* *"]), visibility = ["//visibility:public"])
-exports_files(glob(["**"], exclude = ["**/* *"]))
+# The tool packages STM32duino's platform.txt names: CMSIS-6.3.0, CMSIS_DSP-1.17.0,
+# CMSIS_NN-7.0.0. Headers only: the generated core.BUILD carries each package as a dep
+# of :core (--tool in board_gen's arguments), and the cc_library's includes are how
+# those directories reach the core's compilation from outside its repository.
+_CMSIS_BUILD = """
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "{name}",
+    hdrs = glob([
+{hdrs}
+    ], allow_empty = True),
+    includes = [
+{includes}
+    ],
+)
 """
 
 http_archive(
     name = "cmsis_6",
-    build_file_content = _TOOL_BUILD,
+    build_file_content = _CMSIS_BUILD.format(
+        name = "cmsis",
+        hdrs = '        "CMSIS/Core/Include/**/*.h",',
+        includes = '        "CMSIS/Core/Include",',
+    ),
     sha256 = "331df74000876b8fb07933658cbf402c4d9f831b429258792d2c34ab5a6c5bf7",
     strip_prefix = "CMSIS_6-6.3.0",
     urls = ["https://github.com/ARM-software/CMSIS_6/archive/refs/tags/v6.3.0.tar.gz"],
@@ -108,7 +127,11 @@ http_archive(
 
 http_archive(
     name = "cmsis_dsp",
-    build_file_content = _TOOL_BUILD,
+    build_file_content = _CMSIS_BUILD.format(
+        name = "cmsis",
+        hdrs = '        "Include/**/*.h",\n        "PrivateInclude/**/*.h",',
+        includes = '        "Include",\n        "PrivateInclude",',
+    ),
     sha256 = "68f1f5706aa5785fc3c20d18bfe1eac7d363f460337d24bafe5999bee417434b",
     strip_prefix = "CMSIS-DSP-1.17.0",
     urls = ["https://github.com/ARM-software/CMSIS-DSP/archive/refs/tags/v1.17.0.tar.gz"],
@@ -116,10 +139,48 @@ http_archive(
 
 http_archive(
     name = "cmsis_nn",
-    build_file_content = _TOOL_BUILD,
+    build_file_content = _CMSIS_BUILD.format(
+        name = "cmsis",
+        hdrs = '        "Include/**/*.h",',
+        includes = '        "Include",',
+    ),
     sha256 = "cc2c0eb090d38bc4d42f87a6f789aa2497039510116e8defa1d5ff95e20981c7",
     strip_prefix = "CMSIS-NN-7.0.0",
     urls = ["https://github.com/ARM-software/CMSIS-NN/archive/refs/tags/v7.0.0.tar.gz"],
+)
+
+# The ArduinoCore-API the core's cores/arduino/api is a git submodule of (the release
+# archive ships it empty): pinned at the submodule commit STM32duino 3.1.0 points at.
+# include_prefix "api": the core's sources include the API headers as "api/Common.h"
+# (the submodule sits at cores/arduino/api); the archive's content is the API tree
+# itself, so the virtual include prefix puts it under api/ for the dependents.
+http_archive(
+    name = "arduino_api",
+    build_file_content = """
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+# The API sources are compiled into the core exactly as arduino-cli compiles them as
+# part of cores/arduino (Print.cpp, Stream.cpp, String.cpp, …): alwayslink, like :core,
+# because the vtables of the core's Serial class reference their symbols and Bazel
+# orders a dependent's archive before its dependencies'; --gc-sections drops the
+# unused ones. include_prefix "api": the core's sources include the API headers as
+# "api/Common.h" (the submodule sits at cores/arduino/api); the archive's content is
+# the API tree itself, so the virtual include prefix puts it under api/ for the
+# dependents.
+cc_library(
+    name = "api",
+    srcs = glob(["*.cpp"], allow_empty = True),
+    hdrs = glob(["**/*.h"], allow_empty = True),
+    includes = ["."],
+    include_prefix = "api",
+    alwayslink = True,
+)
+""",
+    sha256 = "603e0d385f68c4771c4fd1dd96840c990af2cfc9eab3fbf881b0bc5f3e13360e",
+    strip_prefix = "ArduinoCore-API-bce6000b5b1aaa6cc15374ecdc0ba5c80136e93c",
+    urls = ["https://github.com/stm32duino/ArduinoCore-API/archive/bce6000b5b1aaa6cc15374ecdc0ba5c80136e93c.tar.gz"],
 )
 
 # Emulators — test tools, one archive per host, picked by the host's constraints in BUILD.bazel.

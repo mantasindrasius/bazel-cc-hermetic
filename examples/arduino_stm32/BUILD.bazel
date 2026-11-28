@@ -1,4 +1,5 @@
-load("@bazel_cc_hermetic//arduino:defs.bzl", "arduino_project")
+load("@bazel_cc_hermetic//cc:defs.bzl", "cc_target_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 CHECKS = "@bazel_cc_hermetic//tests/checks"
@@ -7,11 +8,36 @@ LINE = "arduino_stm32: hello from Nucleo-F411RE"
 
 exports_files(["core.BUILD"])
 
-# The sketch on the generated STM32duino core (n3's arduino_project: :sketch (.bin), :sketch_elf, …).
-arduino_project(
-    name = "sketch",
+# The sketch on the generated STM32duino core: the imageless wiring arduino_project
+# expands to for its _elf target (cc_binary + cc_target_binary). This board has no ESP
+# flash image — the macro's arduino_firmware assembles esptool images for esp32/esp8266
+# only, and upload is out of this PR's scope — so the sketch keeps the two targets the
+# tests exercise and skips the image, upload and OTA targets the macro would also
+# create.
+cc_binary(
+    name = "sketch_sketch",
     srcs = ["src/main.cpp"],
-    core = "@stm32duino//:core",
+    # SrcWrapper is the bundled library the core's own build pulls in (the platform's
+    # prebuild hook writes a requiredLibraries.cpp that force-includes it): the HAL and
+    # LL sources, the syscalls and the startup glue the core's symbols need at link
+    # time.
+    deps = [
+        "@stm32duino//:core",
+        "@stm32duino//:SrcWrapper",
+    ],
+    # The core's linkopts pass the linker scripts with $(execpath); a dep's linkopts
+    # cannot add link inputs, so the binary declares them.
+    additional_linker_inputs = ["@stm32duino//:ld_scripts"],
+    target_compatible_with = [
+        "@platforms//cpu:armv7e-mf",
+        "@platforms//os:none",
+    ],
+    tags = ["manual"],
+)
+
+cc_target_binary(
+    name = "sketch_elf",
+    binary = ":sketch_sketch",
     target = "stm32f411",
 )
 
@@ -42,8 +68,11 @@ sh_test(
     srcs = ["tests/elf_symbols.sh"],
     args = [
         "$(rootpath :sketch_elf)",
-        "_Z5setupv",
-        "_Z4loopv",
+        # setup and loop: the ArduinoCore-API's Common.h (which Arduino.h includes)
+        # declares them inside extern "C", so every STM32duino sketch defines them
+        # with C linkage — the ESP cores declare them in C++ and mangle them.
+        "setup",
+        "loop",
         "main",
         "Reset_Handler",
     ],
@@ -60,11 +89,22 @@ sh_test(
         "$(rootpath @stm32duino//:platform.txt)",
         "--board",
         "Nucleo_64",
+        "--arch",
+        "STM32",
+        "--tool",
+        "CMSIS-6.3.0=@cmsis_6//:cmsis",
+        "--tool",
+        "CMSIS_DSP-1.17.0=@cmsis_dsp//:cmsis",
+        "--tool",
+        "cores/arduino/api=@arduino_api//:api",
         "--menu",
         "pnum=NUCLEO_F411RE",
     ],
     data = [
         ":core.BUILD",
+        # The whole extracted core: the generator reads its tree (the bundled
+        # libraries' src/ directories, the linker scripts) when it re-runs.
+        "@stm32duino//:core_dir",
         "@bazel_cc_hermetic//arduino:board_gen",
         "@stm32duino//:boards.txt",
         "@stm32duino//:platform.txt",
