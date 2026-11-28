@@ -11,7 +11,7 @@ one registered toolchain per `(target, host of its compiler)`; see
 load("//cc/private:archive_repo.bzl", "cc_archive")
 load("//cc/private:families.bzl", "FAMILIES", "family", "family_needs_prefix")
 load("//cc/private:hosts.bzl", "HOSTS", "host_label", "host_repo_suffix")
-load("//cc/private:hub_repo.bzl", "cc_toolchains_hub", "hub_build_file")
+load("//cc/private:hub_repo.bzl", "cc_toolchains_hub", "hub_build_file", "hub_targets_file")
 
 _archive = tag_class(
     doc = "A compiler or sysroot archive. Same `name` with a different `host` declares a host variant; `host = \"\"` means any host.",
@@ -238,6 +238,7 @@ def _cc_impl(module_ctx):
     cc_toolchains_hub(
         name = "cc_toolchains",
         build_file_content = hub_build_file(archives, compilers, targets),
+        targets_file_content = hub_targets_file(targets),
     )
 
     return module_ctx.extension_metadata(reproducible = True)

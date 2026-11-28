@@ -88,7 +88,18 @@ rule-based API, all targets in sorted order for a stable generated file:
   at link;
 - one `cc_toolchain` + `toolchain()` per `(target, host)`, with
   `exec_compatible_with` from the host table and `target_compatible_with`
-  from the target.
+  from the target;
+- the per-target selection machinery: a `platform()` named after each
+  `cc.target` (its `target_compatible_with`), a `config_setting` on the
+  `@bazel_cc_hermetic//cc:toolchain` string flag for the empty value (the
+  default) and one per target, each target's two settings combined into a
+  `selects.config_setting_group` of `match_any`, and every generated
+  `toolchain()` carrying its target's group as its `target_settings` — so
+  a named target excludes every other toolchain, and the empty flag keeps
+  resolution exactly as before;
+- a `targets.bzl` exporting the known `cc.target` names, which
+  `cc/defs.bzl` loads to validate a wrapper's `target` at analysis time
+  without building anything.
 
 The toolchain enables the
 `experimental_replace_legacy_action_config_features` flag, so the rule-based
@@ -180,6 +191,24 @@ to the transitioned binary's executable as its own executable output and
 forwards the binary's files and runfiles; `bazel run` can execute it and
 byte-level checks read the produced bytes through it.
 
+## `cc_target_binary` and `cc_target_test`
+
+`cc/defs.bzl` defines the two wrapper rules the same way — a transition on
+the named target's generated platform plus the
+`@bazel_cc_hermetic//cc:toolchain` flag, then the shared symlink-and-forward
+implementation. The transition keeps the incoming configuration for an
+unknown `target` name and the rule's implementation `fail()`s instead: a
+`fail()` inside a transition aborts the analysis of every dependent target
+and no analysis test could assert on its message, so the failure must come
+from the rule, where an analysis test can pin it.
+
+The wrappers see the hub through the module's own repository mapping: a
+module that runs the `cc` extension declares the extension with no tags and
+`use_repo`s the same hub it generates for consumers
+(`use_repo(cc, "cc_toolchains")` in the root `MODULE.bazel`), which is what
+lets `cc/defs.bzl` load the hub's generated `targets.bzl` wherever the rules
+are used.
+
 ## Test infrastructure
 
 - `tests/run_examples.sh` runs `bazel test //...` in each example workspace
@@ -214,8 +243,9 @@ Bazel repository cache (the archives are what is expensive to re-download).
 for the examples whose archives exist there:
 
 - **`discover macOS examples`** — lists every `examples/*/MODULE.bazel`
-  workspace minus the Linux-only ones (`gcc`, `arduino_esp32`, whose
-  compiler archives have no macOS variant) and feeds the matrix of the next
+  workspace minus the Linux-only ones (`gcc`, `arduino_esp32`, `esp_idf`,
+  `conformance`, `cross_host`, `multi_toolchain` — their compiler archives
+  have no macOS variant) and feeds the matrix of the next
   job, so a new example workspace becomes its own check with no workflow
   edit.
 - **`example (<name>, macos-latest)`** — one check per remaining example,
@@ -246,3 +276,9 @@ the architecture they were built for, in two chained jobs:
 `examples/cross_host` is excluded from the macOS workflow (its compiler
 archives are Linux-x86_64-only), so the two cross-host checks are its only
 CI execution.
+
+`.github/workflows/multi-toolchain.yml` does the same for
+`examples/multi_toolchain`: a build job on an x86_64 runner builds the
+linux aarch64 binary that `cc_target_binary` picks (clang, by target
+name) and a run job on `ubuntu-24.04-arm` executes it and requires the
+shared `cc_library`'s line in its output.

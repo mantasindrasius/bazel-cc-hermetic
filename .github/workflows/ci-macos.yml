@@ -1,5 +1,6 @@
 # The example workspaces on a macOS (arm64) host, one check per example. Linux runs them in ci.yml.
-# gcc, arduino_esp32, esp_idf, conformance and cross_host have Linux-only compiler archives and are not run here.
+# gcc, arduino_esp32, esp_idf, conformance, cross_host and multi_toolchain have Linux-only compiler
+# archives (all of their targets' toolchains are linux-x86_64 hosts) and are not run here.
 
 name: CI (macOS)
 
@@ -27,7 +28,7 @@ jobs:
           persist-credentials: false
       - id: list
         run: |
-          examples=$(ls examples/*/MODULE.bazel | cut -d/ -f2 | grep -v -x -e gcc -e arduino_esp32 -e esp_idf -e conformance -e cross_host | jq -R -s -c 'split("\n")[:-1]')
+          examples=$(ls examples/*/MODULE.bazel | cut -d/ -f2 | grep -v -x -e gcc -e arduino_esp32 -e esp_idf -e conformance -e cross_host -e multi_toolchain | jq -R -s -c 'split("\n")[:-1]')
           echo "examples=$examples" >> "$GITHUB_OUTPUT"
 
   example:

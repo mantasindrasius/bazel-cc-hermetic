@@ -1,6 +1,7 @@
 """The public `cc` package: the module extension and the public rules."""
 
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -23,4 +24,10 @@ bzl_library(
 bzl_library(
     name = "defs",
     srcs = ["defs.bzl"],
+)
+# The cc.target whose toolchain to use. Empty (the default): every registered toolchain may match, as
+# before. Set by cc_target_binary / cc_target_test to pick exactly one target's toolchain.
+string_flag(
+    name = "toolchain",
+    build_setting_default = "",
 )

@@ -1,0 +1,10 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+# One library, built by every toolchain of this workspace: the host's zig, clang for linux aarch64,
+# wasi-sdk for WASI (and, from #arduino n3, the ESP32 gcc through arduino_project).
+cc_library(
+    name = "shared",
+    srcs = ["shared.cc"],
+    hdrs = ["shared.h"],
+    visibility = ["//visibility:public"],
+)
