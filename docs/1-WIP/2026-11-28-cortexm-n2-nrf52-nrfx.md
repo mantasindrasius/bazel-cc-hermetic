@@ -17,7 +17,7 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · red commit
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 4/4 green
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 4/4 green @ c9668df
   - [x] Milestone 1: `nrfx.BUILD` (MDK + UARTE driver) and `//:firmware` links
   - [x] Milestone 2: `main.c` prints over UARTE0 with `nrfx_uarte`
   - [x] Milestone 3: Renode runner green; CI green
