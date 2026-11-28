@@ -48,6 +48,7 @@ cc.target(
     target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
     # optional: sysroot = "sysroot_archive", copts = [], cxxopts = [],
     #           linkopts = [], include_dirs = [], lib_dirs = [],
+    #           sysroot_include_dirs = [], sysroot_lib_dirs = [],
     #           freestanding = False, static_cxx_runtime = True
 )
 
@@ -130,7 +131,7 @@ archive root's directory label, so no repository path is hardcoded — e.g.
 dynconfig resolves its own install prefix absolutely and would otherwise
 put machine-specific absolute paths into every depfile.
 
-### `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts, cxxopts, linkopts, include_dirs, lib_dirs, freestanding, static_cxx_runtime, tool_prefix)`
+### `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts, cxxopts, linkopts, include_dirs, lib_dirs, sysroot_include_dirs, sysroot_lib_dirs, freestanding, static_cxx_runtime, tool_prefix)`
 
 One registered toolchain per `(target, host of its compiler)`:
 
@@ -148,6 +149,13 @@ One registered toolchain per `(target, host of its compiler)`:
   link actions;
 - `include_dirs` and `lib_dirs` are relative to the compiler archive root
   and passed as `-isystem`/`-L`;
+- `sysroot_include_dirs` and `sysroot_lib_dirs` are relative to the root
+  of the target's `sysroot` archive and passed as `-isystem`/`-L`; they
+  require `sysroot` (setting them without one fails with a message naming
+  the target). The sysroot archive keeps its empty directories (a
+  placeholder file per empty directory), so a directory that ships empty
+  — such as the wasi-sysroot's `include/c++/v1` anchor — still exists in
+  action sandboxes;
 - `freestanding = True` links with no startfiles and no default libraries
   (`-nostdlib`) for targets like `wasm32-freestanding`;
 - `static_cxx_runtime = True` (the default) links the C++ runtime

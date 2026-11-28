@@ -16,7 +16,8 @@ hermeticity design. The consumer-facing API is documented in
    `_collect_compilers`, `_collect_targets`): every archive must carry a
    `sha256`, names must be unique per `(name, host)` / per compiler / per
    target, references must resolve (compiler → archive, target → compiler,
-   sysroot → archive), tool-role overrides must exist in the family table,
+   sysroot → archive), sysroot-relative directories require a `sysroot`,
+   tool-role overrides must exist in the family table,
    and every `fail()` message names the offending tag.
 3. Generates one repository per `(archive, host)` variant via the
    `cc_archive` repository rule (`cc/private/archive_repo.bzl`), which
@@ -36,7 +37,15 @@ One `cc_archive` repository per `(archive, host)`:
   launcher script when the family runs a subcommand; a prefixed family
   exports every distinct tool path its targets resolve to — role → the
   list of paths), `:compiler_files` and `:toolchain_root`/`:root` (the
-  archive root, used for include/library allowlists and sysroots).
+  archive root, used for include/library allowlists and sysroots);
+- writes a placeholder file into every empty directory of the extracted
+  archive. Bazel materializes only files into action sandboxes, and the
+  `directory()` targets the generated BUILD globs list files only, so an
+  archive directory that ships empty would vanish wherever the directory
+  itself is what a tool looks for — clang's WASI driver, for one, emits
+  C++ include paths only when `<sysroot>/include/c++/v1` exists, which
+  the wasi-sysroot release keeps deliberately empty. A placeholder inside
+  an include path is inert to the compiler.
 
 Repo names are `cc_archive_<archive><hostsuffix>`, where the host suffix comes
 from `cc/private/hosts.bzl` (`_linux_x86_64`, …, or `_any` for `host = ""`).
@@ -68,10 +77,12 @@ rule-based API, all targets in sorted order for a stable generated file:
   consumer's `copts`/`cxxopts`/`linkopts`;
 - per-`(target, host)` `cc_args` that point into a host's archive: include
   and library directories as `subdirectory()` + formatted `-isystem`/`-L`
-  args, and a `cc_sysroot` when the target declares a sysroot archive (the
-  sysroot repository resolves by the sysroot archive's own host variants —
-  the compiler's host first, then the any-host variant — and the sysroot's
-  files join the tools' data);
+  args (resolved against the compiler's archive by default;
+  `sysroot_include_dirs`/`sysroot_lib_dirs` resolve against the target's
+  sysroot archive instead — the sysroot repository resolves by the
+  sysroot archive's own host variants — the compiler's host first, then
+  the any-host variant — and the sysroot's files join the tools' data),
+  and a `cc_sysroot` when the target declares a sysroot archive;
 - per-`(compiler, host)` `cc_args` that set a compiler's `{archive_root}`
   `env` values: a `cc.compiler(env = …)` value carrying the `{archive_root}`
   placeholder cannot stay a static `cc_tool` env string — the archive's
