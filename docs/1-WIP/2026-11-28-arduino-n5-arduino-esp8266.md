@@ -8,20 +8,21 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file — `4e10ed5` (commit 1)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — root `bazel build //...` passes (n1–n4 stubs inherited)
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 5 tests in `examples/arduino_esp8266`, red on the placeholder `core.BUILD` (no prelink rules) and the inherited n2/n3 stubs — commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: archives (core 3.0.2, lx106 toolchain, both hosts)
   - [ ] Milestone 2: prelink support in `board_gen`; generated core BUILD checked in
   - [ ] Milestone 3: sketch via `arduino_project`
   - [ ] Milestone 4: green
+  - [ ] Acceptance: `//:sketch_elf_machine_test`
   - [ ] Acceptance: `//:sketch_elf_test`
   - [ ] Acceptance: `//:firmware_image_test`
   - [ ] Acceptance: `//:prelink_ld_test`
@@ -39,7 +40,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **5 of 5** · #pending
+**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **5 of 5** · [#19](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/19)
 **Branch**: `pr-5-arduino` · **Base**: `pr-4-arduino`
 **Successor**: `none — top of stack`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -126,7 +127,7 @@ In: the example, both hosts, prelink support in the generator. Out: OTA in CI.
 
 **Method:** V1-fail→pass
 **Command:** `tests/run_examples.sh arduino_esp8266`
-**Before:** recorded in pass 2 (commit 2).
+**Before:** recorded 2026-11-28 (commit 2): `bazel --nohome_rc test //...` in `examples/arduino_esp8266` fails at loading — today on the inherited `arduino_project` stub (`Error in fail: not implemented`, `TODO(pr-3)`); with n2/n3 green it fails on this node's own gaps: `core.BUILD` is a placeholder (no `:core`, no prelink rules).
 **After:** exits 0.
 
 ## Testing Plan
@@ -137,9 +138,10 @@ In: the example, both hosts, prelink support in the generator. Out: OTA in CI.
 
 ## Acceptance Tests
 
-- **sh_test**: the sketch ELF is Xtensa and defines `_Z5setupv`, `_Z4loopv` and a WiFi + PubSubClient symbol (`//:sketch_elf_test`)
+- **sh_test**: the sketch ELF is Xtensa (`//:sketch_elf_machine_test`)
+- **sh_test**: the ELF's symbol table defines `_Z5setupv`, `_Z4loopv`, `_ZN12PubSubClient7publishEPKcS1_` and the SDK's `wifi_station_set_config` (`//:sketch_elf_test`)
 - **sh_test**: the `.bin` has a valid ESP8266 image header (magic `0xE9`) (`//:firmware_image_test`)
-- **sh_test**: the generated `eagle.app.v6.common.ld` is produced from the core's `.ld.h` (`//:prelink_ld_test`)
+- **sh_test**: `@esp8266_core//:local.eagle.app.v6.common.ld` and `:local.eagle.flash.ld` are produced from the core's `.ld.h` files by the lx106 preprocessor (`//:prelink_ld_test`)
 - **sh_test**: re-running `board_gen` reproduces the checked-in core BUILD (`//:generated_core_up_to_date_test`)
 
 ## Technical Debt & Production Readiness
@@ -148,7 +150,11 @@ In: the example, both hosts, prelink support in the generator. Out: OTA in CI.
 
 ## Decisions & Trade-offs
 
-- **Pins** from the esp8266 3.0.2 package index, chosen in pass 2.
+- **Pins** (esp8266 3.0.2 index, taken from the GitHub release because arduino.esp8266.com resets TLS from the developer machine): core `esp8266-3.0.2.zip` `653add97…eb9c` (verified by download); `xtensa-lx106-elf` 3.0.4-gcc10.3-1757bed for linux-x86_64 `0a8819d7…5fa6` and macos-x86_64 `5a0b00ca…116a`; PubSubClient v2.8 `f94bdfdc…3b3d`. Tool prefix `xtensa-lx106-elf-`.
+- **No macOS arm64 lx106 build exists**: macOS arm64 hosts use the x86_64 build (Rosetta); the archive is declared for both macOS hosts.
+- **Board `nodemcuv2`** (issue #13's `esp8266_nodemcu` is not a board id; `nodemcu`/`nodemcuv2` share a variant), menu `eesz=4M2M`.
+- **Prelink** (`recipe.hooks.linking.prelink.1–4`): the core preprocesses `tools/sdk/ld/eagle.flash.4m2m.ld` and `eagle.app.v6.common.ld.h` with the lx106 `gcc -CC -E -P -DVTABLES_IN_FLASH` into `local.eagle.flash.ld` / `local.eagle.app.v6.common.ld`; `board_gen` must emit two rules that run that preprocessor in the xtensa configuration and pass the results as link inputs.
+- **Image**: n3 assembles elf2bin.py's layout from esptool's `elf2image --chip esp8266` outputs (no Python).
 
 ## References
 
