@@ -193,6 +193,16 @@ In: `examples/arduino_lora`, the feature-doc section. Out: new rule API, real ra
 - **`:radiolib` also deps on `@esp32_core//:SPI`**: RadioLib's `Module.h` includes `SPI.h`, the core's bundled SPI library (RadioLib's declared Arduino dependency).
 - **The host build redacts the date macros** (`radiolib.BUILD` `copts`): the zig family carries no date redaction and zig's driver rejects `__DATE__` expansion in opt; the toolchain-level fix is recorded in `docs/code-issues/2026-11-28-zig-family-no-date-redaction.md` and stays with `cc/`'s owner.
 
+## Change Validation (/validate-changes) — 2026-11-28, wrap step 1
+
+**Sync Status**: ✅ Synced — every changeset item implemented (green closed at 5/5); the rebase onto `main` (after n5 merged) surfaced one generator-output refresh, fixed by re-running board_gen with the recorded arguments (commit `e23da9d`).
+**Risk**: Low.
+
+- Stack rebase gate: ran twice (onto `origin/pr-5-arduino`, then onto `origin/main` after the repoint) — leak-free both times (`origin/main..HEAD` = the nine n6-only commits), no conflicts, lease-pushed.
+- Files: only this PR's own — `examples/arduino_lora/**`, the changeset/PRD/initial-discovery, `docs/code-issues/2026-11-28-zig-family-no-date-redaction.md`.
+- Deletion safety: no deleted paths, no removals inside modified files; every inherited symbol from `## Inherited Dependencies` still present (`arduino_library`, `board_gen`, `arduino_project`, `arduino_firmware`, `tests/checks/esp_image.sh`, `cc_target_binary`); no `TODO(pr-*)` stubs left anywhere.
+- Build validation: `bazel --nohome_rc build //...` ✅ · `tests/run_examples.sh arduino_lora` ✅ (5/5, both modes) · `buildifier` — not installed on this machine, not run.
+
 ## References
 
 - Design: `docs/superpowers/specs/2026-11-28-bzlmod-modernization-design.md`
