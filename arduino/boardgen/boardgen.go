@@ -62,13 +62,13 @@ type chosenMenu struct {
 // platform's, so property references like {build.variant} or {compiler.sdk.path} expand
 // the way arduino-cli expands them inside the recipes.
 type core struct {
-	coreDir *paths.Path      // absolute
-	props   *properties.Map  // expanded-property lookup: platform.txt + boards.txt + runtime
-	boardID string           // boards.txt id, e.g. "esp32"
-	menus   []chosenMenu     // every menu of the board, boards.txt order, chosen or defaulted
-	core    *properties.Map  // platform.txt alone: the core's own name and version
-	boards  *properties.Map  // boards.txt alone, for file-order iteration
-	ccTarget string          // the consumer's cc.target whose toolchain runs the prelink hooks
+	coreDir  *paths.Path      // absolute
+	props    *properties.Map  // expanded-property lookup: platform.txt + boards.txt + runtime
+	boardID  string           // boards.txt id, e.g. "esp32"
+	menus    []chosenMenu     // every menu of the board, boards.txt order, chosen or defaulted
+	core     *properties.Map  // platform.txt alone: the core's own name and version
+	boards   *properties.Map  // boards.txt alone, for file-order iteration
+	ccTarget string           // the consumer's cc.target whose toolchain runs the prelink hooks
 }
 
 // Generate renders the BUILD file and the target snippet for opts.
@@ -161,12 +161,12 @@ func load(opts Options) (*core, error) {
 	props.Merge(board)
 
 	return &core{
-		coreDir: dir,
-		props:   props,
-		boardID: opts.Board,
-		menus:   menus,
-		core:    platformProps,
-		boards:  boardsProps,
+		coreDir:  dir,
+		props:    props,
+		boardID:  opts.Board,
+		menus:    menus,
+		core:     platformProps,
+		boards:   boardsProps,
 		ccTarget: opts.CcTarget,
 	}, nil
 }

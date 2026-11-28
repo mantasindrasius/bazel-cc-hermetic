@@ -33,10 +33,7 @@ func Run(preprocessor string, rewrites map[string]string, replacements []Replace
 	for _, replacement := range replacements {
 		text = strings.ReplaceAll(text, replacement.From, replacement.To)
 	}
-	text, err = rewriteIncludes(text, rewrites)
-	if err != nil {
-		return err
-	}
+	text = rewriteIncludes(text, rewrites)
 	if err := os.WriteFile(out, []byte(text), 0o644); err != nil {
 		return fmt.Errorf("writing %s: %w", out, err)
 	}
@@ -54,7 +51,7 @@ type Replacement struct {
 // rewrites, becomes `INCLUDE "<the mapped path>"`. References the mapping
 // does not name are left alone — they resolve the way the core expects them
 // to.
-func rewriteIncludes(text string, rewrites map[string]string) (string, error) {
+func rewriteIncludes(text string, rewrites map[string]string) string {
 	lines := strings.Split(text, "\n")
 	for i, line := range lines {
 		trimmed := strings.TrimSpace(line)
@@ -69,5 +66,5 @@ func rewriteIncludes(text string, rewrites map[string]string) (string, error) {
 		}
 		lines[i] = fmt.Sprintf("INCLUDE %q", to)
 	}
-	return strings.Join(lines, "\n"), nil
+	return strings.Join(lines, "\n")
 }
