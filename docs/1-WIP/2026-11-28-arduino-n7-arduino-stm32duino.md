@@ -13,10 +13,10 @@
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7)
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · red commit
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: board_gen generates the STM32duino core (`Nucleo_64`, `pnum=NUCLEO_F411RE`); goldens added for it; n2 goldens unchanged
   - [ ] Milestone 2: the sketch links with the xPack gcc
@@ -38,7 +38,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **7 of 8** · #pending
+**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **7 of 8** · #28
 **Branch**: `pr-7-arduino` · **Base**: `pr-6-arduino`
 **Successor**: `pr-8-arduino`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -144,6 +144,12 @@ In: the core, the generator changes, the sketch, ELF and emulator tests. Out: up
 **Command:** `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh arduino_stm32`
 **Before:** red commit: loading fails on n3's `arduino_project` stub; `core.BUILD` is a placeholder.
 **After:** all tests pass on Linux; macOS runs all but Renode.
+
+### Red evidence (2026-11-28, pass 2)
+
+`bazel --nohome_rc test //...` in `examples/arduino_stm32` on linux-x86_64: the package fails at loading with `Error in fail: not implemented` from n3's `arduino_project` stub (`TODO(pr-3)`), the right reason on this base; `core.BUILD` is a placeholder that exports only `boards.txt` and `platform.txt`, so nothing links until board_gen writes it. Every archive's sha256 was taken by streaming and its top directory checked (`Arduino_Core_STM32-3.1.0/`, `CMSIS_6-6.3.0/`, `CMSIS-DSP-1.17.0/`, `CMSIS-NN-7.0.0/`); the xPack gcc, QEMU and Renode pins are the ones `examples/stm32_cube` (#24) runs green-path in its red (ELF built, both emulators boot the image).
+
+Findings for green, from `#cortexm` n1's red: the target is **not** `freestanding` (that renders `-nostdlib`; newlib then misses `_init`); Renode's console needs its stdin held open (the runner does it); the runner takes `netduinoplus2:1` to put the UART file on QEMU's second serial (USART2).
 
 ## Testing Plan
 
