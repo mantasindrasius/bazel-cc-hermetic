@@ -9,6 +9,8 @@ tag model of the `cc` extension:
 - one `cc_tool_map` per (compiler, host);
 - per-target `cc_args` that are pure strings: the `-target` triple,
   freestanding linking, and the user's `copts`, `cxxopts` and `linkopts`;
+- the family's default args, one `cc_args` per (compiler, host), and the
+  family's static C++ runtime flags per (target, host);
 - per-(target, host) `cc_args` that point into a host's archive: archive
   relative include and library directories, and the `--sysroot` when the
   target declares a sysroot;
@@ -20,9 +22,10 @@ tag model of the `cc` extension:
   `exec_compatible_with` from the host and `target_compatible_with` from the
   target.
 
-The static C++ runtime needs no flags here: the zig family links its libc++
-statically by default, and the gcc family gets it through the built-in
-`static_libgcc` feature the replacement args enable.
+The static C++ runtime is the family's business: the zig family links its
+libc++ statically by itself, the clang family renders its `static_cxx_flags`
+(`-static-libstdc++`) for a target that asks for it, and the gcc family gets
+it through the built-in `static_libgcc` feature the replacement args enable.
 
 All targets are emitted in sorted order so the generated file is stable.
 """
@@ -38,6 +41,8 @@ _CPP_COMPILE = "@rules_cc//cc/toolchains/actions:cpp_compile_actions"
 _ASSEMBLY = "@rules_cc//cc/toolchains/actions:assembly_actions"
 _LINK = "@rules_cc//cc/toolchains/actions:link_actions"
 _AR = "@rules_cc//cc/toolchains/actions:ar_actions"
+_OBJCOPY = "@rules_cc//cc/toolchains/actions:objcopy_embed_data"
+_STRIP = "@rules_cc//cc/toolchains/actions:strip"
 
 # The actions each tool role serves. Roles come from the family tables
 # (`cc`, `cxx`, `ar`). The sets are kept disjoint: the C compiler takes the
@@ -49,6 +54,8 @@ _ROLE_ACTIONS = {
     "ar": [_AR],
     "cc": [_ASSEMBLY, _C_COMPILE],
     "cxx": [_CPP_COMPILE, _LINK],
+    "objcopy": [_OBJCOPY],
+    "strip": [_STRIP],
 }
 
 # The feature set that replaces Bazel's legacy action-config features with the
@@ -105,6 +112,42 @@ def _cc_args_lines(name, actions, args_attrs):
     lines.append(")")
     lines.append("")
     return lines
+
+def _family_args_lines(cname, hostsuffix, fam):
+    """Renders the family's default args, per (compiler, host).
+
+    The `args` field covers every compile, assemble and link action; the
+    `link_args` field is link-only. Both are optional: a family without the
+    field simply renders none (the zig family needs none — its launchers and
+    the per-target `-target` carry everything).
+    """
+    lines = []
+    args = getattr(fam, "args", [])
+    if args:
+        lines.extend(_cc_args_lines("family_args_%s%s" % (cname, hostsuffix), [_COMPILE, _LINK], [
+            "    args = %s," % repr(args),
+        ]))
+    link_args = getattr(fam, "link_args", [])
+    if link_args:
+        lines.extend(_cc_args_lines("family_link_args_%s%s" % (cname, hostsuffix), [_LINK], [
+            "    args = %s," % repr(link_args),
+        ]))
+    return lines
+
+def _static_cxx_args_lines(tname, hostsuffix, fam, t):
+    """Renders the static C++ runtime link flags of one (target, host).
+
+    The flags are the family's `static_cxx_flags` (empty for a family that
+    links the C++ runtime statically by itself, like zig). Freestanding
+    targets link nothing by default (`-nostdlib`), so they get no runtime
+    flags either.
+    """
+    flags = getattr(fam, "static_cxx_flags", [])
+    if not t.static_cxx_runtime or t.freestanding or not flags:
+        return []
+    return _cc_args_lines("static_cxx_%s%s" % (tname, hostsuffix), [_LINK], [
+        "    args = %s," % repr(flags),
+    ])
 
 def _plain_target_args_lines(tname, t):
     """Renders the per-target `cc_args` that are pure strings."""
@@ -182,7 +225,28 @@ def _dir_args_lines(tname, hostsuffix, repo, t):
 
     return lines
 
-def _toolchain_lines(tname, t, host, hostsuffix, repo):
+def _sysroot_repo_label(sysroot_name, host, archives):
+    """Returns the `@cc_archive_...` label of the sysroot variant for `host`.
+
+    The sysroot is data, not a tool: an archive declared for the compiler's
+    host is used directly, otherwise the archive's any-host variant is. A
+    sysroot that covers neither fails with a clear message instead of
+    rendering a repository reference that cannot load.
+    """
+    variants = archives[sysroot_name]
+    if host in variants:
+        suffix = host_repo_suffix(host)
+    elif "" in variants:
+        suffix = host_repo_suffix("")
+    else:
+        fail("cc: target sysroot '{}' has no variant for host '{}' and no any-host variant; declared hosts: {}".format(
+            sysroot_name,
+            host or "any host",
+            ", ".join(sorted(variants.keys())) or "none",
+        ))
+    return "cc_archive_%s%s" % (sysroot_name, suffix)
+
+def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives):
     """Renders the `cc_toolchain` and `toolchain()` of one (target, host)."""
     tc = tname + hostsuffix
     args = [
@@ -190,6 +254,12 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo):
         ":mode_link_args",
         ":target_args_%s" % tname,
     ]
+    if getattr(fam, "args", []):
+        args.append(":family_args_%s%s" % (t.compiler, hostsuffix))
+    if getattr(fam, "link_args", []):
+        args.append(":family_link_args_%s%s" % (t.compiler, hostsuffix))
+    if _static_cxx_args_lines(tname, hostsuffix, fam, t):
+        args.append(":static_cxx_%s%s" % (tname, hostsuffix))
     if t.freestanding:
         args.append(":freestanding_%s" % tname)
     for i in range(len(t.include_dirs)):
@@ -207,9 +277,12 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo):
     if t.sysroot:
         # The sysroot is an archive declared with `cc.archive`; its root
         # directory is passed to every compile, assemble and link action.
+        # `cc_sysroot` puts the sysroot's files into the data of those
+        # actions, so the compiler and linker read the sysroot's headers and
+        # libraries hermetically, never the host's.
         lines.append("cc_sysroot(")
         lines.append("    name = \"sysroot_%s\"," % tc)
-        lines.append("    sysroot = \"@cc_archive_%s%s//:root\"," % (t.sysroot, hostsuffix))
+        lines.append("    sysroot = \"@%s//:root\"," % _sysroot_repo_label(t.sysroot, host, archives))
         lines.append(")")
         lines.append("")
         args.append(":sysroot_%s" % tc)
@@ -310,6 +383,7 @@ def hub_build_file(archives, compilers, targets):
             repo = "cc_archive_%s%s" % (c.archive, hostsuffix)
             lines.extend(_tool_lines(cname, hostsuffix, repo, fam, c.tools, c.env))
             lines.extend(_tool_map_lines(cname, hostsuffix, fam))
+            lines.extend(_family_args_lines(cname, hostsuffix, fam))
 
     # Per target: the args that are pure strings, independent of the host.
     for tname in sorted(targets.keys()):
@@ -324,7 +398,8 @@ def hub_build_file(archives, compilers, targets):
             hostsuffix = host_repo_suffix(host)
             repo = "cc_archive_%s%s" % (c.archive, hostsuffix)
             lines.extend(_dir_args_lines(tname, hostsuffix, repo, t))
-            lines.extend(_toolchain_lines(tname, t, host, hostsuffix, repo))
+            lines.extend(_static_cxx_args_lines(tname, hostsuffix, FAMILIES[c.family], t))
+            lines.extend(_toolchain_lines(tname, t, host, hostsuffix, repo, FAMILIES[c.family], archives))
 
     return "\n".join(lines)
 

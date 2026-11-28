@@ -10,14 +10,60 @@ run:
   families call their binaries directly).
 - `launcher_env`: the `export` lines every launcher of the family sets, written
   literally into the generated POSIX `sh` launcher.
+- `args`: default arguments of every compile, assemble and link action
+  (`getattr`-optional: a family without the field has none).
+- `link_args`: default arguments of the link actions only.
+- `static_cxx_flags`: the link flags a target with `static_cxx_runtime = True`
+  gets (`getattr`-optional; empty means the family links the C++ runtime
+  statically by itself and needs no flags).
 
-Only the `zig` family is defined so far; the clang and gcc families arrive
-with their own nodes of the stack.
+The clang and gcc families call their binaries directly: `subcommands`,
+`launcher_env` and `launcher_preambles` are empty for them, and every tool
+path is the binary itself inside the archive.
 """
 
 visibility(["//cc:__subpackages__"])
 
 FAMILIES = {
+    "clang": struct(
+        doc = "clang / clang++ / llvm-ar from an LLVM archive; lld is the linker, chosen with -fuse-ld=lld",
+        tools = {
+            "ar": "bin/llvm-ar",
+            "cc": "bin/clang",
+            "cxx": "bin/clang++",
+            "objcopy": "bin/llvm-objcopy",
+            "strip": "bin/llvm-strip",
+        },
+        # The clang family calls its binaries directly: no launchers, no
+        # subcommands. The linker needs no entry in `tools`: clang's driver
+        # resolves lld itself (-fuse-ld=lld below); it finds `ld.lld` next to
+        # the compiler binary (and `wasm-ld` for wasm targets, which is the
+        # driver's name for the same linker on a wasm triple), so the archive's
+        # bin/ directory travels with the tools' data.
+        subcommands = {},
+        launcher_env = [],
+        launcher_preambles = {},
+        # -no-canonical-prefixes keeps the recorded paths relative to the
+        # archive instead of resolving them through the host filesystem;
+        # -Wno-builtin-macro-redefined lets the date redaction below override
+        # the built-ins; the date macros are redacted so builds are
+        # reproducible across days.
+        args = [
+            "-no-canonical-prefixes",
+            "-Wno-builtin-macro-redefined",
+            "-D__DATE__=\"redacted\"",
+            "-D__TIME__=\"redacted\"",
+            "-D__TIMESTAMP__=\"redacted\"",
+        ],
+        # The family's linker is lld: clang's driver picks the flavour that
+        # matches the target (ld.lld on ELF, wasm-ld on wasm) from its own
+        # bin/ directory.
+        link_args = ["-fuse-ld=lld"],
+        # clang links the C++ runtime dynamically by default; a target that
+        # asks for the static runtime gets libstdc++ statically (libc++ comes
+        # from the archive or the sysroot, never the host).
+        static_cxx_flags = ["-static-libstdc++"],
+    ),
     "zig": struct(
         doc = "zig cc / zig c++ / zig ar, through a POSIX sh launcher per tool",
         tools = {
