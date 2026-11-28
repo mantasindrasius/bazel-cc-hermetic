@@ -13,10 +13,10 @@
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — base `pr-10-bzlmod` (#12) CI green
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · stub + 3 failing acceptance tests (commit 2)
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: `sysroot_include_dirs` / `sysroot_lib_dirs` in the extension and the hub
   - [ ] Milestone 2: empty directories kept in archive repos
@@ -143,7 +143,10 @@ In: two new `cc.target` attributes, empty-directory survival in archive repos, `
 
 **Method:** V1-fail→pass — acceptance tests in `examples/wasi` and `tests/extension_errors_test.sh`
 **Command:** `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh wasi`; `tests/extension_errors_test.sh`
-**Before:** recorded in commit 2 (red).
+**Before:** (commit 2, red)
+- `tests/extension_errors_test.sh` → `FAIL sysroot_dirs_without_sysroot` — the stub's `sysroot_include_dirs and sysroot_lib_dirs are not implemented yet` instead of the expected `sets sysroot_include_dirs but declares no sysroot`.
+- `tests/run_examples.sh wasi` → exit 1: `Error in fail: cc: target 'wasm32_wasip1': sysroot_include_dirs and sysroot_lib_dirs are not implemented yet`.
+- `//:sysroot_empty_anchor_test` probed alone with the old `include_dirs` (stub bypassed): `FAIL: …/cc_archive_wasi_sysroot_any/include/c++/v1 (empty in the release) is missing from the runfiles` — the empty-directory gap, not a test fault.
 **After:** both pass.
 
 ## Testing Plan

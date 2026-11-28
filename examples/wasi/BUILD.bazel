@@ -88,3 +88,11 @@ sh_test(
     ],
     data = [":hello_c_wasm"],
 )
+
+# The sysroot archive keeps its empty include/c++/v1 directory: clang's WASI
+# driver emits C++ include paths only when that directory exists.
+sh_test(
+    name = "sysroot_empty_anchor_test",
+    srcs = ["tests/sysroot_anchor.sh"],
+    data = ["@cc_archive_wasi_sysroot_any//:root"],
+)
