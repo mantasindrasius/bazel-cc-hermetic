@@ -8,15 +8,15 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file — `a999ae6` (commit 1)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — root `bazel build //...` passes; examples red on n2's stubs (inherited)
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 3 ELF tests in `examples/arduino_esp32` + the `esp32_core.BUILD` stub, red (blocked on n2's stub and n4's gcc family, then on this node's core wiring) — commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: xtensa toolchain declared with the gcc family
   - [ ] Milestone 2: Arduino core `cc_library` + `esp32` variant
@@ -38,7 +38,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **6 of 7** · #pending
+**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **6 of 7** · [#8](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/8)
 **Branch**: `pr-6-bzlmod` · **Base**: `pr-5-bzlmod`
 **Successor**: `pr-7-bzlmod`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -122,7 +122,7 @@ After n4: gcc family with `tool_prefix`; no embedded example.
 
 **Method:** V1-fail→pass
 **Command:** `tests/run_examples.sh arduino_esp32`
-**Before:** recorded in pass 2 (commit 2).
+**Before:** recorded 2026-11-28 in pass 2 (commit 2), `bazel --nohome_rc test //...` in `examples/arduino_esp32`: fails at module extension evaluation (`Error in fail: not implemented`, n2's stub — inherited; this node waits on n4, wave 4). With n2 and n4 green, the remaining failure is this node's own: `@esp32_core//:core` is an empty `cc_library` stub (`esp32_core.BUILD`, `TODO(pr-6)`), so `#include <Arduino.h>` does not compile and nothing links.
 **After:** exits 0.
 
 ## Testing Plan
@@ -143,6 +143,10 @@ After n4: gcc family with `tool_prefix`; no embedded example.
 
 ## Decisions & Trade-offs
 
+- **The core wiring is this node's green** (`esp32_core.BUILD`, owned here): sources `cores/esp32/**`, `variants/esp32`, `tools/sdk/include/**`, defines and link recipe from the core's `platform.txt` (`recipe.c.combine.pattern`, board "ESP32 Dev Module"), `tools/sdk/lib/*.a`, `tools/sdk/ld/*.ld`.
+- **Archives** are the ones the old `WORKSPACE` pinned (gcc 5.2.0 `96f5f6e7…`, core 1.0.6 `982da9aa…`); both reachable on GitHub on 2026-11-28.
+- **`@platforms//cpu:xtensa`** exists in platforms 1.1.0, so no example-local constraint is needed.
+- **`run_examples.modes`** drops the `--force_pic` mode.
 - **Example-local constraint** for the xtensa CPU if `@platforms//cpu` has none.
 - **Full link** (design decision 6).
 
