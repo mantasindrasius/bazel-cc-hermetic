@@ -86,7 +86,13 @@ runtime, with no host compiler; [`examples/clang`](examples/clang) — a linux
 x86_64 binary built against a Debian sysroot and a freestanding wasm32
 module, both with the same prebuilt clang; [`examples/gcc`](examples/gcc) —
 a linux x86_64 binary built with a prefixed gcc whose sysroot ships inside
-the compiler archive.
+the compiler archive; [`examples/wasi`](examples/wasi) — C and C++ modules
+built for `wasm32-wasip1` with wasi-sdk (a clang-family compiler) against a
+separate wasi-sysroot, run by wasmtime in the tests;
+[`examples/arduino_esp32`](examples/arduino_esp32) — a full Arduino ESP32
+sketch built with the xtensa ESP32 gcc and linked with the Arduino core
+and the ESP-IDF SDK libraries and linker scripts into a complete Xtensa
+ELF.
 
 ## The `cc` module extension
 
