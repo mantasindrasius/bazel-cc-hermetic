@@ -17,7 +17,7 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 8 example tests + 2 fixtures failing on `fail("not implemented")` — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 10/10 green @ `eac8f17` — `tests/extension_errors_test.sh` and `tests/run_examples.sh zig` (default, `-c opt`, `--force_pic`) exit 0; root `bazel build //...` green
   - [x] Milestone 1: `cc.archive`/`cc.compiler`/`cc.target` tags with validation (root only, names, hosts, duplicates)
   - [x] Milestone 2: archive repo rule per `(archive, host)`; hub `@cc_toolchains` with `toolchain()` per `(target, host)`
   - [x] Milestone 3: rule-based generation (`cc_tool`, `cc_tool_map`, `cc_args`, `cc_toolchain`) + shared features (modes, PIC, static runtime, freestanding)
