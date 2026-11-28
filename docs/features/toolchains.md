@@ -39,8 +39,9 @@ and produces registered toolchains for any number of target platforms.
 - Declare compiler and sysroot archives with URLs and a pinned `sha256`.
 - Declare compilers that point at an archive and a family, with per-role tool
   overrides and environment.
-- Declare targets (triple, constraints, flags, sysroot, freestanding, static
-  C++ runtime) and get one registered toolchain per `(target, host)`.
+- Declare targets (triple, constraints, flags, sysroot, sysroot-relative
+  include/library directories, freestanding, static C++ runtime) and get one
+  registered toolchain per `(target, host)`.
 - Toolchain selection is lazy per host: only the archive variant for the
   current host downloads.
 - Build a target's binary for another platform in the same build with
@@ -68,12 +69,13 @@ and produces registered toolchains for any number of target platforms.
 - A WASI example: [`examples/wasi`](../../examples/wasi) — C and C++ modules
   built for `wasm32-wasip1` with wasi-sdk (a clang-family compiler) against
   a separate wasi-sysroot archive, run by a pinned wasmtime in the tests.
-  The target needs three attributes on top of the sysroot: `include_dirs`
-  naming the libc++ include directory shipped inside the wasi-sdk archive
-  (`share/wasi-sysroot/include/wasm32-wasip1/noeh/c++/v1` — the sysroot's
-  own `include/c++/v1` anchor is deliberately empty and Bazel drops empty
-  directories from action sandboxes, so clang's WASI driver emits no C++
-  include path without it; see `docs/todo/2026-11-28-wasi-sysroot-cxx-include-anchor.md`),
+  The target needs three attributes on top of the sysroot:
+  `sysroot_include_dirs` naming the libc++ include directory inside the
+  wasi-sysroot archive itself (`include/wasm32-wasip1/noeh/c++/v1` — the
+  sysroot's own `include/c++/v1` anchor is deliberately empty, and archive
+  repositories keep every empty directory with a placeholder file so it
+  survives in action sandboxes, where clang's WASI driver would otherwise
+  emit no C++ include path),
   `cxxopts = ["-fno-exceptions"]` (the noeh libc++ the driver links defines
   no `__cxa_throw`), and `static_cxx_runtime = False` (WASI ships only
   static libraries, so the family's `-static-libstdc++` is a no-op warning).
@@ -334,8 +336,9 @@ The full API reference with examples lives in [`README.md`](../../README.md)
   `gcc`). A `tools` override for a prefixed family (`gcc`) may carry a
   `{prefix}` placeholder, formatted with the target's `tool_prefix`.
 - `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts,
-  cxxopts, linkopts, include_dirs, lib_dirs, freestanding,
-  static_cxx_runtime, tool_prefix)` — one toolchain per `(target, host of
+  cxxopts, linkopts, include_dirs, lib_dirs, sysroot_include_dirs,
+  sysroot_lib_dirs, freestanding, static_cxx_runtime, tool_prefix)` — one
+  toolchain per `(target, host of
   its compiler)`; `tool_prefix` names the tools of a prefixed family
   (`gcc`) inside the archive — empty means the target's triple.
 - `platform_binary(name, binary, platform)` — builds `binary` for `platform`

@@ -52,6 +52,14 @@ _target = tag_class(
         "linkopts": attr.string_list(default = []),
         "include_dirs": attr.string_list(default = []),
         "lib_dirs": attr.string_list(default = []),
+        "sysroot_include_dirs": attr.string_list(
+            default = [],
+            doc = "Include directories relative to the root of the target's `sysroot` archive (`-isystem`). `include_dirs` stays relative to the compiler archive.",
+        ),
+        "sysroot_lib_dirs": attr.string_list(
+            default = [],
+            doc = "Library directories relative to the root of the target's `sysroot` archive (`-L`). `lib_dirs` stays relative to the compiler archive.",
+        ),
         "freestanding": attr.bool(default = False),
         "static_cxx_runtime": attr.bool(default = True),
         "tool_prefix": attr.string(
@@ -140,6 +148,16 @@ def _collect_targets(modules, archives, compilers):
                 ))
             else:
                 tool_prefix = ""
+            if (tag.sysroot_include_dirs or tag.sysroot_lib_dirs) and not tag.sysroot:
+                dirs = [
+                    a
+                    for a in ("sysroot_include_dirs", "sysroot_lib_dirs")
+                    if getattr(tag, a)
+                ]
+                fail("cc: target '{}' sets {} but declares no sysroot".format(
+                    tag.name,
+                    " and ".join(dirs),
+                ))
             targets[tag.name] = struct(
                 compiler = tag.compiler,
                 compiler_family = compilers[tag.compiler].family,
@@ -151,6 +169,8 @@ def _collect_targets(modules, archives, compilers):
                 linkopts = tag.linkopts,
                 include_dirs = tag.include_dirs,
                 lib_dirs = tag.lib_dirs,
+                sysroot_include_dirs = tag.sysroot_include_dirs,
+                sysroot_lib_dirs = tag.sysroot_lib_dirs,
                 freestanding = tag.freestanding,
                 static_cxx_runtime = tag.static_cxx_runtime,
                 tool_prefix = tool_prefix,

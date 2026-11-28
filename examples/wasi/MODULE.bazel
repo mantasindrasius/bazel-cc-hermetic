@@ -47,15 +47,12 @@ cc.target(
     name = "wasm32_wasip1",
     compiler = "wasi_sdk",
     sysroot = "wasi_sysroot",
-    # The wasi-sysroot release keeps its libc++ headers in the eh/noeh trees
-    # (include/wasm32-wasip1/{eh,noeh}/c++/v1) and leaves include/c++/v1 — the
-    # directory clang's WASI driver requires to exist before it emits any C++
-    # include path — empty. Bazel does not materialize empty directories into
-    # action sandboxes, so the driver would find no C++ headers at all. The
-    # target therefore names the C++ include directory of the same release
-    # shipped inside the wasi-sdk archive (byte-identical to the wasi-sysroot
-    # one); the noeh tree matches WASI's default of no exceptions.
-    include_dirs = ["share/wasi-sysroot/include/wasm32-wasip1/noeh/c++/v1"],
+    # The wasi-sysroot release keeps its libc++ headers in the eh/noeh trees;
+    # the noeh tree matches WASI's default of no exceptions. The directory is
+    # named relative to the sysroot archive itself. The archive keeps its empty
+    # include/c++/v1 — the directory clang's WASI driver requires to exist
+    # before it emits any C++ include path — in action sandboxes as well.
+    sysroot_include_dirs = ["include/wasm32-wasip1/noeh/c++/v1"],
     # The noeh libc++ that the driver links does not define __cxa_throw, so
     # the modules are compiled without exceptions (-fno-exceptions), matching
     # the library actually linked.
@@ -71,7 +68,7 @@ cc.target(
     triple = "wasm32-wasip1",
 )
 
-use_repo(cc, "cc_toolchains")
+use_repo(cc, "cc_archive_wasi_sysroot_any", "cc_toolchains")
 
 register_toolchains("@cc_toolchains//:all")
 
