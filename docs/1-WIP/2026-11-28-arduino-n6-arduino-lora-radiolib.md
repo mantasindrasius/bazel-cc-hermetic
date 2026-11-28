@@ -17,16 +17,16 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · `examples/arduino_lora` (commit 2)
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: `radiolib.BUILD` host build (`srcs = glob(["src/**/*.cpp"])`) — `//:radiolib_host_test` passes
-  - [ ] Milestone 2: `core.BUILD` generated with board_gen (n4's arguments) and checked in
-  - [ ] Milestone 3: the sketch links RadioLib through `arduino_library` and `arduino_project`; firmware image produced
-  - [ ] Milestone 4: `tests/run_examples.sh arduino_lora` exits 0
-  - [ ] Acceptance: `//:sketch_elf_machine_test`
-  - [ ] Acceptance: `//:sketch_elf_test`
-  - [ ] Acceptance: `//:firmware_image_test`
-  - [ ] Acceptance: `//:radiolib_host_test`
-  - [ ] Acceptance: `//:generated_core_up_to_date_test`
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 5/5 green @ 505600d (row closed by the following commit)
+  - [x] Milestone 1: `radiolib.BUILD` host build (`srcs = glob(["src/**/*.cpp"])`) — `//:radiolib_host_test` passes
+  - [x] Milestone 2: `core.BUILD` generated with board_gen (n4's arguments) and checked in
+  - [x] Milestone 3: the sketch links RadioLib through `arduino_library` and `arduino_project`; firmware image produced
+  - [x] Milestone 4: `tests/run_examples.sh arduino_lora` exits 0
+  - [x] Acceptance: `//:sketch_elf_machine_test`
+  - [x] Acceptance: `//:sketch_elf_test`
+  - [x] Acceptance: `//:firmware_image_test`
+  - [x] Acceptance: `//:radiolib_host_test`
+  - [x] Acceptance: `//:generated_core_up_to_date_test`
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/arduino.md` — external libraries: pin, `arduino_library`, and the same archive for the host
@@ -90,12 +90,14 @@ Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or a
 
 Cross-check (`/add-to-pr-stack` Step 2b) of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on `pr-5-arduino`, plus the records the lower #arduino nodes added on their branches:
 
-| Record | Verdict |
-|---|---|
-| `docs/todo/2026-11-28-clang-static-cxx-runtime-untested.md`, `…-wasi-sysroot-cxx-include-anchor.md` | not related — `cc/` clang/wasi (#bzlmod n11/n13) |
-| `docs/deferred-answers/*` (5 records) | not related — none touches `arduino/` or an Arduino example |
-| `docs/todo/2026-11-28-arduino-n2-generated-core-example-wiring.md` (on `pr-2-arduino`, being closed by n2's green) | not related — the 1.0.6 example; this node generates its core the n4 way |
-| `docs/deferred-answers/2026-11-28-arduino-n2-generated-core-build-format.md` (on `pr-2-arduino`) | **relevant, settled**: the generated core uses the recipe's link group and declares its ld scripts directly — this node's `core.BUILD` is board_gen output, so it inherits that shape |
+| Record | Verdict | Outcome |
+|---|---|---|
+| `docs/todo/2026-11-28-clang-static-cxx-runtime-untested.md`, `…-wasi-sysroot-cxx-include-anchor.md` | not related — `cc/` clang/wasi (#bzlmod n11/n13) | ➖ **Unchanged** — this change touched no `cc/` file; the records stay as they are |
+| `docs/deferred-answers/*` (5 records) | not related — none touches `arduino/` or an Arduino example | ➖ **Unchanged** — none of the five concerns this node's surface; all five stay as they are |
+| `docs/todo/2026-11-28-arduino-n2-generated-core-example-wiring.md` (on `pr-2-arduino`, being closed by n2's green) | not related — the 1.0.6 example; this node generates its core the n4 way | ➖ **Unchanged** — this node's `core.BUILD` is board_gen output (n4's recipe), the n2 record's 1.0.6 wiring is not this node's work |
+| `docs/deferred-answers/2026-11-28-arduino-n2-generated-core-build-format.md` (on `pr-2-arduino`) | **relevant, settled**: the generated core uses the recipe's link group and declares its ld scripts directly — this node's `core.BUILD` is board_gen output, so it inherits that shape | ✅ **Resolved by inheritance** — the checked-in `core.BUILD` is board_gen output (byte-identical to `examples/arduino_esp32_2x`'s), so the recipe's link group and direct `ld_scripts` declaration hold here without any work; `//:generated_core_up_to_date_test` pins it |
+
+One new record opened during green: `docs/code-issues/2026-11-28-zig-family-no-date-redaction.md` (⚠ during — the opt-mode failure of `//:radiolib_host_test` exposed that the zig family carries no date redaction; the consumer-side redaction in `radiolib.BUILD` is the workaround, the `cc/` fix stays with `cc/`'s owner).
 
 No restructure prerequisite.
 
@@ -183,6 +185,13 @@ In: `examples/arduino_lora`, the feature-doc section. Out: new rule API, real ra
 - **Host toolchain: zig** (linux-x86_64, macos-aarch64, macos-x86_64 archives, the pins of `examples/zig`), so the example runs on every CI host n4 runs on.
 - **The emulated SX127x** follows the datasheet's SPI framing (address byte, bit 7 = write, auto-increment except the FIFO) and RegVersion 0x12; the expected time on air is computed from the datasheet formula in the test, not taken from RadioLib. Validated before commit: with the sources compiled the test passes under the example's zig toolchain.
 - **`arduino_library(deps = [core])`**, n2's delivered signature (n4's red uses a `core =` keyword; whichever n4 ends with, this node follows n2's macro).
+
+### Decisions taken during green (2026-11-28, #yolo)
+
+- **The red commit guessed two API details against the stubs; both were fixed to the delivered signatures** (`977e1a6`): `arduino_project(libraries = …)` — no such attribute — became `deps = ["@radiolib"]` (n3's delivered `deps`); `firmware_image_test` passed no `chip` argument to `esp_image.sh` (which requires one) and got the n4 shape (`esp32 0x10000`, the app image inside the merged flash image); `generated_core_up_to_date_test` gained the `@esp32_core//:core_dir` data n4's twin passes (board_gen needs the whole core directory). No acceptance assertion was weakened — each fix makes the test run as it was meant to.
+- **`flash_mode = "qio"`, `flash_freq = "80m"` and `bootloader_qio_80m.elf`** on the sketch: the esp32 board's defaults the generated core was built for (menus FlashMode=qio, FlashFreq=80), matching `examples/arduino_esp32_2x` exactly.
+- **`:radiolib` also deps on `@esp32_core//:SPI`**: RadioLib's `Module.h` includes `SPI.h`, the core's bundled SPI library (RadioLib's declared Arduino dependency).
+- **The host build redacts the date macros** (`radiolib.BUILD` `copts`): the zig family carries no date redaction and zig's driver rejects `__DATE__` expansion in opt; the toolchain-level fix is recorded in `docs/code-issues/2026-11-28-zig-family-no-date-redaction.md` and stays with `cc/`'s owner.
 
 ## References
 
