@@ -37,7 +37,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 ## Stack Context
 
 **Stack**: Cortex-M examples: STM32 and nRF52 native stacks with emulator runs · slug **`#cortexm`** — this PR is **2 of 3** · #25
-**Branch**: `pr-2-cortexm` · **Base**: `pr-1-cortexm`
+**Branch**: `pr-2-cortexm` · **Base**: `origin/main` (repointed after n1 #24 merged; rebased `--onto origin/main origin/pr-1-cortexm` 2026-11-28)
 **Successor**: `pr-3-cortexm`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
 **Workflow**: preset `feature` · planned by `/plan-pr-stack` (added to the `/yolo-pr-stack #glm` run on 2026-11-28) · pass-2 = stubs + failing acceptance tests (`/plan-red` steps 7–9) — the rows themselves are this changeset's `## Workflow`
