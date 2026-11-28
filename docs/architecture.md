@@ -227,3 +227,22 @@ It carries the same least-privilege permissions and
 `ci-macos-<PR-or-ref>` cancel-in-progress concurrency group, and caches the
 Bazel repository cache under `~/Library/Caches`. Linux keeps running the
 examples in `ci.yml`.
+
+`.github/workflows/cross-host.yml` proves that cross-built binaries run on
+the architecture they were built for, in two chained jobs:
+
+- **`cross-host build (x86_64 → aarch64)`** — on an x86_64 runner, runs
+  the `examples/cross_host` tests (`bazel test //...`, the ELF-header
+  characterization tests), then `bazel build`s the six aarch64 binaries
+  (`hello` and `selftest` for zig, clang and gcc) and uploads them as one
+  artifact.
+- **`cross-host run (arm64)`** — on GitHub's arm64 runner
+  (`ubuntu-24.04-arm`), downloads the artifact, checks `uname -m` is
+  `aarch64`, and executes all six binaries — one step per toolchain, so a
+  failure names the toolchain that broke: each `selftest` must exit 0 and
+  print `cross-host selftest ok: <toolchain> on aarch64`, each `hello`
+  must print `Hello, cross-host!`.
+
+`examples/cross_host` is excluded from the macOS workflow (its compiler
+archives are Linux-x86_64-only), so the two cross-host checks are its only
+CI execution.

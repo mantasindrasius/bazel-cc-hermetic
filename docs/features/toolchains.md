@@ -121,6 +121,53 @@ and produces registered toolchains for any number of target platforms.
   one test per aspect of the toolchain API (see
   [Conformance](#conformance) below), across two compilers and three
   targets in one module.
+- A cross-host example: [`examples/cross_host`](../../examples/cross_host) —
+  three toolchains build `hello` and a `selftest` for linux aarch64 on an
+  x86_64 host, and CI executes the binaries on GitHub's arm64 runner (see
+  [Cross-host builds](#cross-host-builds) below).
+
+### Cross-host builds
+
+Building on one machine for another is the same API as any other target —
+declare a target whose triple and constraints name the target platform, and
+build it with `platform_binary`. [`examples/cross_host`](../../examples/cross_host)
+builds for linux aarch64 on an x86_64 host with three toolchains:
+
+- **zig** — the zig archive cross-builds aarch64 out of the box
+  (`triple = "aarch64-linux-gnu.2.28"`, the glibc floor keeps the binaries
+  runnable on the CI runner and older arm64 hosts).
+- **Chromium's prebuilt clang** with Chromium's Debian bullseye arm64
+  sysroot as a separate `cc.archive`. The sysroot ships no `libstdc++.a`,
+  so the target sets `static_cxx_runtime = False` and the binary links the
+  C++ runtime dynamically — it runs wherever a `libstdc++.so.6` is present,
+  such as the CI runner.
+- **crosstool-NG gcc 14** (`aarch64-rpi3-linux-gnu`, generic ARMv8-A) with
+  its sysroot (glibc 2.27, static `libstdc++.a`) inside the compiler
+  archive, selected with `tool_prefix = "aarch64-rpi3-linux-gnu-"`.
+
+**Selecting among toolchains for one platform.** Several toolchains may
+target the same platform, and `platform_binary` needs to pick one. The
+example defines a local, public `constraint_setting` `//:compiler` with one
+`constraint_value` per toolchain; each `cc.target`'s
+`target_compatible_with` carries its own value and each `platform()`
+(`linux_aarch64_zig`, `linux_aarch64_clang`, `linux_aarch64_gcc`) selects
+one, so each `platform_binary` builds with exactly one toolchain. The
+constraint values are `//visibility:public` because the extension's
+generated toolchains (in the `@cc_toolchains` repository) reference them.
+
+**Proving the binaries run.** An ELF header check only proves the binary
+*looks* like the target architecture. The example's local tests check the
+ELF machine type (183, aarch64) of all six binaries; CI goes further —
+`.github/workflows/cross-host.yml` builds the six binaries on an x86_64
+runner and uploads them as one artifact, and a second job executes them on
+GitHub's arm64 runner (`ubuntu-24.04-arm`, free for public repositories):
+each `selftest` must exit 0 on an aarch64 kernel (`uname` is checked at run
+time) and print `cross-host selftest ok: <toolchain> on aarch64`, and each
+`hello` must print `Hello, cross-host!`. The `selftest` also exercises the
+C++ runtime (strings, containers, exceptions, the statically linked libc++
+for zig and gcc) and each binary checks at compile time that the compiler
+that built it is the one the target declared, so a binary that only looks
+right fails in CI, not in front of a user on real arm64 hardware.
 
 ### Hermeticity
 
@@ -179,8 +226,8 @@ indifferent to stripping.
 - **Examples on a macOS host:** `tests/run_examples.sh zig clang wasi`
   passes on macOS arm64 — `.github/workflows/ci-macos.yml` lists every
   example workspace and runs one `example (<name>, macos-latest)` check per
-  example, minus `gcc`, `arduino_esp32`, `esp_idf` and `conformance`, whose
-  compiler archives are Linux-only.
+  example, minus `gcc`, `arduino_esp32`, `esp_idf`, `conformance` and
+  `cross_host`, whose compiler archives are Linux-x86_64-only.
 - **Host-only tests are marked incompatible, not failing.** A target whose
   toolchain exists only on one host declares `target_compatible_with` for
   that host's constraints (for example `examples/clang`'s `:greeting`
