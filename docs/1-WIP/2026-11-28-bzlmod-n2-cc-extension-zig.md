@@ -23,7 +23,7 @@
   - [x] Milestone 3: rule-based generation (`cc_tool`, `cc_tool_map`, `cc_args`, `cc_toolchain`) + shared features (modes, PIC, static runtime, freestanding)
   - [x] Milestone 4: zig family + POSIX `sh` launcher
   - [x] Milestone 5: `platform_binary`
-  - [ ] Milestone 6: Linux CI (`.github/workflows/ci.yml`: `tests/extension_errors_test.sh`, then `tests/run_examples.sh`) and `README.md` — the two scripts, the checks and the fixtures are already in the red commit
+  - [x] Milestone 6: Linux CI (`.github/workflows/ci.yml`: `tests/extension_errors_test.sh`, then `tests/run_examples.sh`) and `README.md` — the two scripts, the checks and the fixtures are already in the red commit
   - [x] Acceptance: `//:hello_test`
   - [x] Acceptance: `//:hello_c_test`
   - [x] Acceptance: `//:compilation_mode_test`

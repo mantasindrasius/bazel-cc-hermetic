@@ -1,0 +1,173 @@
+# bazel_cc_hermetic
+
+Bazel rules that turn any C/C++ compiler archive — clang, gcc, zig, an
+Arduino/ESP32 gcc, wasi-sdk, … — into hermetic, registered C++ toolchains.
+Declare the archives, compilers and targets in your `MODULE.bazel`; the module
+generates rule-based toolchains ([rules_cc](https://github.com/bazelbuild/rules_cc)
+0.2.x rule-based API) so that `cc_library`, `cc_binary` and `cc_test` build
+with no host compiler, headers or libc present — cross targets included, in
+the same `bazel test //...` as host targets.
+
+```sh
+bazel test //...
+```
+
+with `--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1` (put it in your
+`.bazelrc`) and nothing but the declared archives on the machine.
+
+## Quick start
+
+```python
+# MODULE.bazel
+bazel_dep(name = "bazel_cc_hermetic", version = "0.1.0")
+
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+
+# One tag for each (archive, host). Same name + different host = host variants;
+# host = "" means any host. Every archive must be pinned with sha256.
+cc.archive(
+    name = "zig",
+    host = "linux-x86_64",
+    urls = ["https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz"],
+    sha256 = "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a",
+    strip_prefix = "zig-x86_64-linux-0.17.1",
+)
+
+cc.compiler(
+    name = "zig",
+    archive = "zig",
+    family = "zig",          # sets the default tool paths and flags
+    tools = {},              # optional: role -> path inside the archive
+    env = {},                # optional: environment for every action
+)
+
+cc.target(
+    name = "linux_x86_64",
+    compiler = "zig",
+    triple = "x86_64-linux-gnu.2.28",
+    target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+    # optional: sysroot = "sysroot_archive", copts = [], cxxopts = [],
+    #           linkopts = [], include_dirs = [], lib_dirs = [],
+    #           freestanding = False, static_cxx_runtime = True
+)
+
+cc.target(
+    name = "wasm32",
+    compiler = "zig",
+    triple = "wasm32-freestanding",
+    freestanding = True,     # no startfiles, no default libraries
+    target_compatible_with = ["@platforms//cpu:wasm32", "@platforms//os:none"],
+)
+
+use_repo(cc, "cc_toolchains")
+register_toolchains("@cc_toolchains//:all")
+```
+
+```python
+# BUILD.bazel
+cc_binary(
+    name = "hello",
+    srcs = ["hello.cc"],
+)
+
+# Build a binary for another platform in the same build, no --platforms flag:
+platform_binary(
+    name = "hello_wasm",
+    binary = ":hello",
+    platform = ":wasm32",
+)
+```
+
+Bazel picks the host variant of an archive with toolchain resolution, so only
+the archive for the current host ever downloads. A runnable example lives in
+[`examples/zig`](examples/zig): host builds, cross builds (linux aarch64,
+macOS aarch64), freestanding wasm32, compilation modes and a static C++
+runtime, with no host compiler.
+
+## The `cc` module extension
+
+Tags are declared in the **root module only**; a non-root module using any
+`cc` tag fails with a clear message.
+
+### `cc.archive(name, host, urls, sha256, strip_prefix, type)`
+
+Downloads one compiler or sysroot archive. `host` is one of `linux-x86_64`,
+`linux-aarch64`, `macos-x86_64`, `macos-aarch64`, or `""` (any host — for a
+sysroot or a header-only archive). Declare the same `name` once per host
+variant; every URL must hold the bytes pinned by `sha256`.
+
+### `cc.compiler(name, archive, family, tools, env)`
+
+Points at an archive (by name, any of its host variants) and a family that
+sets the default tool paths and flags. `tools` overrides single roles, e.g.
+`{"c": "bin/xtensa-esp32-elf-gcc"}`; `env` is set for every action.
+
+### `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts, cxxopts, linkopts, include_dirs, lib_dirs, freestanding, static_cxx_runtime)`
+
+One registered toolchain per `(target, host of its compiler)`:
+
+- `triple` becomes `-target <triple>`;
+- `target_compatible_with` are the target's constraint values;
+- `sysroot` names a `cc.archive` whose root is passed as `--sysroot`;
+- `copts`, `cxxopts`, `linkopts` are appended to compile, C++ compile and
+  link actions;
+- `include_dirs` and `lib_dirs` are relative to the compiler archive root
+  and passed as `-isystem`/`-L`;
+- `freestanding = True` links with no startfiles and no default libraries
+  (`-nostdlib`) for targets like `wasm32-freestanding`;
+- `static_cxx_runtime = True` (the default) links the C++ runtime
+  statically — zig links its libc++ statically by default.
+
+Invalid names fail at module resolution with a message that names the
+problem: an unknown archive, compiler, sysroot or family, a duplicate
+`(name, host)`, or an archive without a pinned checksum.
+
+## Families
+
+A family is a small table of default tool paths and flags
+(`cc/private/families.bzl`):
+
+| Family | c / c++ | link | ar | strip / objcopy | Notes |
+|---|---|---|---|---|---|
+| `zig` | `zig cc`, `zig c++` | `zig c++` | `zig ar` | not supported | a POSIX `sh` launcher per tool sets `ZIG_LOCAL_CACHE_DIR`/`ZIG_GLOBAL_CACHE_DIR` (under `${TMPDIR:-/tmp}/zig-cache`) and adds the subcommand |
+
+## Toolchain features
+
+Every generated toolchain supports, in every family:
+
+- compilation modes: `fastbuild` (no extra flags), `dbg` (`-g -O0`), `opt`
+  (`-O2 -DNDEBUG -ffunction-sections -fdata-sections`, and `--gc-sections`
+  at link);
+- PIC (`-fPIC` when Bazel asks for it, e.g. `--force_pic`);
+- static linking of the C++ runtime;
+- freestanding targets with no startfiles and no default libraries.
+
+## `platform_binary(name, binary, platform)`
+
+Applies a transition on `--platforms` and builds `binary` (e.g. a
+`cc_binary`) for `platform` (a `platform()` target) in the same build as the
+host targets. The rule returns the binary's files and runfiles, and is
+executable when the binary is, so its output can be run or used as `data` —
+for example by an `sh_test` that checks the produced bytes.
+
+## Requirements
+
+- Bazel 9 (the examples pin 9.3.3 via `.bazelversion`; Bazelisk reads it),
+  `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
+- POSIX `sh` on the exec host (the zig family's launchers are `sh` scripts);
+  Windows hosts are not supported.
+
+## Development
+
+```sh
+bazel build //...        # the root module (loads and checks the .bzl files)
+tests/run_examples.sh zig            # every mode of one example
+tests/run_examples.sh                # every example
+tests/extension_errors_test.sh       # the tag-validation fixtures
+```
+
+On a machine whose `~/.bazelrc` sets options that must not leak into these
+builds, pass `BAZEL_STARTUP_OPTS=--nohome_rc` to the two scripts (and run
+Bazel as `bazel --nohome_rc …`). See
+[`.agents/`](.agents/README.md) for assistant guidance and
+`docs/` for the design and architecture notes.
