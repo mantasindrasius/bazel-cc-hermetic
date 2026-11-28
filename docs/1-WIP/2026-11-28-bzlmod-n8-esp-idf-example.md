@@ -178,6 +178,25 @@ After n7: ESP32 is supported only through the Arduino core 1.0.6 with gcc 5.2.0 
 - **`{archive_root}` compiler-env placeholder** (supervisor-answered): `cc.compiler(env = …)` values may use `{archive_root}`, rendered in `cc/private/hub_repo.bzl` as a `cc_args` whose `env` substitutes the archive repo's root directory label — the same mechanism the `--sysroot` args use — so no generated repository path is ever hardcoded. Opt-in and inert for every compiler that does not set it; test-backed: `tests/run_examples.sh zig clang gcc arduino_esp32 wasi` all re-ran green on this branch after the `cc/` change, and `main`'s `bazel build //...` passes. The esp dynconfig compilers need it: they resolve their own install prefix absolutely, which puts machine-specific absolute paths into every depfile.
 - **`-u esp_log_write` anchor** (decided here, one line in `idf.BUILD`): in the ESP-IDF 5.5 log component the `ESP_LOGx` macros call the `esp_log` entry (`log.c.obj`) and no longer reference the compatibility entry `esp_log_write` (`log_write.c.obj`), so archive selection drops it and the Red symbol test — which pins the linked IDF log library via its shipped API surface — cannot pass. The anchor keeps `esp_log_write` in the link the same way the package's own `flags/ld_flags` anchors keep their components' entry points (`-u esp_libc_include_heap_impl`, …). It still fails without the IDF libraries: the symbol must come out of the linked `liblog.a`.
 
+## Implementation Progress
+
+**Last Synced with Code**: 2026-11-28 (via /validate-changes)
+
+All changeset items implemented: `examples/esp_idf/**` (toolchain, `idf.BUILD`, app, 3 ELF sh_tests), the opt-in `{archive_root}` placeholder in `cc/private/hub_repo.bzl` + documented in `cc/extensions.bzl`, the `esp_idf` macOS CI exclusion. No `TODO(pr-8)` stubs left; no unplanned deletions; diff limited to this PR's files.
+
+## Change Validation (/validate-changes)
+
+- Status: ✅ Implementation matches plan (pr-8-bzlmod, PR #10 of stack #bzlmod) — 2026-11-28
+- Risk level: Low
+- `/pr-stack-rebase`: ran (rebased onto wrapped n7, `14ca5e1`, with `--onto`; leaked old-n7 commits removed by the rebase, not by deletion); leak check passed — `origin/pr-7-bzlmod..HEAD` is this PR's 4 commits only; rebased state force-with-lease-pushed.
+- Deletion safety: no deleted files, no unplanned removals; inherited symbols (`tool_prefix`, `platform_binary`, `freestanding`, extension core) still present at HEAD.
+- Build: root `bazel --nohome_rc build //...` ✅; `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh` (all examples — the diff touches `cc/`) ✅ — arduino_esp32, clang, esp_idf, gcc, wasi, zig all pass.
+- buildifier: not installed on this machine — formatting not re-run (recorded as deferred debt, none needed: generated + hand-written Starlark follows the existing style).
+
+### From /validate-changes (Code Quality)
+
+None — no findings above Info level.
+
 ## References
 
 - Design: `docs/superpowers/specs/2026-11-28-bzlmod-modernization-design.md`
