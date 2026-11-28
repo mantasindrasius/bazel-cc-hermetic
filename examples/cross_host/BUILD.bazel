@@ -1,0 +1,69 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "platform_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+AARCH64 = [
+    "@platforms//cpu:aarch64",
+    "@platforms//os:linux",
+]
+
+platform(
+    name = "linux_aarch64",
+    constraint_values = AARCH64,
+)
+
+cc_library(
+    name = "greeting",
+    srcs = ["src/greeting.cc"],
+    hdrs = ["src/greeting.h"],
+)
+
+cc_binary(
+    name = "hello",
+    srcs = ["src/hello.cc"],
+    deps = [":greeting"],
+)
+
+cc_binary(
+    name = "selftest",
+    srcs = ["src/selftest.cc"],
+    target_compatible_with = AARCH64,
+    deps = [":greeting"],
+)
+
+# The binaries the arm64 CI job runs (bazel build //:hello_linux_aarch64 //:selftest_linux_aarch64).
+platform_binary(
+    name = "hello_linux_aarch64",
+    binary = ":hello",
+    platform = ":linux_aarch64",
+)
+
+platform_binary(
+    name = "selftest_linux_aarch64",
+    binary = ":selftest",
+    platform = ":linux_aarch64",
+)
+
+# On the x86_64 build host: both are aarch64 ELF executables.
+sh_test(
+    name = "hello_aarch64_elf_test",
+    srcs = [CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :hello_linux_aarch64)",
+        "183",
+    ],
+    data = [":hello_linux_aarch64"],
+)
+
+sh_test(
+    name = "selftest_aarch64_elf_test",
+    srcs = [CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :selftest_linux_aarch64)",
+        "183",
+    ],
+    data = [":selftest_linux_aarch64"],
+)

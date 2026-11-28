@@ -8,12 +8,12 @@
 
 ## Workflow
 
-- [wf 1] ⏳ `/add-to-pr-stack` Plan — changeset with a V1 `## Verification` (characterization + CI execution) and its before-state ·
+- [wf 1] ✅ 2026-11-28 `/add-to-pr-stack` Plan — changeset with a V1 `## Verification` (characterization + CI execution) and its before-state · plan `0bfeb58` (commit 1) · example + before-state — commit 2
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] State A, State B, Delta
   - [x] Milestones and Testing Plan
-  - [ ] Verification rung chosen and the before-state recorded
+  - [x] Verification rung chosen and the before-state recorded
   - [x] Rows and their TODOs written
 - [wf 2] ⬜ `/green #glm` Implement — the recorded command produces the planned after-state ·
   - [ ] Milestone 1: `.github/workflows/cross-host.yml` — build job (x86_64, upload artifact) and run job (`ubuntu-24.04-arm`, download, execute, check output)
@@ -32,7 +32,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **10 of 10** · #pending
+**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **10 of 10** · [#12](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/12)
 **Branch**: `pr-10-bzlmod` · **Base**: `pr-9-bzlmod`
 **Successor**: `none — top of stack`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: infra · behaviour-preserves — the `Type` from the header
@@ -81,7 +81,7 @@ Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or a
 |---|---|
 | `examples/cross_host/**` | new |
 | `.github/workflows/cross-host.yml` | new |
-| `.github/workflows/ci-macos.yml` | exclude `cross_host` |
+| `.github/workflows/ci-macos.yml` | exclude `cross_host` (commit 2) |
 
 ## Related Feature Documentation
 
@@ -123,8 +123,8 @@ In: `examples/cross_host`, `cross-host.yml`, the macOS CI exclusion. Out: qemu e
 ## Verification
 
 **Method:** V1 — local characterization tests (green before and after) plus the CI execution checks this node adds
-**Command:** `tests/run_examples.sh cross_host` locally; on PR #pending the checks `cross-host build (x86_64 → aarch64)` and `cross-host run (arm64)`
-**Before:** recorded in commit 2.
+**Command:** `tests/run_examples.sh cross_host` locally; on PR #12 the checks `cross-host build (x86_64 → aarch64)` and `cross-host run (arm64)`
+**Before:** recorded 2026-11-28 (commit 2): `bazel --nohome_rc test //...` in `examples/cross_host` against `origin/main` — `//:hello_aarch64_elf_test` PASSED, `//:selftest_aarch64_elf_test` PASSED (e_machine `b7 00` = 183; characterization, green before). No CI job executes a cross-built binary: the checks `cross-host build (x86_64 → aarch64)` and `cross-host run (arm64)` do not exist yet.
 **After:** local tests green; both CI checks green on the head SHA, the run job's log showing `aarch64`, `cross-host selftest ok: aarch64` and `Hello, cross-host!`.
 
 ## Testing Plan
