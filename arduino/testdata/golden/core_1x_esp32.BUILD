@@ -111,3 +111,8 @@ cc_library(
     ],
     deps = [":core"],
 )
+
+exports_files([
+    "boards.txt",
+    "platform.txt",
+])

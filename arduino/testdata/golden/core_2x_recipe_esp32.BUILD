@@ -98,3 +98,8 @@ cc_library(
         ":sdk_foo",
     ],
 )
+
+exports_files([
+    "boards.txt",
+    "platform.txt",
+])

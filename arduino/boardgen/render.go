@@ -185,6 +185,11 @@ func (c *core) renderBuildFile() (string, error) {
 		fmt.Fprintf(b, "\ncc_library(\n    name = \"%s\",\n    srcs = glob([\n        \"libraries/%s/src/**/*.c\",\n        \"libraries/%s/src/**/*.cpp\",\n    ]),\n    hdrs = glob([\n        \"libraries/%s/src/**/*.h\",\n    ]),\n    includes = [\n        \"libraries/%s/src\",\n    ],\n    deps = [\":core\"],\n)\n", library, library, library, library, library)
 	}
 
+	// The core's own build description, exported for the tools and tests that read it
+	// (board_gen's up-to-date test re-runs the generator over the core archive's
+	// boards.txt and platform.txt).
+	fmt.Fprintf(b, "\nexports_files([\n    \"boards.txt\",\n    \"platform.txt\",\n])\n")
+
 	return b.String(), nil
 }
 

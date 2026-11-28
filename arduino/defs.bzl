@@ -56,8 +56,8 @@ def arduino_library(name, deps = [], copts = [], defines = [], visibility = None
     )
     cc_library(
         name = name,
-        srcs = native.glob(layout.srcs),
-        hdrs = native.glob(layout.hdrs),
+        srcs = native.glob(layout.srcs, allow_empty = True),
+        hdrs = native.glob(layout.hdrs, allow_empty = True),
         includes = layout.includes,
         deps = deps,
         copts = copts,

@@ -10,7 +10,7 @@ arduino_project(
     name = "sketch",
     srcs = ["src/main.cpp"],
     core = "@esp32_core//:core",
-    libraries = ["@pubsubclient"],
+    deps = ["@pubsubclient"],
     target = "esp32",
 )
 
