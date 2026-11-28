@@ -414,19 +414,6 @@ type libToken struct {
 	raw string
 }
 
-// linkFlags walks the tokens of the combine recipe's flags (compiler.c.elf.flags and
-// compiler.c.elf.extra_flags, response files expanded) against the -L search path and
-// returns the linkopts, the linker scripts the -T options name (relative, in flag order)
-// and the libs sequence of the recipe's link group: its -l options resolved to the
-// prebuilt SDK libraries where it could, kept as flags where it could not.
-//
-// The -L search path starts with the -L options of recipe.c.combine.pattern itself: a
-// 2.x core (arduino-esp32 2.0.14) names the SDK lib, ld and memory-type directories only
-// there (`-L{compiler.sdk.path}/lib -L{compiler.sdk.path}/ld
-// -L{compiler.sdk.path}/{build.memory_type}`), while its chip-suffixed
-// compiler.c.elf.flags carry the -T and -l names bare. The 1.x cores and the fixture
-// forms that keep the -L options in compiler.c.elf.flags resolve the same way — the
-// recipe repeats those directories, in the same order.
 // searchDirs extracts a token stream's -L options (the library and linker-script search
 // directories, relative to the core), in order, without duplicates.
 func (c *core) searchDirs(tokens []string) []string {

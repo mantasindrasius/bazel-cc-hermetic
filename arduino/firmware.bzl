@@ -134,7 +134,7 @@ def _firmware_esp32(ctx, elf):
     _elf2image(ctx, esptool, "esp32", elf, [app], split_irom = False)
 
     partitions = _required_file(ctx, "partitions_csv", "esp32")
-    bootloader = _bootloader_image(ctx, _required_file(ctx, "bootloader", "esp32"))
+    bootloader = _required_file(ctx, "bootloader", "esp32")
     boot_app0 = _required_file(ctx, "boot_app0", "esp32")
     partitions_bin = ctx.actions.declare_file(ctx.label.name + "_partitions.bin")
     ctx.actions.run(

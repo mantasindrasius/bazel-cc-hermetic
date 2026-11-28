@@ -61,7 +61,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 ## Stack Context
 
 **Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **4 of 5** · [#18](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/18)
-**Branch**: `pr-4-arduino` · **Base**: `pr-3-arduino`
+**Branch**: `pr-4-arduino` · **Base**: `main` (repointed after #17 merged; live PR base)
 **Successor**: `pr-5-arduino`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
 **Workflow**: preset `feature` · planned by `/plan-pr-stack` (run by `/yolo-pr-stack #glm`, issue #13) · pass-2 = stubs + failing acceptance tests (`/plan-red` steps 7–9) — the rows themselves are this changeset's `## Workflow`
