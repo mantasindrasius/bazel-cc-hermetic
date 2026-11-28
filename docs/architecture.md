@@ -188,3 +188,21 @@ superseded runs (a `ci-<PR-or-ref>` concurrency group with
 `cancel-in-progress`), installs Bazelisk v1.31.0 — pinned and
 checksum-verified — only when the runner has no `bazel`, and caches only the
 Bazel repository cache (the archives are what is expensive to re-download).
+
+`.github/workflows/ci-macos.yml` is the same shape on a macOS (arm64) host,
+for the examples whose archives exist there:
+
+- **`discover macOS examples`** — lists every `examples/*/MODULE.bazel`
+  workspace minus the Linux-only ones (`gcc`, `arduino_esp32`, whose
+  compiler archives have no macOS variant) and feeds the matrix of the next
+  job, so a new example workspace becomes its own check with no workflow
+  edit.
+- **`example (<name>, macos-latest)`** — one check per remaining example,
+  each running `tests/run_examples.sh <name>` on the `macos-latest` runner;
+  targets whose toolchain has no macOS variant are skipped as incompatible
+  by their `target_compatible_with`.
+
+It carries the same least-privilege permissions and
+`ci-macos-<PR-or-ref>` cancel-in-progress concurrency group, and caches the
+Bazel repository cache under `~/Library/Caches`. Linux keeps running the
+examples in `ci.yml`.

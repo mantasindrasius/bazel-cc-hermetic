@@ -96,6 +96,34 @@ and produces registered toolchains for any number of target platforms.
   host toolchain.
 - Compiler include/library paths point only into the downloaded archive.
 
+### Supported hosts
+
+- **Hosts:** linux x86_64 and macOS arm64. Toolchain selection is per host
+  by exec constraints; only the archive variant for the current host is
+  fetched (lazy download), and every example declares its compiler archives
+  per host with a pinned `sha256` each.
+- **macOS targets are not supported.** Building *for* macOS (a Mach-O
+  binary) needs the Apple SDK, which is not hermetic — a deliberate design
+  decision
+  ([bzlmod modernization design](../superpowers/specs/2026-11-28-bzlmod-modernization-design.md)).
+  On a macOS host the examples build for their host or cross-build to linux
+  and wasm32 targets, never to a macOS target.
+- **Examples on a macOS host:** `tests/run_examples.sh zig clang wasi`
+  passes on macOS arm64 — `.github/workflows/ci-macos.yml` lists every
+  example workspace and runs one `example (<name>, macos-latest)` check per
+  example, minus `gcc` and `arduino_esp32`, whose compiler archives are
+  Linux-only.
+- **Host-only tests are marked incompatible, not failing.** A target whose
+  toolchain exists only on one host declares `target_compatible_with` for
+  that host's constraints (for example `examples/clang`'s `:greeting`
+  library and its tests for linux x86_64), so Bazel skips it as incompatible
+  on a macOS host; a test's host tool that exists per host (the wasmtime
+  runner) is selected per host with a `config_setting` on
+  `@platforms//os:macos`, so the macOS archive is used there. A target can
+  still be cross-built on every host through `platform_binary` —
+  `examples/clang` builds its linux x86_64 binary on macOS and checks its
+  ELF machine type.
+
 ## API
 
 The full API reference with examples lives in [`README.md`](../../README.md)
@@ -166,6 +194,13 @@ register_toolchains("@cc_toolchains//:all")
   `wasm32-wasip1`, each run by wasmtime in the test printing its expected
   line, and a module check that the output starts with `\0asm` v1 and
   imports from `wasi_snapshot_preview1`.
+- ✅ **Completed**: the zig, clang and wasi examples build and all their
+  tests pass on a macOS arm64 host — the CI checks
+  `example (zig, macos-latest)`, `example (clang, macos-latest)` and
+  `example (wasi, macos-latest)` in `.github/workflows/ci-macos.yml`, each
+  running `tests/run_examples.sh <name>`; Linux-only targets are skipped as
+  incompatible there, and `examples/clang` still cross-builds its linux
+  x86_64 binary through `platform_binary` (`//:linux_x86_64_elf_test`).
 - ✅ **Completed**: the Arduino ESP32 example `examples/arduino_esp32/`
   builds and all its tests pass (`tests/run_examples.sh arduino_esp32`):
   a sketch (`setup`/`loop` over `Arduino.h`) compiled with the xtensa ESP32
@@ -185,9 +220,11 @@ register_toolchains("@cc_toolchains//:all")
 ## Dependencies
 
 - Compiler archives, pinned by `sha256` per `(archive, host)`. The zig family
-  currently pins zig 0.17.1 for linux x86_64 in the example; the clang
+  currently pins zig 0.17.1 for linux x86_64 and macOS arm64 in the example;
+  the clang
   example pins Chromium's prebuilt clang
   (`clang-llvmorg-24-init-17044-gc3223914-69`, 59 MB) for linux x86_64 and
+  macOS arm64 (same revision, `Mac_arm64` package) and
   Chromium's Debian bullseye amd64 sysroot as its sysroot archive; the gcc
   example pins crosstool-NG gcc 14 from `tttapa/toolchains` 1.4.0
   (  `x-tools-x86_64-bionic-linux-gnu-gcc14.tar.xz`, 129 MB, tool prefix
@@ -200,7 +237,10 @@ register_toolchains("@cc_toolchains//:all")
   (`xtensa-esp32-elf-linux64-1.22.0-97-gc752ad5-5.2.0.tar.gz`, tool prefix
   `xtensa-esp32-elf-`) and the arduino-esp32 core 1.0.6
   (`esp32-1.0.6.zip`), whose `esp32_core.BUILD` wires the core from its
-  `platform.txt`.
+  `platform.txt`. The WASI example additionally pins a macOS arm64
+  wasi-sdk 34 (`wasi-sdk-34.0-arm64-macos.tar.gz`) and a macOS arm64
+  wasmtime v51.0.0 test tool; on a macOS host only the macOS variants are
+  fetched.
 - Bazel 9, `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
 
 ## Related Documentation
