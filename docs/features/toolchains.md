@@ -319,10 +319,10 @@ indifferent to stripping.
 
 ### Supported hosts
 
-- **Hosts:** linux x86_64 and macOS arm64. Toolchain selection is per host
-  by exec constraints; only the archive variant for the current host is
-  fetched (lazy download), and every example declares its compiler archives
-  per host with a pinned `sha256` each.
+- **Hosts:** linux x86_64, macOS arm64 and macOS x86_64. Toolchain selection
+  is per host by exec constraints; only the archive variant for the current
+  host is fetched (lazy download), and every example declares its compiler
+  archives per host with a pinned `sha256` each.
 - **macOS targets are not supported.** Building *for* macOS (a Mach-O
   binary) needs the Apple SDK, which is not hermetic — a deliberate design
   decision
@@ -330,9 +330,11 @@ indifferent to stripping.
   On a macOS host the examples build for their host or cross-build to linux
   and wasm32 targets, never to a macOS target.
 - **Examples on a macOS host:** `tests/run_examples.sh zig clang wasi`
-  passes on macOS arm64 — `.github/workflows/ci-macos.yml` lists every
-  example workspace and runs one `example (<name>, macos-latest)` check per
-  example, minus `gcc`, `arduino_esp32`, `esp_idf`, `conformance`,
+  passes on macOS arm64 and macOS x86_64 — `.github/workflows/ci-macos.yml`
+  lists every example workspace and runs one
+  `example (<name>, <runner>)` check per example on each of its two
+  runners (`macos-latest` — arm64 — and `macos-15-intel` — x86_64), minus
+  `gcc`, `arduino_esp32`, `esp_idf`, `conformance`,
   `cross_host` and `multi_toolchain`, whose compiler archives are
   Linux-x86_64-only. The `stm32_cube` example runs on macOS too (its gcc
   and QEMU archives have macOS variants); there its Renode UART test is
@@ -435,6 +437,14 @@ register_toolchains("@cc_toolchains//:all")
   running `tests/run_examples.sh <name>`; Linux-only targets are skipped as
   incompatible there, and `examples/clang` still cross-builds its linux
   x86_64 binary through `platform_binary` (`//:linux_x86_64_elf_test`).
+- ✅ **Completed**: the zig, clang and wasi examples build and all their
+  tests pass on a macOS x86_64 host — the CI checks
+  `example (zig, macos-15-intel)`, `example (clang, macos-15-intel)` and
+  `example (wasi, macos-15-intel)` in `.github/workflows/ci-macos.yml`,
+  each running `tests/run_examples.sh <name>`; the examples declare
+  `macos-x86_64` compiler archives (zig 0.17.1, Chromium clang, wasi-sdk 34,
+  each `sha256`-pinned) and `examples/wasi` selects its x86_64 macOS
+  wasmtime runner through a `:macos_host_x86_64` `config_setting`.
 - ✅ **Completed**: the Arduino ESP32 example `examples/arduino_esp32/`
   builds and all its tests pass (`tests/run_examples.sh arduino_esp32`):
   a sketch (`setup`/`loop` over `Arduino.h`) compiled with the xtensa ESP32
@@ -523,10 +533,11 @@ register_toolchains("@cc_toolchains//:all")
   (`xtensa-esp-elf-14.4.0_20261030-x86_64-linux-gnu.tar.gz`, tool prefix
   `xtensa-esp32-elf-`) and the prebuilt ESP-IDF 5 libraries for esp32
   (`esp32-libs-3.3.13.zip`, esp-idf v5.5.6), both from the arduino-esp32
-  3.3.13 release (Linux-only archive in this node). The WASI example additionally pins a macOS arm64
-  wasi-sdk 34 (`wasi-sdk-34.0-arm64-macos.tar.gz`) and a macOS arm64
-  wasmtime v51.0.0 test tool; on a macOS host only the macOS variants are
-  fetched. The STM32 example pins the xPack arm-none-eabi gcc 15.2.1 for
+  3.3.13 release (Linux-only archive in this node). The WASI example additionally pins macOS arm64
+  and macOS x86_64 wasi-sdk 34 (`wasi-sdk-34.0-arm64-macos.tar.gz`,
+  `wasi-sdk-34.0-x86_64-macos.tar.gz`) and macOS arm64 and macOS x86_64
+  wasmtime v51.0.0 test tools; on a macOS host only that host's variants
+  are fetched. The STM32 example pins the xPack arm-none-eabi gcc 15.2.1 for
   linux x86_64, macOS arm64 and macOS x86_64 (`tool_prefix =
   "arm-none-eabi-"`), ST's `cmsis_device_f4` 2.6.11 and
   `stm32f4xx_hal_driver` 1.8.6 and CMSIS 6.3.0, and as test tools the
