@@ -121,6 +121,31 @@ and produces registered toolchains for any number of target platforms.
   recipe `idf.py` would produce. As in the arduino_esp32 example, the
   binary declares the linker scripts as `additional_linker_inputs` and
   `run_examples.modes` drops the `--force_pic` mode.
+- An STM32 example: [`examples/stm32_cube`](../../examples/stm32_cube) —
+  an STM32F411 firmware built with the xPack arm-none-eabi gcc 15.2.1 (a
+  `gcc`-family compiler with `tool_prefix = "arm-none-eabi-"` on the
+  constraints `@platforms//cpu:armv7e-mf` + `@platforms//os:none`). The
+  target is deliberately not `freestanding`: that would render
+  `-nostdlib`, and the startup needs gcc's crti/crtn plus the archive's
+  own newlib-nano (`--specs=nano.specs --specs=nosys.specs`) — nothing
+  comes from the host. The relocated xPack gcc 15 declares
+  `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}`, like the
+  ESP-IDF example. The firmware stays on the reset HSI clock (QEMU's
+  STM32F405 machine has no RCC model) and prints one line on USART1
+  (PA9, AF7) from ST's CMSIS device files and LL drivers
+  (`cmsis_device_f4` 2.6.11, `stm32f4xx_hal_driver` 1.8.6, CMSIS 6 Core
+  from ARM-software), linked by the example's own `stm32f411xe.ld`. Its
+  tests execute the firmware: ELF checks through `platform_binary`
+  (e_machine 40, the vector table at `0x08000000` with the initial SP in
+  RAM and a Thumb reset vector — a shared check in
+  `tests/checks/elf_cortexm_vectors.sh` — and the
+  `main`/`Reset_Handler`/`SystemInit`/`LL_USART_Init` symbols), and two
+  UART tests that boot it in emulators pinned as hermetic test-tool
+  archives, selected by a `config_setting` on the host's constraints,
+  never a host install: xPack QEMU (`netduinoplus2` — QEMU has no F411
+  model; F405 shares USART1 at `0x40011000`) on every host, and Renode
+  (`stm32f412`, Linux hosts only) where it passes when the printed line
+  appears on USART1.
 - A conformance example: [`examples/conformance`](../../examples/conformance) —
   one test per aspect of the toolchain API (see
   [Conformance](#conformance) below), across two compilers and three
@@ -281,7 +306,9 @@ indifferent to stripping.
   example workspace and runs one `example (<name>, macos-latest)` check per
   example, minus `gcc`, `arduino_esp32`, `esp_idf`, `conformance`,
   `cross_host` and `multi_toolchain`, whose compiler archives are
-  Linux-x86_64-only.
+  Linux-x86_64-only. The `stm32_cube` example runs on macOS too (its gcc
+  and QEMU archives have macOS variants); there its Renode UART test is
+  skipped as incompatible — Renode publishes Linux builds only.
 - **Host-only tests are marked incompatible, not failing.** A target whose
   toolchain exists only on one host declares `target_compatible_with` for
   that host's constraints (for example `examples/clang`'s `:greeting`
@@ -414,6 +441,15 @@ register_toolchains("@cc_toolchains//:all")
   `ubuntu-24.04-arm` in `.github/workflows/multi-toolchain.yml`) and by
   wasi-sdk for WASI (`cc_target_binary`, run by wasmtime) — every run
   prints `shared: fnv1a(bazel_cc_hermetic)=90b5cd70`.
+- ✅ **Completed**: the STM32 example `examples/stm32_cube/` builds and all
+  its tests pass (`tests/run_examples.sh stm32_cube`): an F411 ELF
+  (`e_machine` 40) with its vector table at `0x08000000`, the initial SP in
+  RAM and a Thumb reset vector, defining `main`, `Reset_Handler`,
+  `SystemInit` and `LL_USART_Init`, which prints
+  `stm32_cube: hello from STM32F411 (CMSIS + LL)` on USART1 in QEMU
+  (`netduinoplus2`) and, on Linux, in Renode (`stm32f412`). On a macOS host
+  CI runs the ELF and QEMU tests; the Renode test is skipped as
+  incompatible.
 
 ### Hermeticity
 
@@ -449,7 +485,12 @@ register_toolchains("@cc_toolchains//:all")
   3.3.13 release (Linux-only archive in this node). The WASI example additionally pins a macOS arm64
   wasi-sdk 34 (`wasi-sdk-34.0-arm64-macos.tar.gz`) and a macOS arm64
   wasmtime v51.0.0 test tool; on a macOS host only the macOS variants are
-  fetched.
+  fetched. The STM32 example pins the xPack arm-none-eabi gcc 15.2.1 for
+  linux x86_64, macOS arm64 and macOS x86_64 (`tool_prefix =
+  "arm-none-eabi-"`), ST's `cmsis_device_f4` 2.6.11 and
+  `stm32f4xx_hal_driver` 1.8.6 and CMSIS 6.3.0, and as test tools the
+  xPack QEMU arm 9.2.4 for all three hosts and the Renode 1.17.0 portable
+  build for Linux.
 - Bazel 9, `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
 
 ## Related Documentation
