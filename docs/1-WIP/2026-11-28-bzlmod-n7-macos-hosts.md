@@ -17,12 +17,12 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · `ci-macos.yml` job + macOS archives + `//:linux_x86_64_elf_test` (clang), red on the macOS runner — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⏳ 2026-11-28 `/green #glm` Green — implement until every red test passes ·
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 3/3 green @ `9d79482`
   - [x] Milestone 1: macOS archives in zig, clang, wasi examples — landed in the Red commits (`2d4ad04`), proven on CI
-  - [x] Milestone 2: macOS CI job — `.github/workflows/ci-macos.yml`, landed in the Red commits (`305d385`'s parent)
-  - [ ] Milestone 3: CI green on macOS and Linux
-  - [ ] Acceptance: CI `example (zig, macos-latest)`, `example (clang, macos-latest)`, `example (wasi, macos-latest)`
-  - [ ] Acceptance: `examples/clang` `//:linux_x86_64_elf_test` on both hosts
+  - [x] Milestone 2: macOS CI job — `.github/workflows/ci-macos.yml`, landed in the Red commits (`c178d4e`)
+  - [x] Milestone 3: CI green on macOS and Linux — all PR #9 checks pass on `9d79482` (`example (zig|clang|wasi, macos-latest)` and every Linux check)
+  - [x] Acceptance: CI `example (zig, macos-latest)`, `example (clang, macos-latest)`, `example (wasi, macos-latest)`
+  - [x] Acceptance: `examples/clang` `//:linux_x86_64_elf_test` on both hosts — PASSED in the macOS job (run 46163765385) and in the Linux `example (clang)` job; the linux-only tests (`:greeting`, `hello_test`, `sysroot_glibc_version_test`, `no_host_paths_test`) are skipped as incompatible on macOS
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — supported hosts
