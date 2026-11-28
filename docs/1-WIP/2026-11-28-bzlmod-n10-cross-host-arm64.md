@@ -1,4 +1,4 @@
-# Changeset: Cross-host example — zig on x86_64 builds for linux aarch64, and CI runs the binaries on GitHub's arm64 runner
+# Changeset: Cross-host example — zig, clang and gcc on x86_64 build for linux aarch64, and CI runs the binaries on GitHub's arm64 runner
 
 **Date**: 2026-11-28
 **Status**: 🚧 In Progress
@@ -16,7 +16,7 @@
   - [x] Verification rung chosen and the before-state recorded
   - [x] Rows and their TODOs written
 - [wf 2] ⬜ `/green #glm` Implement — the recorded command produces the planned after-state ·
-  - [ ] Milestone 1: `.github/workflows/cross-host.yml` — build job (x86_64, upload artifact) and run job (`ubuntu-24.04-arm`, download, execute, check output)
+  - [ ] Milestone 1: `.github/workflows/cross-host.yml` — build job (x86_64, upload the six binaries as one artifact) and run job (`ubuntu-24.04-arm`, download, execute each, check each output; one step per toolchain)
   - [ ] Milestone 2: both CI checks green on the PR head SHA; record the run job's output in `## Verification`
 - [wf 3] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
@@ -42,8 +42,8 @@ Why the boundary falls here: Cross-host execution is a verification of existing 
 
 ### Owned API surface
 
-- `examples/cross_host/` — zig with linux x86_64 and linux aarch64 targets; `hello` and an aarch64 `selftest` (C++ runtime + `uname` check) cross-built through `platform_binary`; local ELF tests
-- `.github/workflows/cross-host.yml` — job `cross-host build (x86_64 → aarch64)` on `ubuntu-latest` builds and uploads the two aarch64 binaries; job `cross-host run (arm64)` on `ubuntu-24.04-arm` downloads and executes them
+- `examples/cross_host/` — three toolchains for linux aarch64 on an x86_64 host: zig, Chromium clang with Chromium's Debian bullseye arm64 sysroot (dynamic C++ runtime), and crosstool-NG gcc 14 `aarch64-rpi3-linux-gnu` (glibc 2.27, static libstdc++); an example-local `//:compiler` constraint (zig/clang/gcc, public) selects one per `platform()`; `hello` and an aarch64 `selftest` (C++ runtime, `uname`, and a compile-time check of which compiler built it) for each toolchain through `platform_binary`; 6 local ELF tests
+- `.github/workflows/cross-host.yml` — job `cross-host build (x86_64 → aarch64)` on `ubuntu-latest` builds and uploads the six aarch64 binaries; job `cross-host run (arm64)` on `ubuntu-24.04-arm` downloads and executes all six (one step per toolchain, so a failure names it)
 - the macOS CI exclusion entry for `cross_host` (Linux-x86_64 archive only)
 
 ### Green wave
@@ -109,8 +109,8 @@ In: `examples/cross_host`, `cross-host.yml`, the macOS CI exclusion. Out: qemu e
 
 ### State B (Target)
 
-- `examples/cross_host` cross-builds `hello` and `selftest` for linux aarch64 on x86_64.
-- CI: `cross-host build (x86_64 → aarch64)` uploads them; `cross-host run (arm64)` executes them on `ubuntu-24.04-arm` — `uname -m` is `aarch64`, `selftest` exits 0 and prints `cross-host selftest ok: aarch64`, `hello` prints `Hello, cross-host!`.
+- `examples/cross_host` cross-builds `hello` and `selftest` for linux aarch64 on x86_64 with each of zig, clang and gcc.
+- CI: `cross-host build (x86_64 → aarch64)` uploads the six binaries; `cross-host run (arm64)` executes them on `ubuntu-24.04-arm` — for each toolchain `<t>`: `selftest_linux_aarch64_<t>` exits 0 and prints `cross-host selftest ok: <t> on aarch64`, `hello_linux_aarch64_<t>` prints `Hello, cross-host!`.
 
 ### Delta (What's Changing)
 
@@ -124,8 +124,8 @@ In: `examples/cross_host`, `cross-host.yml`, the macOS CI exclusion. Out: qemu e
 
 **Method:** V1 — local characterization tests (green before and after) plus the CI execution checks this node adds
 **Command:** `tests/run_examples.sh cross_host` locally; on PR #12 the checks `cross-host build (x86_64 → aarch64)` and `cross-host run (arm64)`
-**Before:** recorded 2026-11-28 (commit 2): `bazel --nohome_rc test //...` in `examples/cross_host` against `origin/main` — `//:hello_aarch64_elf_test` PASSED, `//:selftest_aarch64_elf_test` PASSED (e_machine `b7 00` = 183; characterization, green before). No CI job executes a cross-built binary: the checks `cross-host build (x86_64 → aarch64)` and `cross-host run (arm64)` do not exist yet.
-**After:** local tests green; both CI checks green on the head SHA, the run job's log showing `aarch64`, `cross-host selftest ok: aarch64` and `Hello, cross-host!`.
+**Before:** recorded 2026-11-28 (commit 3, extended to three toolchains at the developer's request): `bazel --nohome_rc test //...` in `examples/cross_host` against `origin/main` — 6/6 PASSED: `//:{hello,selftest}_aarch64_{zig,clang,gcc}_elf_test` (characterization, green before). The first probe found that the `//:compiler` constraint values must be public (the generated toolchains in `@cc_toolchains` reference them). No CI job executes a cross-built binary: the checks `cross-host build (x86_64 → aarch64)` and `cross-host run (arm64)` do not exist yet.
+**After:** local tests green; both CI checks green on the head SHA, the run job's log showing, for zig, clang and gcc, `cross-host selftest ok: <toolchain> on aarch64` and `Hello, cross-host!`.
 
 ## Testing Plan
 
@@ -135,9 +135,8 @@ In: `examples/cross_host`, `cross-host.yml`, the macOS CI exclusion. Out: qemu e
 
 ## Acceptance Tests
 
-- **sh_test**: `hello` built for linux aarch64 is an ELF with e_machine 183 (`//:hello_aarch64_elf_test`)
-- **sh_test**: `selftest` built for linux aarch64 is an ELF with e_machine 183 (`//:selftest_aarch64_elf_test`)
-- **CI**: `cross-host run (arm64)` executes both on `ubuntu-24.04-arm`: `uname -m` = aarch64, `selftest` exit 0 with its line, `hello` prints `Hello, cross-host!`
+- **sh_test** ×6: `hello` and `selftest`, built for linux aarch64 by each of zig, clang and gcc, are ELF with e_machine 183 (`//:<program>_aarch64_<toolchain>_elf_test`)
+- **CI**: `cross-host run (arm64)` executes all six on `ubuntu-24.04-arm`: each `selftest` exits 0 with its line naming its toolchain, each `hello` prints `Hello, cross-host!`
 
 ## Technical Debt & Production Readiness
 
@@ -145,6 +144,8 @@ In: `examples/cross_host`, `cross-host.yml`, the macOS CI exclusion. Out: qemu e
 
 ## Decisions & Trade-offs
 
+- **Three toolchains, not only zig** (developer request 2026-11-28: "cross-compile with other toolchains that support this, i.e. clang"): zig, Chromium clang + Debian arm64 sysroot (`278c36fe…6fd6`, dynamic libstdc++ — runs with the runner's libstdc++.so.6), crosstool-NG gcc 14 `aarch64-rpi3-linux-gnu` (`39c42ae5…2cec`; the only aarch64 gcc 14 build in `tttapa/toolchains` 1.4.0, generic ARMv8-A, runs on Neoverse).
+- **Selecting among toolchains for one platform** is part of what the example shows: an example-local, public `constraint_setting` `//:compiler` in each target's `target_compatible_with` and each `platform()`.
 - **Kind: Infra** — zig already cross-builds aarch64; this node adds the proof that the result runs, so nothing in the toolchain changes (V1 characterization + CI execution).
 - **`ubuntu-24.04-arm`**: GitHub's arm64 runner, free for public repositories; this repository is public.
 - **glibc 2.28 floor** (`aarch64-linux-gnu.2.28`) so the binaries run on the runner's Ubuntu 24.04 and older arm64 hosts.
