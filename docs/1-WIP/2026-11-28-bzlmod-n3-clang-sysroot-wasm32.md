@@ -1,0 +1,168 @@
+# Changeset: The clang family, sysroots, and `examples/clang` (linux x86_64 + wasm32)
+
+**Date**: 2026-11-28
+**Status**: 🚧 In Progress
+**Type**: Feature
+**Behaviour**: adds
+**Complexity**: 4 — a new compiler family and a sysroot archive, two target platforms (row-4: more than one toolchain or platform)
+
+## Workflow
+
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+  - [x] Record initial discovery
+  - [x] Cross-check docs/todo/ and docs/code-issues/
+  - [x] Create/update PRD documentation
+  - [x] Create changeset
+  - [ ] Build and baseline healthy (Step 7)
+- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
+  - [ ] Failing tests written and failing for the right reason
+  - [ ] Tests committed with the changeset
+- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
+  - [ ] Milestone 1: clang family row
+  - [ ] Milestone 2: sysroot args and data
+  - [ ] Milestone 3: `examples/clang` green in all modes
+  - [ ] Acceptance: `//:hello_test`
+  - [ ] Acceptance: `//:sysroot_glibc_version_test`
+  - [ ] Acceptance: `//:static_cxx_runtime_test`
+  - [ ] Acceptance: `//:no_host_paths_test`
+  - [ ] Acceptance: `//:wasm32_module_test`
+- [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
+  - [ ] Verification executed — result recorded
+  - [ ] `docs/features/toolchains.md` — add the clang family and sysroots
+  - [ ] `docs/changesets/2026-11-28-bzlmod-n3-clang-sysroot-wasm32.md` — write the history entry
+
+## Initial Discovery
+
+Full codebase exploration that grounded this plan: [initial-discovery.md](./2026-11-28-bzlmod-n3-clang-sysroot-wasm32-initial-discovery.md).
+
+State A below is distilled from that file. Do not duplicate grep traces or file dumps here.
+
+## Stack Context
+
+**Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **3 of 7** · #pending
+**Branch**: `pr-3-bzlmod` · **Base**: `pr-2-bzlmod`
+**Successor**: `pr-4-bzlmod`. This PR's own GitHub URL is recorded here after submit.
+**Kind**: feature · behaviour-adds — the `Type` from the header
+**Workflow**: preset `feature` · planned by `/plan-pr-stack` (run by `/yolo-pr-stack #glm`) · pass-2 = stubs + failing acceptance tests (`/plan-red` steps 7–9) — the rows themselves are this changeset's `## Workflow`
+
+Why the boundary falls here: A family is the unit of extension: it adds a row to the family table and one example that proves it. The `sysroot` attribute is first needed by clang on Linux, so it lands here.
+
+### Owned API surface
+
+- the **clang** row in `cc/private/families.bzl` (tools: `bin/clang`, `bin/clang++`, link through `clang++ -fuse-ld=lld`, `bin/llvm-ar`, `bin/llvm-strip`, `bin/llvm-objcopy`; default args `--target=<triple>`, `-no-canonical-prefixes`, `-Wno-builtin-macro-redefined`, date redaction; static libc++/libstdc++)
+- `sysroot` handling of `cc.target` (the attribute exists from n2; this node makes it pass `--sysroot=<archive root>` and adds the sysroot files to the tools' data)
+- `examples/clang/`
+
+### Green wave
+
+**Wave:** 3 of 5
+**Node:** n3 — this PR's position in the stack, the identity the rest of this section uses
+**Concurrent with:** n4
+**Blocks:** n5 (wasi uses the clang family and `sysroot`), n7 (adds a macOS LLVM archive to this example)
+
+Real dependency edges, as opposed to the branch line:
+
+    n1 → n2      n2 → n3, n4      n3 → n5, n7      n4 → n6      n5 → n7
+
+### Greenable independently?
+
+**no — blocked by n2** (`pr-2-bzlmod`): the clang family plugs into the extension core and hub generator n2 implements.
+
+### Trunk-merge safety
+
+**When this PR merges alone:** `bazel build //...` in the root module and `tests/run_examples.sh zig clang` pass. The zig family and `examples/zig` are untouched.
+
+## Inherited Dependencies — do not implement here
+
+Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or as finished code depending on the predecessor's state; implementing them here would collide with the PR that owns them.
+
+| Symbol / module | Owned by | State during this PR's green | What this PR does |
+|---|---|---|---|
+| `cc` extension, tags, validation, hub generator, features | n2 | finished when this node starts green | adds the clang family row and sysroot wiring only |
+| `cc.target(sysroot = ...)` attribute (declared) | n2 | declared and validated | implements what it does for compilation and linking |
+| `platform_binary`, `freestanding` | n2 | finished | uses them for wasm32 |
+
+**Greenable independently?** **no — blocked by n2** (`pr-2-bzlmod`): the clang family plugs into the extension core and hub generator n2 implements.
+
+## Affected Files and Docs
+
+| File | Change |
+|---|---|
+| `cc/private/families.bzl` | clang row |
+| `cc/private/*.bzl` | sysroot args + data |
+| `examples/clang/**` | new |
+
+## Related Feature Documentation
+
+- Design (approved 2026-11-28): [bzlmod modernization design](../superpowers/specs/2026-11-28-bzlmod-modernization-design.md)
+- PRD: [PRD-2026-11-28-bzlmod-n3-clang-sysroot-wasm32.md](./PRD-2026-11-28-bzlmod-n3-clang-sysroot-wasm32.md)
+
+## Summary
+
+Add the clang family and real sysroot support, proven by `examples/clang`: an official LLVM release builds a linux x86_64 binary against a Debian sysroot (not the host's glibc) and, with the same compiler, a freestanding wasm32 module.
+
+## Background
+
+The old repo had an LLVM archive only for macOS arm64, so wasm never built on Linux. clang is the most common hermetic compiler; one compiler with two targets proves the compiler/target split.
+
+## Scope
+
+In: clang family, sysroot wiring, `examples/clang` with a Linux and a wasm32 target. Out: macOS archives (n7), wasi (n5).
+
+## Technical Changes
+
+### State A (Current)
+
+After n2: the extension supports the zig family only; `sysroot` is accepted and validated but no family uses it.
+
+### State B (Target)
+
+- `family = "clang"` works with an LLVM release archive.
+- A target with `sysroot = "<archive>"` compiles and links against that sysroot's headers and libraries.
+- `examples/clang` builds and runs a host test on linux x86_64 and builds a wasm32 module with the same compiler.
+
+### Delta (What's Changing)
+
+#### `cc/private/families.bzl`
+- **API**: new `clang` family.
+
+#### `cc/private/` (args generation)
+- **Implementation**: `--sysroot`, sysroot files in tool data.
+
+#### `examples/clang`
+- **Tests**: see Acceptance Tests.
+
+## Verification
+
+**Method:** V1-fail→pass — acceptance tests in `examples/clang`
+**Command:** `tests/run_examples.sh clang`
+**Before:** recorded in pass 2 (commit 2): the tests fail because the `clang` family is not registered (`unknown family`).
+**After:** `tests/run_examples.sh clang` exits 0 in all three modes it runs.
+
+## Testing Plan
+
+### Testing Strategy
+
+**The PR's tests** (`AGENTS.md` § Toolchain): `tests/run_examples.sh clang`.
+
+## Acceptance Tests
+
+- **cc_test**: C++ hello with a `cc_library` dep builds and runs on linux x86_64 (`//:hello_test`)
+- **cc_test**: `__GLIBC__`/`__GLIBC_MINOR__` equal the Debian sysroot's glibc, not the host's — proves the sysroot headers are used (`//:sysroot_glibc_version_test`)
+- **sh_test**: the host binary names no `libstdc++.so`/`libc++.so` (`//:static_cxx_runtime_test`)
+- **sh_test**: no host path in the binary (`//:no_host_paths_test`)
+- **sh_test**: `platform_binary` for wasm32 is `\0asm` v1 and exports `add` (`//:wasm32_module_test`)
+
+## Technical Debt & Production Readiness
+
+- The LLVM release archive is large; CI caches the repository cache.
+
+## Decisions & Trade-offs
+
+- **Debian sysroot from Chromium's sysroot builds**: small, pinned, glibc older than any CI host, which makes the glibc-version test meaningful.
+- **Host tests are linux-only** (`target_compatible_with`); macOS hosts come in n7 with the host test marked incompatible there (design decision 3).
+
+## References
+
+- Design: `docs/superpowers/specs/2026-11-28-bzlmod-modernization-design.md`
+- rules_cc rule-based toolchain API: `@rules_cc//cc/toolchains` (rules_cc `docs/toolchain_api.md`)
