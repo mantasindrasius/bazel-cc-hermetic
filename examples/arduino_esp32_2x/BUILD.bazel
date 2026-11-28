@@ -6,11 +6,19 @@ CHECKS = "@bazel_cc_hermetic//tests/checks"
 exports_files(["core.BUILD"])
 
 # One thin target: expands to :sketch (.bin), :sketch_elf, :sketch_upload, :sketch_ota (n3).
+# The flash parameters are the esp32 board's defaults (menus FlashMode=qio, FlashFreq=80,
+# FlashSize=4M); the bootloader is the matching prebuilt ELF, which arduino_firmware converts
+# with esptool elf2image like the core's own prebuild hook does.
 arduino_project(
     name = "sketch",
     srcs = ["src/main.cpp"],
+    boot_app0 = "@esp32_core//:tools/partitions/boot_app0.bin",
+    bootloader = "@esp32_core//:tools/sdk/esp32/bin/bootloader_qio_80m.elf",
     core = "@esp32_core//:core",
-    deps = ["@pubsubclient"],
+    deps = ["@pubsubclient", "@esp32_core//:WiFi"],
+    flash_freq = "80m",
+    flash_mode = "qio",
+    partitions_csv = "@esp32_core//:tools/partitions/default.csv",
     target = "esp32",
 )
 
@@ -41,7 +49,11 @@ sh_test(
 sh_test(
     name = "firmware_image_test",
     srcs = [CHECKS + ":esp_image.sh"],
-    args = ["$(rootpath :sketch)"],
+    args = [
+        "$(rootpath :sketch)",
+        "esp32",
+        "0x10000",
+    ],
     data = [":sketch"],
 )
 
@@ -61,6 +73,7 @@ sh_test(
     data = [
         ":core.BUILD",
         "@bazel_cc_hermetic//arduino:board_gen",
+        "@esp32_core//:core_dir",
         "@esp32_core//:platform.txt",
         "@esp32_core//:boards.txt",
     ],

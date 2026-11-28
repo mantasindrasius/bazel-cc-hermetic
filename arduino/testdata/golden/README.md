@@ -45,8 +45,10 @@ each `*.target.txt` is the matching `cc.target` snippet. They define the output 
    its reverse each leave members undefined); `alwayslink = True` (the core's startup code is
    reached only from the linker scripts).
 6. **One `cc_library` per `libraries/<name>`** (bundled libraries), `src/` layout, depending on `:core`.
-7. **`exports_files`** — `boards.txt` and `platform.txt`, the core's own build description, for
-   the tools and tests that read it (board_gen's up-to-date test re-runs the generator over them).
+7. **`exports_files`** — `boards.txt` and `platform.txt` (the core's own build description, for
+   the tools and tests that read it) and the firmware inputs: the partition tables and
+   `boot_app0.bin` of `tools/partitions`, the prebuilt bootloaders of the SDK's `bin` directory
+   (`bootloader_*.bin` or `bootloader_*.elf`) — what consumers pass to `arduino_project`.
 
 All paths are relative to the core repository; nothing names `external/…`.
 
