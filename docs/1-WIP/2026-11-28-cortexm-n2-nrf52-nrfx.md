@@ -13,10 +13,10 @@
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7)
+- [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · red commit
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: `nrfx.BUILD` (MDK + UARTE driver) and `//:firmware` links
   - [ ] Milestone 2: `main.c` prints over UARTE0 with `nrfx_uarte`
@@ -36,7 +36,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: Cortex-M examples: STM32 and nRF52 native stacks with emulator runs · slug **`#cortexm`** — this PR is **2 of 3** · #pending
+**Stack**: Cortex-M examples: STM32 and nRF52 native stacks with emulator runs · slug **`#cortexm`** — this PR is **2 of 3** · #25
 **Branch**: `pr-2-cortexm` · **Base**: `pr-1-cortexm`
 **Successor**: `pr-3-cortexm`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -46,7 +46,7 @@ Why the boundary falls here: A second vendor stack (Nordic) over the same compil
 
 ### Owned API surface
 
-- `examples/nrf52_nrfx/**` — MODULE (xPack gcc ×3 hosts, CMSIS 6, nrfx v4.7.0, Renode ×2), `nrfx.BUILD`, `src/main.c`, `src/nrfx_config.h`/glue, Renode runner and tests
+- `examples/nrf52_nrfx/**` — MODULE (xPack gcc ×3 hosts, CMSIS 6, nrfx v4.7.1, Renode ×2), `nrfx.BUILD`, `src/main.c`, `src/nrfx_config.h`/glue, Renode runner and tests
 
 ### Green wave
 
@@ -65,7 +65,7 @@ Real dependency edges, as opposed to the branch line:
 
 ### Trunk-merge safety
 
-**When this PR merges alone:** A new example only. `tests/checks/elf_cortexm_vectors.sh` comes from n1: until n1 merges this example carries a local copy under `tests/` (n2's wrap removes the copy if n1 landed first).
+**When this PR merges alone:** A new example only. It uses `tests/checks/elf_cortexm_vectors.sh` from n1's red commit, which is below it in the stack and merges first.
 
 ## Prerequisites
 
@@ -93,7 +93,7 @@ No restructure prerequisite.
 
 ## Summary
 
-Build an nRF52840 firmware from nrfx v4.7.0 and its MDK (startup, system file, linker script) with the xPack gcc, and run it in Renode, where it prints a line on UARTE0.
+Build an nRF52840 firmware from nrfx v4.7.1 and its MDK (startup, system file, linker script) with the xPack gcc, and run it in Renode, where it prints a line on UARTE0.
 
 ## Background
 
@@ -124,6 +124,19 @@ In: nrfx, the MDK, the firmware, the Renode test. Out: QEMU (no nRF52 machine mo
 **Command:** `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh nrf52_nrfx`
 **Before:** red commit: `//:firmware_renode_uart_test` fails (stub `main`).
 **After:** all tests pass on Linux; macOS runs the ELF tests.
+
+### Red evidence (2026-11-28, pass 2)
+
+`bazel --nohome_rc test //...` in `examples/nrf52_nrfx` on linux-x86_64:
+
+| Test | Red result | Why |
+|---|---|---|
+| `//:firmware_elf_machine_test` | PASSED | characterization: an ARM ELF from the MDK startup and linker script |
+| `//:firmware_vectors_test` | PASSED | vectors at 0x00000000, SP 0x20040000, Thumb reset 0x000002c5 |
+| `//:firmware_symbols_test` | FAILED — `not defined: nrfx_uarte_init` | the red firmware links the MDK only |
+| `//:firmware_renode_uart_test` | FAILED — no line in 20 s | stub `main` prints nothing (Renode boots it: PC 0x2C5, SP 0x20040000) |
+
+Planning findings for green: **nrfx v4.7.1**, not v4.7.0 — v4.7.0's `system_nrf52840.c` includes `../system_nrf52.c`, which that release dropped. nrfx 4 leaves `nrfx_glue.h` to the application (the `templates/` copy does not define `nrfx_atomic_t` etc.), so the red firmware does not depend on `@nrfx//:uarte` yet — green adds it with `src/nrfx_glue.h` (and `nrfx_log.h` if needed). The MDK's `nrf52840_xxaa.ld` is merged with `nrf_common.ld` by a genrule (`@nrfx//:nrf52840_ld`).
 
 ## Testing Plan
 

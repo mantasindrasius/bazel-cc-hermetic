@@ -1,0 +1,141 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "platform_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+NRF52840 = [
+    "@platforms//cpu:armv7e-mf",
+    "@platforms//os:none",
+]
+
+LINE = "nrf52_nrfx: hello from nRF52840 (nrfx + MDK)"
+
+exports_files([
+    "cmsis.BUILD",
+    "nrfx.BUILD",
+])
+
+platform(
+    name = "nrf52840",
+    constraint_values = NRF52840,
+)
+
+# The application's nrfx configuration (nrfx_config.h), a dependency of @nrfx//:uarte.
+cc_library(
+    name = "nrfx_config",
+    hdrs = ["src/nrfx_config.h"],
+    includes = ["src"],
+    target_compatible_with = NRF52840,
+    visibility = ["//visibility:public"],
+)
+
+# An nRF52840 firmware from nrfx and the Nordic MDK: prints LINE on UARTE0.
+cc_binary(
+    name = "firmware",
+    srcs = ["src/main.c"],
+    additional_linker_inputs = ["@nrfx//:nrf52840_ld"],
+    linkopts = ["-T$(execpath @nrfx//:nrf52840_ld)"],
+    target_compatible_with = NRF52840,
+    # Red: the MDK only. Green adds "@nrfx//:uarte" with the application's nrfx glue
+    # (src/nrfx_glue.h: nrfx_atomic_t, NRFX_ASSERT, NRFX_IRQ_*, …), which nrfx 4 leaves to the app.
+    deps = ["@nrfx//:mdk"],
+)
+
+platform_binary(
+    name = "firmware_nrf52840",
+    binary = ":firmware",
+    platform = ":nrf52840",
+)
+
+sh_test(
+    name = "firmware_elf_machine_test",
+    srcs = [CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :firmware_nrf52840)",
+        "40",
+    ],
+    data = [":firmware_nrf52840"],
+)
+
+sh_test(
+    name = "firmware_vectors_test",
+    srcs = [CHECKS + ":elf_cortexm_vectors.sh"],
+    args = [
+        "$(rootpath :firmware_nrf52840)",
+        "0x00000000",
+        "0x20000000",
+        "0x20040000",
+    ],
+    data = [":firmware_nrf52840"],
+)
+
+sh_test(
+    name = "firmware_symbols_test",
+    srcs = ["tests/elf_symbols.sh"],
+    args = [
+        "$(rootpath :firmware_nrf52840)",
+        "main",
+        "Reset_Handler",
+        "SystemInit",
+        "nrfx_uarte_init",
+    ],
+    data = [":firmware_nrf52840"],
+)
+
+# The emulators are test tools: the test is built for the host, so these selects read the host.
+config_setting(
+    name = "host_linux_x86_64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+config_setting(
+    name = "host_linux_aarch64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+alias(
+    name = "renode",
+    actual = select({
+        ":host_linux_x86_64": "@renode_linux_x86_64//:renode",
+        ":host_linux_aarch64": "@renode_linux_aarch64//:renode",
+    }),
+)
+
+alias(
+    name = "renode_files",
+    actual = select({
+        ":host_linux_x86_64": "@renode_linux_x86_64//:files",
+        ":host_linux_aarch64": "@renode_linux_aarch64//:files",
+    }),
+)
+
+# Renode's nrf52840 platform: uart0 at 0x40002000 (UARTE0). Linux hosts only.
+sh_test(
+    name = "firmware_renode_uart_test",
+    srcs = ["tests/uart_run.sh"],
+    args = [
+        "renode",
+        "$(rootpath :renode)",
+        "$(rootpath :firmware_nrf52840)",
+        "platforms/cpus/nrf52840.repl:sysbus.uart0",
+        "'%s'" % LINE,
+    ],
+    data = [
+        ":firmware_nrf52840",
+        ":renode",
+        ":renode_files",
+    ],
+    target_compatible_with = select({
+        ":host_linux_x86_64": [],
+        ":host_linux_aarch64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
