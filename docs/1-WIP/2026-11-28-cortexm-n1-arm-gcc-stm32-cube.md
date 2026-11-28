@@ -17,7 +17,7 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · red commit
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 5/5 green @ <sha>
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 5/5 green @ 2de523a
   - [x] Milestone 1: compiler archives, target and vendor BUILD files; `//:firmware` links
   - [x] Milestone 2: `main.c` prints the line on USART1 (HSI, LL drivers)
   - [x] Milestone 3: QEMU and Renode runners green; CI green on Linux and macOS (the runners green locally; the CI part only the PR's `example (stm32_cube, …)` checks can prove — pending when green closed)
