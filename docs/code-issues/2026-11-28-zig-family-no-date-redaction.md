@@ -5,6 +5,7 @@
 **Touches:** `cc/private/families.bzl` (zig family: add `args`), possibly `cc/private/hub_repo.bzl` (`_family_args_lines` docstring)
 **Consent:** n/a — predecessor-owned surface (`cc/` is n1's, merged); this node may not touch it
 **Status:** Open
+**Progress:** wrap of PR #23 (2026-11-28): stays open, decided without review — the fix is a `cc/`-owning change (a follow-up off `main`, not a stack node; `arduino_library` consumers keep the consumer-side `copts` until then). The plan is the *When it becomes possible* section below.
 
 ## What is wrong
 

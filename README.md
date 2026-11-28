@@ -104,6 +104,11 @@ the ESP8266 core 3.0.2 with the xtensa-lx106 gcc: a generated core BUILD
 whose linker scripts the core's prelink hooks preprocess through
 `prelink_ld` targets, a WiFi + PubSubClient sketch, and the flashable image
 assembled with the core's `eboot` bootloader;
+[`examples/arduino_lora`](examples/arduino_lora) — an external library
+used from one pinned archive twice: RadioLib 8.0.0 wrapped with
+`arduino_library` and linked into an ESP32 + SX1276 sketch, and built as a
+plain `cc_library` for the host, where a `cc_test` runs its SX1276 driver
+against an emulated radio;
 [`examples/multi_toolchain`](examples/multi_toolchain) — zig, clang
 and wasi-sdk in one workspace, each binary naming its toolchain with
 `cc_target_binary`/`cc_target_test`, one `cc_library` built by three of
