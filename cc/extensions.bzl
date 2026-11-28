@@ -140,15 +140,17 @@ def _collect_targets(modules, archives, compilers):
 def _archive_tool_attrs(archive_name, compilers):
     """Computes the tool and launcher attributes one archive repo needs.
 
-    Returns (tools, launchers, subcommands, launcher_env): the tool binaries to
-    export, and — for every compiler of this archive whose family runs a
-    subcommand — the launcher script to write, the subcommand it passes and the
-    environment lines it sets.
+    Returns (tools, launchers, subcommands, launcher_env, launcher_preambles):
+    the tool binaries to export, and — for every compiler of this archive
+    whose family runs a subcommand — the launcher script to write, the
+    subcommand it passes, the environment lines it sets and the extra shell
+    it runs before the exec line.
     """
     tools = {}
     launchers = {}
     subcommands = {}
     launcher_env = {}
+    launcher_preambles = {}
     for cname in sorted(compilers.keys()):
         c = compilers[cname]
         if c.archive != archive_name:
@@ -163,7 +165,8 @@ def _archive_tool_attrs(archive_name, compilers):
                 launchers[script] = binary
                 subcommands[script] = subcommand
                 launcher_env[script] = "\n".join(fam.launcher_env)
-    return tools, launchers, subcommands, launcher_env
+                launcher_preambles[script] = fam.launcher_preambles.get(role, "")
+    return tools, launchers, subcommands, launcher_env, launcher_preambles
 
 def _cc_impl(module_ctx):
     modules = module_ctx.modules
@@ -178,7 +181,7 @@ def _cc_impl(module_ctx):
     targets = _collect_targets(modules, archives, compilers)
 
     for aname in sorted(archives.keys()):
-        tools, launchers, subcommands, launcher_env = _archive_tool_attrs(aname, compilers)
+        tools, launchers, subcommands, launcher_env, launcher_preambles = _archive_tool_attrs(aname, compilers)
         for host in sorted(archives[aname].keys()):
             tag = archives[aname][host]
             cc_archive(
@@ -191,6 +194,7 @@ def _cc_impl(module_ctx):
                 launchers = launchers,
                 subcommands = subcommands,
                 launcher_env = launcher_env,
+                launcher_preambles = launcher_preambles,
             )
 
     cc_toolchains_hub(

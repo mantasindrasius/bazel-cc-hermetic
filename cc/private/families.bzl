@@ -32,11 +32,71 @@ FAMILIES = {
         },
         # zig needs a writable cache; it lives under TMPDIR, outside the
         # sandbox, the same choice hermetic_cc_toolchain makes. zig creates
-        # the folder itself.
+        # the folder itself. ZIG_LIB_DIR pins the archive's own lib folder:
+        # relative to the launcher, so the include paths zig emits stay
+        # exec-root-relative and Bazel can match them against the archive's
+        # allowlisted directories.
         launcher_env = [
             "ZIG_LOCAL_CACHE_DIR=${TMPDIR:-/tmp}/zig-cache",
             "ZIG_GLOBAL_CACHE_DIR=${TMPDIR:-/tmp}/zig-cache",
+            "ZIG_LIB_DIR=\"$(dirname \"$0\")/lib\"",
         ],
+        # Extra shell run before the exec line, per tool role. Two
+        # incompatibilities between zig and Bazel's legacy archiver/PIC
+        # features are normalized here:
+        # - zig's ar only understands llvm-ar style flags (`rcsD <archive>
+        #   <objects>`), while Bazel passes llvm-libtool-darwin style flags
+        #   (`-D -no_warning_for_no_symbols -static -o <archive>`) for apple
+        #   targets;
+        # - Bazel's force-PIC feature passes `-pie` / `-Wl,-pie` at link,
+        #   which zig's driver rejects.
+        launcher_preambles = {
+            "ar": """# zig ar only understands llvm-ar style flags; normalize the
+# llvm-libtool-darwin style flags Bazel passes for apple targets
+# (-D -no_warning_for_no_symbols -static -o <archive>) to `rcsD <archive>`.
+case ${1:-} in
+  -*)
+    marker=__zig_ar_end_$$
+    set -- "$@" "$marker"
+    out=
+    prev=
+    while [ $# -gt 0 ]; do
+      if [ "$1" = "$marker" ]; then
+        shift
+        break
+      fi
+      if [ "$prev" = "-o" ]; then
+        out=$1
+      else
+        case $1 in
+          -D|-no_warning_for_no_symbols|-static|-o) ;;
+          *) set -- "$@" "$1" ;;
+        esac
+      fi
+      prev=$1
+      shift
+    done
+    set -- rcsD ${out:+"$out"} "$@"
+    ;;
+esac
+""",
+            "cxx": """# Drop Bazel's force-PIC `-pie` / `-Wl,-pie` link flags, which zig's
+# driver rejects as unsupported linker args.
+marker=__zig_cxx_end_$$
+set -- "$@" "$marker"
+while [ $# -gt 0 ]; do
+  if [ "$1" = "$marker" ]; then
+    shift
+    break
+  fi
+  case $1 in
+    -pie|-Wl,-pie) ;;
+    *) set -- "$@" "$1" ;;
+  esac
+  shift
+done
+""",
+        },
     ),
 }
 

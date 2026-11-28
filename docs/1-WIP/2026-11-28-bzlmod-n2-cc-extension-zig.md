@@ -19,21 +19,21 @@
   - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [x] Milestone 1: `cc.archive`/`cc.compiler`/`cc.target` tags with validation (root only, names, hosts, duplicates)
-  - [ ] Milestone 2: archive repo rule per `(archive, host)`; hub `@cc_toolchains` with `toolchain()` per `(target, host)`
-  - [ ] Milestone 3: rule-based generation (`cc_tool`, `cc_tool_map`, `cc_args`, `cc_toolchain`) + shared features (modes, PIC, static runtime, freestanding)
-  - [ ] Milestone 4: zig family + POSIX `sh` launcher
-  - [ ] Milestone 5: `platform_binary`
+  - [x] Milestone 2: archive repo rule per `(archive, host)`; hub `@cc_toolchains` with `toolchain()` per `(target, host)`
+  - [x] Milestone 3: rule-based generation (`cc_tool`, `cc_tool_map`, `cc_args`, `cc_toolchain`) + shared features (modes, PIC, static runtime, freestanding)
+  - [x] Milestone 4: zig family + POSIX `sh` launcher
+  - [x] Milestone 5: `platform_binary`
   - [ ] Milestone 6: Linux CI (`.github/workflows/ci.yml`: `tests/extension_errors_test.sh`, then `tests/run_examples.sh`) and `README.md` — the two scripts, the checks and the fixtures are already in the red commit
-  - [ ] Acceptance: `//:hello_test`
-  - [ ] Acceptance: `//:hello_c_test`
-  - [ ] Acceptance: `//:compilation_mode_test`
-  - [ ] Acceptance: `//:static_cxx_runtime_test`
-  - [ ] Acceptance: `//:no_host_paths_test`
-  - [ ] Acceptance: `//:linux_aarch64_elf_test`
-  - [ ] Acceptance: `//:macos_aarch64_macho_test`
-  - [ ] Acceptance: `//:wasm32_freestanding_test`
-  - [ ] Acceptance: fixture `non_root_module`
-  - [ ] Acceptance: fixture `unknown_archive`
+  - [x] Acceptance: `//:hello_test`
+  - [x] Acceptance: `//:hello_c_test`
+  - [x] Acceptance: `//:compilation_mode_test`
+  - [x] Acceptance: `//:static_cxx_runtime_test`
+  - [x] Acceptance: `//:no_host_paths_test`
+  - [x] Acceptance: `//:linux_aarch64_elf_test`
+  - [x] Acceptance: `//:macos_aarch64_macho_test`
+  - [x] Acceptance: `//:wasm32_freestanding_test`
+  - [x] Acceptance: fixture `non_root_module`
+  - [x] Acceptance: fixture `unknown_archive`
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — create from the PRD (API, families, features, `platform_binary`)

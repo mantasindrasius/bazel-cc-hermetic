@@ -33,17 +33,21 @@ load("//cc/private:hosts.bzl", "HOST_EXEC_COMPATIBLE_WITH", "host_repo_suffix")
 visibility(["//cc:__subpackages__"])
 
 _COMPILE = "@rules_cc//cc/toolchains/actions:compile_actions"
+_C_COMPILE = "@rules_cc//cc/toolchains/actions:c_compile"
 _CPP_COMPILE = "@rules_cc//cc/toolchains/actions:cpp_compile_actions"
 _ASSEMBLY = "@rules_cc//cc/toolchains/actions:assembly_actions"
 _LINK = "@rules_cc//cc/toolchains/actions:link_actions"
 _AR = "@rules_cc//cc/toolchains/actions:ar_actions"
 
 # The actions each tool role serves. Roles come from the family tables
-# (`cc`, `cxx`, `ar`); a family that lacks a role simply never maps its
-# actions (Bazel fails only if such an action is actually run).
+# (`cc`, `cxx`, `ar`). The sets are kept disjoint: the C compiler takes the
+# single `c_compile` action and the assembly actions, the C++ compiler takes
+# the cpp compile set (C++ compile, header parsing, modules, LTO backend) and
+# the link actions. A family that lacks a role simply never maps its actions
+# (Bazel fails only if such an action is actually run).
 _ROLE_ACTIONS = {
     "ar": [_AR],
-    "cc": [_ASSEMBLY, _COMPILE],
+    "cc": [_ASSEMBLY, _C_COMPILE],
     "cxx": [_CPP_COMPILE, _LINK],
 }
 
@@ -106,19 +110,20 @@ def _plain_target_args_lines(tname, t):
     """Renders the per-target `cc_args` that are pure strings."""
     lines = []
 
-    lines.extend(_cc_args_lines("target_args_%s" % tname, [_ASSEMBLY, _COMPILE, _LINK], [
+    lines.extend(_cc_args_lines("target_args_%s" % tname, [_COMPILE, _LINK], [
         "    args = [\"-target\", \"%s\"]," % t.triple,
     ]))
 
     if t.freestanding:
         # No startfiles and no default libraries for freestanding targets
-        # (wasm32-freestanding and friends).
-        lines.extend(_cc_args_lines("freestanding_%s" % tname, [_LINK], [
-            "    args = [\"-nostdlib\"],",
+        # (wasm32-freestanding and friends); the sanitizer runtime is one of
+        # the default libraries, so it is switched off at compile time too.
+        lines.extend(_cc_args_lines("freestanding_%s" % tname, [_COMPILE, _LINK], [
+            "    args = [\"-nostdlib\", \"-fno-sanitize=undefined\"],",
         ]))
 
     if t.copts:
-        lines.extend(_cc_args_lines("copts_%s" % tname, [_ASSEMBLY, _COMPILE], [
+        lines.extend(_cc_args_lines("copts_%s" % tname, [_COMPILE], [
             "    args = %s," % repr(t.copts),
         ]))
 
@@ -148,7 +153,7 @@ def _dir_args_lines(tname, hostsuffix, repo, t):
         lines.append("")
         lines.extend(_cc_args_lines(
             "include_args_%s%s_%d" % (tname, hostsuffix, i),
-            [_ASSEMBLY, _COMPILE],
+            [_COMPILE],
             [
                 "    args = [\"-isystem\", \"{dir}\"],",
                 "    format = {\"dir\": \":%s\"}," % sub,
