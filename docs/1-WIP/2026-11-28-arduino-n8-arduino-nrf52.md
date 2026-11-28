@@ -1,0 +1,174 @@
+# Changeset: Adafruit nRF52 1.7.0 on the Feather nRF52840: a board_gen-generated core, a sketch, and a Renode run
+
+**Date**: 2026-11-28
+**Status**: 🚧 In Progress
+**Type**: Feature
+**Behaviour**: adds
+**Complexity**: 4 — Adafruit's platform (SoftDevice linker scripts, TinyUSB and nRFCrypto submodules) through board_gen, emulator test with the SoftDevice image
+
+## Workflow
+
+- [wf 1] ✅ 2026-11-28 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+  - [x] Record initial discovery
+  - [x] Cross-check docs/todo/ and docs/code-issues/
+  - [x] Create/update PRD documentation
+  - [x] Create changeset
+  - [ ] Build and baseline healthy (Step 7)
+- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
+  - [ ] Failing tests written and failing for the right reason
+  - [ ] Tests committed with the changeset
+- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
+  - [ ] Milestone 1: board_gen generates the Adafruit core (`feather52840`); submodules wired; n2 goldens unchanged
+  - [ ] Milestone 2: the sketch links (SoftDevice S140 linker script)
+  - [ ] Milestone 3: Renode run green with the SoftDevice image
+  - [ ] Acceptance: `//:generated_core_up_to_date_test`
+  - [ ] Acceptance: `//:sketch_renode_uart_test`
+  - [ ] Acceptance: ELF tests
+- [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
+  - [ ] Verification executed — result recorded
+  - [ ] `docs/features/arduino.md` — Adafruit nRF52
+  - [ ] `docs/changesets/2026-11-28-arduino-n8-arduino-nrf52.md` — write the history entry
+
+## Initial Discovery
+
+Full codebase exploration that grounded this plan: [initial-discovery.md](./2026-11-28-arduino-n8-arduino-nrf52-initial-discovery.md).
+
+State A below is distilled from that file. Do not duplicate grep traces or file dumps here.
+
+## Stack Context
+
+**Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **8 of 8** · #pending
+**Branch**: `pr-8-arduino` · **Base**: `pr-7-arduino`
+**Successor**: `none — top of stack`. This PR's own GitHub URL is recorded here after submit.
+**Kind**: feature · behaviour-adds — the `Type` from the header
+**Workflow**: preset `feature` · planned by `/plan-pr-stack` (run by `/yolo-pr-stack #glm`, issue #13) · pass-2 = stubs + failing acceptance tests (`/plan-red` steps 7–9) — the rows themselves are this changeset's `## Workflow`
+
+Why the boundary falls here: The third Arduino platform family (Nordic via Adafruit) — its own recipe quirks, submodules and SoftDevice.
+
+### Owned API surface
+
+- `examples/arduino_nrf52/**` — MODULE (Adafruit_nRF52_Arduino 1.7.0 + its submodules Adafruit_TinyUSB_Arduino and Adafruit_nRFCrypto at the 1.7.0 commits, CMSIS 6.3.0, xPack gcc ×3 hosts, Renode ×2), the generated `core.BUILD` + up-to-date test, `src/main.cpp`, ELF and Renode tests
+- `arduino/boardgen` changes Adafruit's platform needs (owned here, if any)
+
+### Green wave
+
+**Wave:** 3 of 4
+**Node:** n8 — this PR's position in the stack, the identity the rest of this section uses
+**Concurrent with:** n4 (#18), n5 (#19), n7
+**Blocks:** nothing
+
+Real dependency edges, as opposed to the branch line:
+
+    n1 (#14) → n3 (#17)      n2 (#15) → n4 (#18), n5 (#19), n7, n8      n3 (#17) → n4 (#18), n5 (#19), n6 (#23), n7, n8      n4 (#18) → n6 (#23)
+
+### Greenable independently?
+
+**no — blocked by n3 (#17)**: the sketch uses `arduino_project`. n2 (#15) is green.
+
+### Trunk-merge safety
+
+**When this PR merges alone:** A new example; generator changes keep the n2 goldens passing.
+
+## Inherited Dependencies — do not implement here
+
+Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or as finished code depending on the predecessor's state; implementing them here would collide with the PR that owns them.
+
+| Symbol / module | Owned by | State during this PR's green | What this PR does |
+|---|---|---|---|
+| `board_gen` | n2 (#15) | finished (green ✅) | generates `core.BUILD`; owns the generator changes this core needs |
+| `arduino_project`, `arduino_firmware` | n3 (#17) | stubs until n3's green | uses them; the red fails on n3's stub |
+
+**Greenable independently?** **no — blocked by n3 (#17)**: the sketch uses `arduino_project`. n2 (#15) is green.
+
+## Prerequisites
+
+Cross-check (`/add-to-pr-stack` Step 2b) of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on `pr-6-arduino`, plus the records the lower #arduino nodes added on their branches:
+
+| Record | Verdict |
+|---|---|
+| `docs/todo/2026-11-28-{clang-static-cxx-runtime-untested,macos-x86-64-hosts-untested,wasi-sysroot-cxx-include-anchor}.md` | not related — `cc/` (#bzlmod n11–n13) |
+| `docs/deferred-answers/2026-11-28-arduino-n2-generated-core-build-format.md` (on `pr-2-arduino`) | **relevant, settled**: generated cores declare their ld scripts directly and wrap the archive libraries in the recipe's link group — this node's `core.BUILD` is `board_gen` output and inherits that shape; the STM32duino and Adafruit recipes also use `-Wl,--start-group … --end-group` |
+| `docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md` | **relevant, settled**: a relocated gcc 15 takes `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}` |
+| `docs/deferred-answers/2026-11-28-which-compiler-fixture-opt.md` (on `pr-1-arduino`) | not related — the multi_toolchain fixture |
+| other `docs/deferred-answers/*` | not related |
+
+The Cortex-M toolchain and emulator pattern are planned in the `#cortexm` stack (#24–#26): this node copies the xPack gcc / QEMU / Renode pins and the UART runner from `examples/stm32_cube` (#24) rather than depending on it. No restructure prerequisite.
+
+## Affected Files and Docs
+
+| File | Change |
+|---|---|
+| `examples/arduino_nrf52/**` | new |
+| `arduino/boardgen/*` | only what Adafruit's platform needs |
+
+## Related Feature Documentation
+
+- Issue: [#13 Arduino board support](https://github.com/mantasindrasius/bazel-cc-hermetic/issues/13) — requirements; plan approved in the #arduino interview, 2026-11-28
+- Toolchain design: [bzlmod modernization design](../superpowers/specs/2026-11-28-bzlmod-modernization-design.md)
+- PRD: [PRD-2026-11-28-arduino-n8-arduino-nrf52.md](./PRD-2026-11-28-arduino-n8-arduino-nrf52.md)
+
+## Summary
+
+Generate the Adafruit nRF52 1.7.0 core for the Feather nRF52840 Express with `board_gen`, build a sketch that prints on `Serial1` (UARTE0), and run it in Renode (`nrf52840`) with the core's SoftDevice image loaded first.
+
+## Background
+
+The developer asked for nRF52 Arduino examples (2026-11-28).
+
+## Scope
+
+In: the core and its two submodules, the generator changes, the sketch, ELF and Renode tests. Out: USB CDC `Serial` (TinyUSB needs a USB device model), BLE, DFU upload.
+
+## Technical Changes
+
+### State A (Current)
+
+- No nRF52 Arduino example.
+
+### State B (Target)
+
+- `examples/arduino_nrf52`: `core.BUILD` generated and up to date; `:sketch_elf` is ARM with its vectors at the SoftDevice application start (0x27000 for S140 6.1.1) and defines `setup`/`loop`; it prints `arduino_nrf52: hello from Feather nRF52840` on `uart0` in Renode with the bootloader+SoftDevice hex loaded first.
+
+### Delta (What's Changing)
+
+#### `examples/arduino_nrf52`
+- New example.
+
+#### `arduino/boardgen`
+- Adafruit platform support where needed.
+
+## Verification
+
+**Method:** V1-fail→pass
+**Command:** `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh arduino_nrf52`
+**Before:** red commit: loading fails on n3's `arduino_project` stub; `core.BUILD` is a placeholder.
+**After:** all tests pass on Linux; macOS runs the ELF tests.
+
+## Testing Plan
+
+### Testing Strategy
+
+**The PR's tests** (`AGENTS.md` § Toolchain): `tests/run_examples.sh arduino_nrf52`, plus `bazel test //arduino/...` for the generator changes.
+
+## Acceptance Tests
+
+- **sh_test**: `//:generated_core_up_to_date_test`
+- **sh_test**: `//:sketch_elf_machine_test` (40), `//:sketch_vectors_test` (0x00027000)
+- **sh_test**: `//:sketch_elf_test` — `_Z5setupv`, `_Z4loopv`
+- **sh_test**: `//:sketch_renode_uart_test` (Linux) — Renode prints the line on `uart0` (SoftDevice hex loaded first)
+
+## Technical Debt & Production Readiness
+
+- Renode is Linux-only.
+- `Serial` (USB CDC) is not exercised; the sketch prints on `Serial1`.
+
+## Decisions & Trade-offs
+
+- **Submodules as separate pinned archives** at the commits the 1.7.0 tag records (`Adafruit_TinyUSB_Arduino` `9806375c`, `Adafruit_nRFCrypto` `2be11062`): GitHub tag tarballs omit submodules.
+- **SoftDevice in Renode:** the app calls `sd_*` SVCs, so the Renode script loads the core's `bootloader/feather_nrf52840_express/*_s140_6.1.1.hex` before the app ELF. If Renode cannot run the SoftDevice, green records a deferred answer with options (e.g. a sketch built without SoftDevice calls) — never a silent skip.
+- **Compiler:** the xPack gcc 15.2.1; Adafruit names gcc 9-2019q4 — if the core does not build with 15, green pins the index's toolchain (consented as part of the request).
+
+## References
+
+- Design: `docs/superpowers/specs/2026-11-28-bzlmod-modernization-design.md`
+- rules_cc rule-based toolchain API: `@rules_cc//cc/toolchains` (rules_cc `docs/toolchain_api.md`)
