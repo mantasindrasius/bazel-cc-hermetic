@@ -302,15 +302,18 @@ func (c *core) rel(path string) string {
 // files are written: whitespace-separated, with double-quoted runs as one token. An
 // escaped quote (\") is a literal backslash-quote pair wherever it stands — the recipes
 // and the 3.x response files quote macro values with it and the define must reach the
-// compiler with the quotes in place; the enclosing quotes are dropped. A quoted run
-// that encloses a whole token ("-I…") loses its enclosing quotes too; a quoted run
-// inside a token keeps them — STM32duino's build.info.flags quote macro values plainly
-// (-DVARIANT_H="…"), and a #include macro needs its quotes.
-func splitFlags(line string) []string {
+// compiler with the quotes in place; the enclosing quotes are dropped.
+//
+// A quoted run enclosing a whole token ("-I…") loses its enclosing quotes in both
+// modes. With keepQuotes, a quoted run inside a token keeps its quotes: a recipe-driven
+// core writes its macro values plainly quoted (-DVARIANT_H="…", -DBOARD_NAME="…") and a
+// #include macro needs its quotes; with plain tokenizing (the ESP cores') an interior
+// quoted run's quotes are dropped, the behaviour the ESP goldens pin.
+func splitFlags(line string, keepQuotes bool) []string {
 	var tokens []string
 	var token strings.Builder
-	quoted := false   // inside a quoted run
-	quotes := 0       // structural quote characters seen in the current token
+	quoted := false // inside a quoted run
+	quotes := 0     // structural quote characters seen in the current token
 	flush := func() {
 		if token.Len() == 0 {
 			return
@@ -335,8 +338,10 @@ func splitFlags(line string) []string {
 			i++
 		case r == '"':
 			quoted = !quoted
+			if keepQuotes {
+				token.WriteByte(r)
+			}
 			quotes++
-			token.WriteByte(r)
 		case (r == ' ' || r == '\t' || r == '\n' || r == '\r') && !quoted:
 			flush()
 		default:
@@ -350,12 +355,12 @@ func splitFlags(line string) []string {
 // flagTokens expands a recipe's flag string into tokens: splitFlags plus the expansion of
 // response files (@path — a 3.x core keeps its flags in tools/sdk/<mcu>/flags/*), whose
 // contents are tokens too.
-func (c *core) flagTokens(line string, depth int) ([]string, error) {
+func (c *core) flagTokens(line string, depth int, keepQuotes bool) ([]string, error) {
 	if depth > 4 {
 		return nil, fmt.Errorf("response files nested too deep at %s", line)
 	}
 	var tokens []string
-	for _, token := range splitFlags(line) {
+	for _, token := range splitFlags(line, keepQuotes) {
 		path, ok := strings.CutPrefix(token, "@")
 		if !ok {
 			tokens = append(tokens, token)
@@ -378,7 +383,7 @@ func (c *core) flagTokens(line string, depth int) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("reading response file %s: %w", c.rel(path), err)
 		}
-		expanded, err := c.flagTokens(string(content), depth+1)
+		expanded, err := c.flagTokens(string(content), depth+1, keepQuotes)
 		if err != nil {
 			return nil, err
 		}
@@ -415,11 +420,11 @@ func toolOf(path string) (string, bool) {
 // -iprefix + -iwithprefixbefore, relative to the core, in flag order) and the BUILD
 // labels of the mapped tool packages whose include directories live outside the core.
 func (c *core) preprocessorFlags(line string) (defines, includes, toolLabels []string, err error) {
-	tokens, err := c.flagTokens(line, 0)
+	tokens, err := c.flagTokens(line, 0, false)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return c.flagsFromTokens(tokens)
+	return c.flagsFromTokens(tokens, false)
 }
 
 // compileRecipeFlags walks the flags section of recipe.c.o.pattern — everything before
@@ -427,7 +432,7 @@ func (c *core) preprocessorFlags(line string) (defines, includes, toolLabels []s
 // include directories there ({build.info.flags}, {compiler.stm.extra_include},
 // {compiler.arm.cmsis.c.flags}); it defines no compiler.cpreprocessor.flags.
 func (c *core) compileRecipeFlags() (defines, includes, toolLabels []string, err error) {
-	tokens, err := c.flagTokens(c.prop("recipe.c.o.pattern"), 0)
+	tokens, err := c.flagTokens(c.prop("recipe.c.o.pattern"), 0, true)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -437,14 +442,17 @@ func (c *core) compileRecipeFlags() (defines, includes, toolLabels []string, err
 			break
 		}
 	}
-	return c.flagsFromTokens(tokens)
+	return c.flagsFromTokens(tokens, true)
 }
 
 // flagsFromTokens walks a token stream for the -D and -I flags (with -iprefix +
 // -iwithprefixbefore) of a compile: the defines in flag order, the include directories
 // that live inside the core (relative, in flag order), and the BUILD labels of the
-// mapped tool packages whose include directories live outside it.
-func (c *core) flagsFromTokens(tokens []string) (defines, includes, toolLabels []string, err error) {
+// mapped tool packages whose include directories live outside it. keepQuotes marks the
+// recipe-driven tokenizing: its define values keep their quotes and are re-escaped for
+// Bazel (see escapeDefineQuotes); the ESP tokenizing drops them, the behaviour its
+// goldens pin.
+func (c *core) flagsFromTokens(tokens []string, keepQuotes bool) (defines, includes, toolLabels []string, err error) {
 	prefix := ""
 	seenTools := map[string]bool{}
 	for i := 0; i < len(tokens); i++ {
@@ -500,7 +508,10 @@ func (c *core) flagsFromTokens(tokens []string) (defines, includes, toolLabels [
 			}
 		case strings.HasPrefix(token, "-D"):
 			if define := token[2:]; define != "" {
-				defines = append(defines, escapeDefineQuotes(define))
+				if keepQuotes {
+					define = escapeDefineQuotes(define)
+				}
+				defines = append(defines, define)
 			}
 		}
 	}
@@ -584,7 +595,7 @@ func (c *core) includeTarget(dir string) (include, label string, err error) {
 // the C++-only ones, and the C-only ones. -O*, -g*, -MMD and -c are dropped: Bazel owns
 // them through the compilation mode.
 func (c *core) compileFlags() (common, cxxOnly, cOnly []string, err error) {
-	cppTokens, err := c.flagTokens(c.prop("compiler.cpp.flags"), 0)
+	cppTokens, err := c.flagTokens(c.prop("compiler.cpp.flags"), 0, false)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -592,7 +603,7 @@ func (c *core) compileFlags() (common, cxxOnly, cOnly []string, err error) {
 	for _, token := range cppTokens {
 		cppSet[token] = true
 	}
-	cTokens, err := c.flagTokens(c.prop("compiler.c.flags"), 0)
+	cTokens, err := c.flagTokens(c.prop("compiler.c.flags"), 0, false)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -689,20 +700,20 @@ func (c *core) linkFlags() (linkopts, ldScripts []string, libs []sdkLib, libToke
 		c.prop("recipe.c.combine.pattern"),
 		c.prop("compiler.c.elf.flags"),
 	} {
-		tokens, err := c.flagTokens(source, 0)
+		tokens, err := c.flagTokens(source, 0, false)
 		if err != nil {
 			return nil, nil, nil, nil, err
 		}
 		searchDirs = append(searchDirs, c.searchDirs(tokens)...)
 	}
 	if extra, ok := c.get("compiler.c.elf.extra_flags"); ok && extra != "" {
-		tokens, err := c.flagTokens(extra, 0)
+		tokens, err := c.flagTokens(extra, 0, false)
 		if err != nil {
 			return nil, nil, nil, nil, err
 		}
 		searchDirs = append(searchDirs, c.searchDirs(tokens)...)
 	}
-	tokens, err := c.flagTokens(c.prop("compiler.c.elf.flags"), 0)
+	tokens, err := c.flagTokens(c.prop("compiler.c.elf.flags"), 0, false)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -745,7 +756,7 @@ func (c *core) linkFlags() (linkopts, ldScripts []string, libs []sdkLib, libToke
 	}
 
 	libsLine := c.prop("compiler.c.elf.libs")
-	libsTokens, err := c.flagTokens(libsLine, 0)
+	libsTokens, err := c.flagTokens(libsLine, 0, false)
 	if err != nil {
 		return nil, nil, nil, nil, err
 	}
@@ -828,13 +839,13 @@ func (c *core) recipeLinkFlags() (linkopts, ldScripts []string, libs []sdkLib, l
 	}
 	var searchDirs []string
 	for _, source := range []string{recipe, c.prop("compiler.c.elf.flags")} {
-		tokens, err := c.flagTokens(source, 0)
+		tokens, err := c.flagTokens(source, 0, true)
 		if err != nil {
 			return nil, nil, nil, nil, nil, nil, err
 		}
 		searchDirs = append(searchDirs, c.searchDirs(tokens)...)
 	}
-	tokens, err := c.flagTokens(recipe, 0)
+	tokens, err := c.flagTokens(recipe, 0, true)
 	if err != nil {
 		return nil, nil, nil, nil, nil, nil, err
 	}

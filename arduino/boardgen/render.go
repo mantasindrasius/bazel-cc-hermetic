@@ -77,6 +77,7 @@ func (c *core) renderBuildFile(steps []prelinkStep) (string, error) {
 	// its compile recipe's flags section ({build.info.flags},
 	// {compiler.stm.extra_include}, {compiler.arm.cmsis.c.flags}) — both get the
 	// standard Arduino defines arduino-cli adds around the recipes.
+	recipeDriven := !c.props.ContainsKey("compiler.cpreprocessor.flags")
 	variantIncludes := []string{"cores/" + coreName, "variants/" + variant}
 	var defines, includes, toolLabels []string
 	// The headers of the trees the recipe-driven include directories point into — the
@@ -92,7 +93,7 @@ func (c *core) renderBuildFile(steps []prelinkStep) (string, error) {
 	// without being compiled twice — and a glob of their own, since the main hdrs glob
 	// excludes *.c.
 	var cTreeHdrs []string
-	if c.props.ContainsKey("compiler.cpreprocessor.flags") {
+	if !recipeDriven {
 		cpDefines, cpIncludes, _, err := c.preprocessorFlags(c.prop("compiler.cpreprocessor.flags"))
 		if err != nil {
 			return "", err
@@ -132,9 +133,15 @@ func (c *core) renderBuildFile(steps []prelinkStep) (string, error) {
 			cTreeHdrs = append(cTreeHdrs, "system/**/*.c", "system/**/*.s", "system/**/*.S")
 		}
 	}
-	for _, token := range splitFlags(c.prop("build.extra_flags")) {
+	for _, token := range splitFlags(c.prop("build.extra_flags"), recipeDriven) {
 		if define, ok := strings.CutPrefix(token, "-D"); ok && define != "" {
-			defines = append(defines, escapeDefineQuotes(define))
+			if recipeDriven {
+				// The recipe-driven macro values keep their quotes and are re-escaped
+				// for Bazel; the ESP family's defines go through as its goldens pin
+				// them.
+				define = escapeDefineQuotes(define)
+			}
+			defines = append(defines, define)
 		}
 	}
 
@@ -416,7 +423,6 @@ func (c *core) renderBuildFile(steps []prelinkStep) (string, error) {
 	// sources that call into it — and nothing after :core would pull its members. With
 	// alwayslink the wrapper's members join the link at their own position and
 	// --gc-sections drops the unused ones.
-	recipeDriven := !c.props.ContainsKey("compiler.cpreprocessor.flags")
 	for _, library := range libraries {
 		alwayslink := ""
 		if recipeDriven {
