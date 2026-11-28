@@ -15,9 +15,9 @@
   - [x] Milestones and Testing Plan
   - [x] Verification rung chosen and the before-state recorded
   - [x] Rows and their TODOs written
-- [wf 2] ⬜ `/green #glm` Implement — the recorded command produces the planned after-state ·
-  - [ ] Milestone 1: `.github/workflows/cross-host.yml` — build job (x86_64, upload the six binaries as one artifact) and run job (`ubuntu-24.04-arm`, download, execute each, check each output; one step per toolchain)
-  - [ ] Milestone 2: both CI checks green on the PR head SHA; record the run job's output in `## Verification`
+- [wf 2] ✅ 2026-11-28 `/green #glm` Implement — both `cross-host` checks green on the PR head SHA `aac6880` and the run job's output recorded in `## Verification` After; local `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh cross_host` green ·
+  - [x] Milestone 1: `.github/workflows/cross-host.yml` — build job (x86_64, upload the six binaries as one artifact) and run job (`ubuntu-24.04-arm`, download, execute each, check each output; one step per toolchain) · `aac6880`
+  - [x] Milestone 2: both CI checks green on the PR head SHA; record the run job's output in `## Verification` · [cross-host build](https://github.com/mantasindrasius/bazel-cc-hermetic/actions/runs/46169076229/job/141053120099), [cross-host run](https://github.com/mantasindrasius/bazel-cc-hermetic/actions/runs/46169076229/job/141053780840)
 - [wf 3] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — a cross-host section: build on x86_64, run on arm64, and the CI checks that prove it
@@ -126,6 +126,14 @@ In: `examples/cross_host`, `cross-host.yml`, the macOS CI exclusion. Out: qemu e
 **Command:** `tests/run_examples.sh cross_host` locally; on PR #12 the checks `cross-host build (x86_64 → aarch64)` and `cross-host run (arm64)`
 **Before:** recorded 2026-11-28 (commit 3, extended to three toolchains at the developer's request): `bazel --nohome_rc test //...` in `examples/cross_host` against `origin/main` — 6/6 PASSED: `//:{hello,selftest}_aarch64_{zig,clang,gcc}_elf_test` (characterization, green before). The first probe found that the `//:compiler` constraint values must be public (the generated toolchains in `@cc_toolchains` reference them). No CI job executes a cross-built binary: the checks `cross-host build (x86_64 → aarch64)` and `cross-host run (arm64)` do not exist yet.
 **After:** local tests green; both CI checks green on the head SHA, the run job's log showing, for zig, clang and gcc, `cross-host selftest ok: <toolchain> on aarch64` and `Hello, cross-host!`.
+**After, recorded 2026-11-28** (commit `aac6880`; run [46169076229](https://github.com/mantasindrasius/bazel-cc-hermetic/actions/runs/46169076229)) — local `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh cross_host`: `all examples passed: cross_host` (all three modes). CI, both checks pass on the head SHA. The `cross-host run (arm64)` job's output lines, in order:
+
+    cross-host selftest ok: zig on aarch64
+    Hello, cross-host!
+    cross-host selftest ok: clang on aarch64
+    Hello, cross-host!
+    cross-host selftest ok: gcc on aarch64
+    Hello, cross-host!
 
 ## Testing Plan
 
