@@ -195,6 +195,14 @@ signals behind it:
 The same model, effort and reason go in the ledger row. A user who disagrees can say so on the spot;
 the next start uses their answer.
 
+**Tag the subagent with the same node and stage.** Several stacks and stages run at once, and the
+host lists running subagents only by their type and their latest tool call. So every stage
+subagent's Agent `description` starts with `#<slug> n<k> [<G|W|F>]`, and its brief carries that tag
+— for a `cursor-subagent` driver, the brief's `<TAG>`, which makes each of its Bash `description`s
+read `#arduino n5 [G] · turn 2: running — fixing board_gen`. A stage brief written without a driver
+says the same: every Bash `description` begins with the tag and a status. Continuing `[W]`'s agent
+into `[F]` gives it the `[F]` tag in the `SendMessage`.
+
 ## What stays interactive — one interview, then `#yolo`
 
 The planning interview is the user's input, and it is the **only** time this command asks. Ask

@@ -18,6 +18,25 @@ repo's commands, and you never touch git state yourself.
 - model `<EXECUTOR_MODEL>` (`COMPOSER_MODEL` for `#composer`, `GLM_MODEL` / `glm-5p3-flash` for `#glm` — unlisted in `agent --list-models`, so always pass it explicitly as `--model glm-5p3-flash`; never swap it for a listed GLM model) · name `<name>` (one Cursor session)
 - local prompt files go in `<scratchpad>/composer/`
 - session: `<none — start fresh | SESSION_ID to resume>`
+- tag `<TAG>` — the node and stage you drive: `#<slug> n<k> [<G|W|F>]` in a stack
+  (`#arduino n5 [G]`), `#<PR> [<G|W|F>]` outside one (`#3301 [W]`)
+
+**Status line — every Bash call.** The host lists running subagents by the `description` of their
+latest tool call, and that list is the only place the developer sees what each driver is doing. So
+every Bash `description` you write is `<TAG> · <status>`, and the status says where the stage is, not
+which script you run:
+
+| When | `description` |
+|---|---|
+| writing the prompt / starting a turn | `<TAG> · turn <n>: start` |
+| `wait` / `progress` while the turn runs | `<TAG> · turn <n>: running — <what the agent does now, from progress, ≤6 words>` |
+| `summary` and the verify commands | `<TAG> · turn <n>: verify` |
+| waiting for CI between rounds | `<TAG> · CI round <r>: <passed>/<total> checks, <k> running` |
+| a resume after a question, a steer or a halt | `<TAG> · turn <n>: resume — <why, ≤4 words>` |
+| the last call before the Report | `<TAG> · report: ✅ done` (or `🔴 stopped`, `🔴 turn-cap`, `❓ question`) |
+
+Never `Launching cursor-agent.sh …` or `Running cursor-agent.sh turn`: a list of four drivers
+that all say that tells the developer nothing.
 
 **You never** run `$CA ensure`, and you never touch any worktree but `<WORKTREE>`. A machine problem
 (a missing CLI, a login) is the main agent's: stop and report it.
