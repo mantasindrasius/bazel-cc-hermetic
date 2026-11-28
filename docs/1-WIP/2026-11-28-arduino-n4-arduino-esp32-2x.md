@@ -17,19 +17,40 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · 4 tests in `examples/arduino_esp32_2x`, red on the placeholder `core.BUILD` and the inherited n2/n3 stubs — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: archives (core 2.0.14, toolchain, both hosts)
-  - [ ] Milestone 2: generated core BUILD checked in
-  - [ ] Milestone 3: sketch via `arduino_project` + PubSubClient via `arduino_library`
-  - [ ] Milestone 4: green
-  - [ ] Acceptance: `//:sketch_elf_machine_test`
-  - [ ] Acceptance: `//:sketch_elf_test`
-  - [ ] Acceptance: `//:firmware_image_test`
-  - [ ] Acceptance: `//:generated_core_up_to_date_test`
+- [wf 3] ✅ 2026-11-28 `/green` Green — 4/4 green @ `bdf2cbf` (+//arduino 10/10, root `bazel build //...` green)
+  - [x] Milestone 1: archives (core 2.0.14, toolchain, both hosts)
+  - [x] Milestone 2: generated core BUILD checked in
+  - [x] Milestone 3: sketch via `arduino_project` + PubSubClient via `arduino_library`
+  - [x] Milestone 4: green
+  - [x] Acceptance: `//:sketch_elf_machine_test`
+  - [x] Acceptance: `//:sketch_elf_test`
+  - [x] Acceptance: `//:firmware_image_test`
+  - [x] Acceptance: `//:generated_core_up_to_date_test`
+  - Note: the red used a `core =` keyword for `arduino_library` and a `libraries =` attribute
+    for `arduino_project`; both corrected to the real predecessors' `deps` form (the real
+    signatures, no assertion weakened). `firmware_image_test` was missing `esp_image.sh`'s
+    `<chip>`/`<offset>` arguments — supplied (`esp32`, `0x10000`, as the 1.0.6 example calls it).
+  - Note: stack rebased at step 0 (`git rebase --onto origin/pr-3-arduino 59077cd`, clean,
+    force-pushed with lease); the ancestors' n2/n3 stubs were real implementations (0b gate).
+  - Two predecessor files needed a fix to be usable here; both recorded as deferred answers
+    (see `## Deferred Answers`).
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/arduino.md` — ESP32 2.x recipe
   - [ ] `docs/changesets/2026-11-28-arduino-n4-arduino-esp32-2x.md` — write the history entry
+
+## Deferred Answers
+
+Written under `#yolo`, awaiting the developer's review:
+
+- `docs/deferred-answers/2026-11-28-arduino-library-allow-empty-glob.md` — n2's merged
+  `arduino_library` failed at load on any library without `utility/` (or without `.S`/`.c`
+  sources) under the default `--incompatible_disallow_empty_glob`; fixed here with
+  `allow_empty = True` on the macro's globs.
+- `docs/deferred-answers/2026-11-28-arduino-firmware-elf-bootloader.md` — n3's
+  `arduino_firmware` accepted only a prebuilt `.bin` bootloader; arduino-esp32 2.0.14 ships
+  only ELFs, so the rule now converts an `.elf` bootloader with `esptool elf2image` (the
+  core's own prebuild-hook invocation; the 1.x path unchanged).
 
 ## Initial Discovery
 
