@@ -27,8 +27,8 @@
   - [x] Acceptance: `//:firmware_image_test`
   - [x] Acceptance: `//:radiolib_host_test`
   - [x] Acceptance: `//:generated_core_up_to_date_test`
-- [wf 4] ⛔ 2026-11-28 `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready · halted: verification red — 4/5 acceptance tests pass but `//:generated_core_up_to_date_test` fails because the BASE's board_gen cannot generate the real arduino-esp32 2.0.14 core: n5's green commit (`1b8a581`, since merged into `origin/pr-5-arduino`) added `recipeDefines("recipe.c.o.pattern")` to `arduino/boardgen/boardgen.go`, whose `flagTokens` now treats the compile recipe's `@{build.path}/build_opt.h` (from `{build.opt.path}`) as a readable response file and dies (`board_gen: reading response file {build.path}/build_opt.h: … no such file or directory` — reproducible with a bare `bazel run @bazel_cc_hermetic//arduino:board_gen` on the core); n5's boardgen also changed the 2.x hdrs glob shape (`arduino/testdata/golden/core_2x_esp32.BUILD` moved to a broad `**/*.h` glob), so the checked-in `core.BUILD` is stale under the new generator even once the crash is fixed. This red is the base's, not this branch's: n6's green ran on the pre-`1b8a581` boardgen (genuine 5/5 then), and PR #19's own CI is failing exactly this way (`example (arduino_esp32)`, `example (arduino_esp32_2x)` linux+macos, `example (arduino_esp8266, macos-latest)`). The fix belongs to n5's stage F (`/fix-pr` on #19 owns `arduino/boardgen/`); solving it here would collide with n5's in-flight fix. Options: (a) let #19's `/fix-pr` fix board_gen and regenerate the affected examples' `core.BUILD` (including `examples/arduino_lora`), then a single-mode `/pr-stack-rebase` here picks it up and `/pr-wrap` re-runs from step 1 — the rebased branch and this halt are already pushed, or (b) solve the boardgen fix in this PR (touches predecessor-owned `arduino/boardgen/` and n4's example `core.BUILD` — discouraged, collision risk with n5's fix). Rebase note: the single-mode `/pr-stack-rebase` onto `origin/pr-5-arduino` completed clean — the six n6-only commits replayed (`--onto origin/pr-5-arduino cf9652d^`, the old n5/n4 ancestor commits dropped), leak check passed, force-pushed with lease.
-  - [x] Verification executed — result recorded: `tests/run_examples.sh arduino_lora` → 4/5 pass, `//:generated_core_up_to_date_test` FAIL (base board_gen regression above; log in `tmp/wrap-arduino_lora.log`)
+- [wf 4] ⏳ 2026-11-28 `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready · reopened after the halt: option (a) taken — n5 (#19) merged into `main` with the board_gen fix (`be7473c` inside squash `e2fad12`), #23 repointed to `main`; rebase onto `origin/main`, regenerate the example's `core.BUILD` with board_gen and its recorded arguments, re-verify, then continue from step 1
+  - [x] Verification executed — result recorded: first run (pre-halt) `tests/run_examples.sh arduino_lora` → 4/5 pass, `//:generated_core_up_to_date_test` FAIL (base board_gen regression above; log in `tmp/wrap-arduino_lora.log`); re-run after the rebase onto `main` pending
   - [ ] `docs/features/arduino.md` — external libraries: pin, `arduino_library`, and the same archive for the host
   - [ ] `docs/changesets/2026-11-28-arduino-n6-arduino-lora-radiolib.md` — write the history entry
 
@@ -41,8 +41,8 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 ## Stack Context
 
 **Stack**: Arduino board support and multi-toolchain wrappers (issue #13) · slug **`#arduino`** — this PR is **6 of 6** · [#23](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/23)
-**Branch**: `pr-6-arduino` · **Base**: `pr-5-arduino`
-**Successor**: `none — top of stack`. This PR: https://github.com/mantasindrasius/bazel-cc-hermetic/pull/23.
+**Branch**: `pr-6-arduino` · **Base**: `main` (repointed after n5 (#19) merged, 2026-11-28)
+**Successor**: `pr-7-arduino` (#28) — this PR is its base. This PR: https://github.com/mantasindrasius/bazel-cc-hermetic/pull/23.
 **Kind**: feature · behaviour-adds — the `Type` from the header
 **Workflow**: preset `feature` · planned by `/plan-pr-stack` (run by `/yolo-pr-stack #glm`, issue #13) · pass-2 = stubs + failing acceptance tests (`/plan-red` steps 7–9) — the rows themselves are this changeset's `## Workflow`
 
