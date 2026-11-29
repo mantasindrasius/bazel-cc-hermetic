@@ -59,13 +59,6 @@ cc.target(
     compiler = "arm_gcc",
     # The core's own flags come from platform.txt through the generated core.BUILD (board_gen).
     copts = CORTEX_M4F,
-    # This darwin-arm64 xpack gcc 15.2.1 does not declare the C string functions in
-    # global scope from <string.h> in C++ mode, so the ArduinoCore-API headers that use
-    # strlen/memcpy in inline members without including <cstring> (Print.h, CanMsg.h)
-    # fail every C++ compile that includes them on the macOS hosts — the compiler's own
-    # hint names <cstring>. Preinclude it for every C++ compile under this target; the
-    # Linux toolchain of the same release compiles the headers unchanged with it.
-    cxxopts = ["-include", "cstring"],
     # Not freestanding: that renders -nostdlib, but the startup needs gcc's crti/crtn and the
     # archive's own newlib-nano (nano/nosys specs). Nothing comes from the host.
     freestanding = False,
@@ -175,12 +168,16 @@ package(default_visibility = ["//visibility:public"])
 # unused ones. include_prefix "api": the core's sources include the API headers as
 # "api/Common.h" (the submodule sits at cores/arduino/api); the archive's content is
 # the API tree itself, so the virtual include prefix puts it under api/ for the
-# dependents.
+# dependents. No `includes`: the archive's own dir must stay off the angle-include
+# search path — it holds the C++ String class header (String.h), and a macOS host's
+# case-insensitive filesystem resolves every `#include <string.h>` to it (the CI macOS
+# runs failed with 'memcpy was not declared' inside cstring, whose `#include
+# <string.h>` matched String.h); the API's own sources reach their siblings through
+# the quoted-include same-directory rule, and the dependents through the api/ prefix.
 cc_library(
     name = "api",
     srcs = glob(["*.cpp"], allow_empty = True),
     hdrs = glob(["**/*.h"], allow_empty = True),
-    includes = ["."],
     include_prefix = "api",
     alwayslink = True,
 )
