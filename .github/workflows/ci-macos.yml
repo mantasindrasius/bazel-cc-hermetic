@@ -1,5 +1,11 @@
-# The example workspaces on macOS hosts (arm64 on macos-latest, x86_64 on
-# macos-15-intel), one check per example per runner. Linux runs them in ci.yml.
+# The example workspaces on macOS hosts, in THREE checks: macOS runners are few and queue, and one
+# check per example per runner was 20 macOS jobs per PR. Each check runs its examples one after
+# another, with `bazel clean --expunge` after each (macOS runners have little disk), and fails
+# listing every example that failed:
+#   examples (macos-latest)            the non-Arduino examples on arm64
+#   examples (macos-15-intel)          the same examples on x86_64
+#   examples (arduino, macos-latest)   examples/arduino_* on arm64 (the x86_64 host is proven above)
+# Linux runs every example as its own check in ci.yml.
 # gcc, arduino_esp32, esp_idf, conformance, cross_host and multi_toolchain have Linux-only compiler
 # archives (all of their targets' toolchains are linux-x86_64 hosts) and are not run here.
 # nrf52_zephyr's build itself is Linux x86_64 only: linking the app regenerates the ISR table from
@@ -24,31 +30,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  discover:
-    name: discover macOS examples
+  examples:
+    name: ${{ matrix.check }}
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-    outputs:
-      examples: ${{ steps.list.outputs.examples }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - id: list
-        run: |
-          examples=$(ls examples/*/MODULE.bazel | cut -d/ -f2 | grep -v -x -e gcc -e arduino_esp32 -e esp_idf -e conformance -e cross_host -e multi_toolchain -e nrf52_zephyr | jq -R -s -c 'split("\n")[:-1]')
-          echo "examples=$examples" >> "$GITHUB_OUTPUT"
-
-  example:
-    name: example (${{ matrix.example }}, ${{ matrix.runner }})
-    needs: discover
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
-        example: ${{ fromJSON(needs.discover.outputs.examples) }}
-        runner: [macos-latest, macos-15-intel]
+        include:
+          - check: examples (macos-latest)
+            runner: macos-latest
+            group: general
+          - check: examples (macos-15-intel)
+            runner: macos-15-intel
+            group: general
+          - check: examples (arduino, macos-latest)
+            runner: macos-latest
+            group: arduino
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,8 +56,37 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/Library/Caches/bazel/_bazel_runner/cache/repos
-          key: bazel-repos-${{ matrix.runner }}-${{ matrix.example }}-${{ hashFiles(format('examples/{0}/MODULE.bazel', matrix.example)) }}
-          restore-keys: bazel-repos-${{ matrix.runner }}-${{ matrix.example }}-
+          key: bazel-repos-${{ matrix.runner }}-${{ matrix.group }}-${{ hashFiles('examples/*/MODULE.bazel') }}
+          restore-keys: bazel-repos-${{ matrix.runner }}-${{ matrix.group }}-
 
-      - name: Run the example
-        run: tests/run_examples.sh ${{ matrix.example }}
+      - name: Run the examples
+        env:
+          GROUP: ${{ matrix.group }}
+          RUNNER: ${{ matrix.runner }}
+        run: |
+          # Linux-only: their compiler archives have no macOS variant (gcc, arduino_esp32, esp_idf,
+          # conformance, cross_host, multi_toolchain), or the build runs a Linux x86_64 CPython
+          # (nrf52_zephyr's two-stage link).
+          linux_only=" gcc arduino_esp32 esp_idf conformance cross_host multi_toolchain nrf52_zephyr "
+          failed=""
+          for dir in examples/*/; do
+            name=$(basename "$dir")
+            case "$linux_only" in *" $name "*) continue ;; esac
+            case "$name" in
+              arduino_*) [ "$GROUP" = arduino ] || continue ;;
+              *) [ "$GROUP" = general ] || continue ;;
+            esac
+            echo "::group::$name"
+            if tests/run_examples.sh "$name"; then
+              echo "$name: passed"
+            else
+              echo "::error title=example ($name, $RUNNER)::$name failed"
+              failed="$failed $name"
+            fi
+            (cd "$dir" && bazel clean --expunge >/dev/null 2>&1) || true
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then
+            echo "failed:$failed" >&2
+            exit 1
+          fi
