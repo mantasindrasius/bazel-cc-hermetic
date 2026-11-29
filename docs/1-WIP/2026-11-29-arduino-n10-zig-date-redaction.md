@@ -13,10 +13,10 @@
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — examples/zig green on main before the red
+- [wf 2] ✅ 2026-11-29 `/plan-pr-stack` Red — acceptance and failing tests, committed · fastbuild prints the real date; opt fails with -Werror,-Wdate-time
+  - [x] Failing tests written and failing for the right reason — `//:date_redacted_test`: fastbuild `FAIL: the zig family does not redact the date macros`; opt `error: expansion of date or time macro is not reproducible [-Werror,-Wdate-time]`
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: zig family redaction args; `//:date_redacted_test` green
   - [ ] Milestone 2: arduino_lora workaround removed; every example green; code-issue record deleted
@@ -100,7 +100,7 @@ The developer chose **continue** for these three records at the `#arduino` open-
 |---|---|
 | `cc/private/families.bzl` | zig `args`: date redaction |
 | `cc/private/hub_repo.bzl` | `_family_args_lines` docstring (zig no longer "needs none") |
-| `examples/zig/{BUILD.bazel,src/date_probe.cc}` | `//:date_redacted_test` |
+| `examples/zig/{BUILD.bazel,src/date_redacted_test.cc}` | `//:date_redacted_test` (cc_test) |
 | `examples/arduino_lora/radiolib.BUILD` | workaround removed |
 | `docs/code-issues/2026-11-28-zig-family-no-date-redaction.md` | deleted at green |
 

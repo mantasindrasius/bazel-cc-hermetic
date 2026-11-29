@@ -54,6 +54,13 @@ cc_test(
     env = {"MODE": "$(COMPILATION_MODE)"},
 )
 
+# Reproducible builds: the zig family redacts __DATE__/__TIME__/__TIMESTAMP__ like the clang
+# and gcc families (zig's driver also rejects the macros at -O2 without the redaction).
+cc_test(
+    name = "date_redacted_test",
+    srcs = ["src/date_redacted_test.cc"],
+)
+
 cc_binary(
     name = "hello",
     srcs = ["src/main.cc"],
