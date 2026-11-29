@@ -64,7 +64,7 @@ _target = tag_class(
             default = [],
             doc = "Library directories relative to the root of the target's `sysroot` archive (`-L`). `lib_dirs` stays relative to the compiler archive.",
         ),
-"sysroot_framework_dirs": attr.string_list(
+        "sysroot_framework_dirs": attr.string_list(
             default = [],
             doc = "Framework directories relative to the root of the target's `sysroot` archive (a macOS SDK's `System/Library/Frameworks`): `-iframework` on compile actions, so `#include <Name/header.h>` resolves to `<Name>.framework/Headers/header.h`, and `-F` on link actions.",
         ),

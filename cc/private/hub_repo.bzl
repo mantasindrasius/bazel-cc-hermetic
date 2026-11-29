@@ -194,7 +194,6 @@ def _compiler_env_args_lines(cname, hostsuffix, repo, dynamic_env):
         "    data = [\"@%s//:root\"]," % repo,
     ])
 
-
 def _family_args_lines(cname, hostsuffix, fam):
     """Renders the family's default args, per (compiler, host).
 

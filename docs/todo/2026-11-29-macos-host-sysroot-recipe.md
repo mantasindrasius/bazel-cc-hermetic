@@ -8,12 +8,17 @@
 
 ## What is left
 
-Document how a macOS SDK is used as a `cc.target`'s `sysroot` on a macOS host: because
-`--sysroot` stops the driver from searching the host's default paths, the build needs the
-SDK's own framework and library search flags spelled out — `-F/System/Library/Frameworks`
-and `-L/usr/lib` inside the sysroot (as `sysroot_include_dirs`/`sysroot_lib_dirs` values
-or through `linkopts`/`copts`). The recipe belongs in the toolchains feature doc, with a
-worked `cc.target`.
+**Progress:** PR #48 (`cc.target sysroot_framework_dirs`) covers the framework half —
+framework directories relative to the sysroot archive are passed as `-iframework` on compile
+and `-F` on link (`docs/features/toolchains.md` § Darwin framework directories from a
+sysroot).
+
+The remainder is the library-search half and the verification: how a macOS SDK's
+`usr/lib` reaches the link line (`sysroot_lib_dirs`/`linkopts`), and a documented,
+worked `cc.target` recipe verified on a macOS host with a real SDK — because
+`--sysroot` stops the driver from searching the host's default paths, the build needs
+the SDK's own framework and library search flags spelled out. The recipe belongs in the
+toolchains feature doc, with a worked `cc.target`.
 
 ## Why it could not be done now
 
