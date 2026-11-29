@@ -34,8 +34,9 @@ CI is reproduced locally with that check's own example or target (`/fix-pr`).
 `multi-toolchain.yml`) run on `main` and on PRs that are **ready for review** — a draft runs none of
 them, only the WIP gate. A step that needs CI proof while its PR is still a draft (an infra node
 proved by a CI check, a check only one runner can run) posts a PR comment containing `#forcebuild`:
-`forcebuild.yml` then dispatches every build workflow on the PR's head branch, and the checks attach
-to the head commit. An agent's comment carries the agent prefix line (`pr` skill § *Comments posted
+`forcebuild.yml` then dispatches every build workflow on the PR's head branch and reports each run
+as a commit status `forcebuild / <workflow>` on the head commit — those statuses are what the PR's
+checks show (the dispatched runs' own jobs are linked from them, not listed on the PR). An agent's comment carries the agent prefix line (`pr` skill § *Comments posted
 on the user's behalf*). Push first, comment after: the dispatch builds the branch head as it is
 then.
 
