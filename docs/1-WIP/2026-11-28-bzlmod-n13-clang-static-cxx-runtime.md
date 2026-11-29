@@ -23,7 +23,7 @@
   - [x] Acceptance: `//:static_cxx_runtime_test`
   - [x] Acceptance: `//:hello_static_test`
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
-  - [ ] Verification executed — result recorded
+  - [x] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — clang with a static C++ runtime from a gcc install
   - [ ] `docs/changesets/2026-11-28-bzlmod-n13-clang-static-cxx-runtime.md` — write the history entry
 
@@ -131,8 +131,7 @@ In: `examples/clang` static target and test, the gcc 14 archive reused, any rend
 ## Verification
 
 **Method:** V1-fail→pass
-**Command:** `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh clang`
-**Before:** (commit 2, red) `tests/run_examples.sh clang` → exit 1. Toolchain resolution selects `@cc_toolchains//:linux_x86_64_static_linux_x86_64` for `//:linux_x86_64_static`, and the compile fails: `src/main.cc:1:10: fatal error: 'iostream' file not found` — the libstdc++ headers (`x86_64-bionic-linux-gnu/include/c++/14.4.0`) and gcc's runtime objects (`lib/gcc/x86_64-bionic-linux-gnu/14.4.0`) sit next to the sysroot, outside it. The dynamic tests (`//:hello_test`, `//:sysroot_glibc_version_test`, `//:no_host_paths_test`, `//:linux_x86_64_elf_test`) still pass.
+**Command:** `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh clang`**Before:** (commit 2, red) `tests/run_examples.sh clang` → exit 1. Toolchain resolution selects `@cc_toolchains//:linux_x86_64_static_linux_x86_64` for `//:linux_x86_64_static`, and the compile fails: `src/main.cc:1:10: fatal error: 'iostream' file not found` — the libstdc++ headers (`x86_64-bionic-linux-gnu/include/c++/14.4.0`) and gcc's runtime objects (`lib/gcc/x86_64-bionic-linux-gnu/14.4.0`) sit next to the sysroot, outside it. The dynamic tests (`//:hello_test`, `//:sysroot_glibc_version_test`, `//:no_host_paths_test`, `//:linux_x86_64_elf_test`) still pass.
 
 Layout facts for green (the archive as `examples/gcc` extracts it, `x-tools/x86_64-bionic-linux-gnu/`): `x86_64-bionic-linux-gnu/sysroot/lib/libstdc++.a` (in the sysroot), `x86_64-bionic-linux-gnu/include/c++/14.4.0/` (headers), `lib/gcc/x86_64-bionic-linux-gnu/14.4.0/` (crtbegin.o, libgcc.a). The red declares `gcc14_sysroot` with the sysroot strip prefix; green may change the archive declaration(s) — same URL and sha256 only.
 **After:** `//:static_cxx_runtime_test` and every existing clang test pass.
@@ -172,3 +171,20 @@ The target keeps `triple = "x86_64-linux-gnu"`; `--gcc-install-dir` needs no tri
 
 - Design: `docs/superpowers/specs/2026-11-28-bzlmod-modernization-design.md`
 - rules_cc rule-based toolchain API: `@rules_cc//cc/toolchains` (rules_cc `docs/toolchain_api.md`)
+
+### Change Validation (/validate-changes)
+
+**Last Synced with Code**: 2026-11-29 (via /validate-changes in /pr-wrap)
+
+**Verdict:** ✅ Implementation matches plan — `/pr-stack-rebase` ran (rebased onto
+origin/main `846de3b`, leak check passed: `origin/main..HEAD` is this PR's 5 commits only;
+pushed `--force-with-lease`), every changeset item implemented, owned surface complete,
+inherited symbols untouched, diff limited to this PR's files, no unplanned deletions (the
+one deletion is the changeset-named closed todo record).
+
+**Verification (wrap step 2):** buildifier not installed (not installed); `bazel --nohome_rc
+build //...` ✅; `bazel --nohome_rc test //...` ✅ (11 tests); `BAZEL_STARTUP_OPTS=--nohome_rc
+tests/extension_errors_test.sh` ✅ (5 fixtures, including the two new `gcc_install_dir_*`);
+`tests/run_examples.sh` over all 14 examples ✅ one at a time, `bazel --nohome_rc clean
+--expunge` in each after it passed. Spot check: `//:hello_static` names no `libstdc++.so`
+in its dynamic section (only libm/libgcc_s/libc/ld-linux) and its strings name no host path.

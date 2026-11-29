@@ -49,6 +49,7 @@ cc.target(
     # optional: sysroot = "sysroot_archive", copts = [], cxxopts = [],
     #           linkopts = [], include_dirs = [], lib_dirs = [],
     #           sysroot_include_dirs = [], sysroot_lib_dirs = [],
+    #           sysroot_dir = "", gcc_install_dir = "",
     #           freestanding = False, static_cxx_runtime = True
 )
 
@@ -85,7 +86,11 @@ the archive for the current host ever downloads. Runnable examples:
 macOS aarch64), freestanding wasm32, compilation modes and a static C++
 runtime, with no host compiler; [`examples/clang`](examples/clang) — a linux
 x86_64 binary built against a Debian sysroot and a freestanding wasm32
-module, both with the same prebuilt clang; [`examples/gcc`](examples/gcc) —
+module, both with the same prebuilt clang, plus a second linux x86_64
+target whose C++ runtime is linked statically (`-static-libstdc++`)
+against the gcc 14 toolchain tree `examples/gcc` pins (`sysroot_dir`
+points `--sysroot` at the glibc sysroot inside the tree, `gcc_install_dir`
+at its gcc install); [`examples/gcc`](examples/gcc) —
 a linux x86_64 binary built with a prefixed gcc whose sysroot ships inside
 the compiler archive; [`examples/wasi`](examples/wasi) — C and C++ modules
 built for `wasm32-wasip1` with wasi-sdk (a clang-family compiler) against a
@@ -141,7 +146,7 @@ archive root's directory label, so no repository path is hardcoded — e.g.
 dynconfig resolves its own install prefix absolutely and would otherwise
 put machine-specific absolute paths into every depfile.
 
-### `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts, cxxopts, linkopts, include_dirs, lib_dirs, sysroot_include_dirs, sysroot_lib_dirs, freestanding, static_cxx_runtime, tool_prefix)`
+### `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts, cxxopts, linkopts, include_dirs, lib_dirs, sysroot_include_dirs, sysroot_lib_dirs, sysroot_dir, gcc_install_dir, freestanding, static_cxx_runtime, tool_prefix)`
 
 One registered toolchain per `(target, host of its compiler)`:
 
@@ -166,6 +171,26 @@ One registered toolchain per `(target, host of its compiler)`:
   placeholder file per empty directory), so a directory that ships empty
   — such as the wasi-sysroot's `include/c++/v1` anchor — still exists in
   action sandboxes;
+- `sysroot_dir` is the directory, relative to the root of the target's
+  `sysroot` archive, that is passed to every action as `--sysroot`; empty
+  means the archive root itself. Set it when the sysroot archive is a
+  whole toolchain tree that carries the glibc sysroot as a subdirectory
+  (a crosstool-NG gcc archive), so the archive can also name the C++
+  runtime around the sysroot — `gcc_install_dir`, `sysroot_include_dirs`,
+  `sysroot_lib_dirs` all stay relative to the archive root. Requires
+  `sysroot`;
+- `gcc_install_dir` is the directory, relative to the root of the
+  target's `sysroot` archive, that is passed to every compile and link
+  action as clang's `--gcc-install-dir`. It makes clang's driver resolve
+  the gcc install's own surface — the crt objects, libgcc and the
+  libstdc++ headers it derives from the install — from the archive
+  instead of a host gcc installation. Only the clang family supports the
+  flag (setting it on another family fails with a message naming the
+  target); it requires `sysroot`. A static C++ link usually needs both:
+  clang passes `crtbeginS.o`/`crtendS.o` as bare names and lld does not
+  search `-L` for them, so the gcc install must be resolvable by the
+  driver — see the static-runtime example under
+  [`examples/clang`](examples/clang).
 - `freestanding = True` links with no startfiles and no default libraries
   (`-nostdlib`) for targets like `wasm32-freestanding`;
 - `static_cxx_runtime = True` (the default) links the C++ runtime

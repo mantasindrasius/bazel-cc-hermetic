@@ -42,8 +42,8 @@ Consumers see a working recipe for fully static C++ runtimes with clang.
 
 ## Acceptance Criteria
 
-- [ ] `//:static_cxx_runtime_test` passes
-- [ ] `//:hello_static_test` passes
+- [x] `//:static_cxx_runtime_test` passes
+- [x] `//:hello_static_test` passes
 
 ## References
 

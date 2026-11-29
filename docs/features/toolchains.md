@@ -61,8 +61,12 @@ and produces registered toolchains for any number of target platforms.
   builds, cross builds (linux aarch64, macOS aarch64), freestanding wasm32,
   compilation modes and a static C++ runtime, with no host compiler.
 - A clang example: [`examples/clang`](../../examples/clang) — a linux x86_64
-  binary built against a Debian sysroot (not the host's glibc) and a
-  freestanding wasm32 module, both with the same prebuilt clang.
+  binary built against a Debian sysroot (not the host's glibc), a second
+  linux x86_64 target whose C++ runtime is linked statically against the
+  gcc 14 toolchain tree (see
+  [A static C++ runtime from a gcc install](#a-static-c-runtime-from-a-gcc-install)
+  below), and a freestanding wasm32 module, all with the same prebuilt
+  clang.
 - A gcc example: [`examples/gcc`](../../examples/gcc) — a linux x86_64
   binary built with a prefixed crosstool-NG gcc 14 whose sysroot (glibc
   2.27) ships inside the compiler archive.
@@ -275,6 +279,57 @@ is visible: a module that runs the extension `use_repo`s its own hub
 (`use_repo(cc, "cc_toolchains")`), which is what `cc/defs.bzl` itself
 loads `@cc_toolchains//:targets.bzl` through.
 
+### A static C++ runtime from a gcc install
+
+`static_cxx_runtime = True` on a clang target links `-static-libstdc++`,
+but the runtime it links must come from the build, not the host: clang
+resolves the gcc install that carries the crt objects and libgcc a static
+link needs by scanning host gcc installations unless the driver is told
+otherwise. When the sysroot archive is a whole toolchain tree that carries
+the gcc install next to its glibc sysroot — a crosstool-NG gcc archive —
+two attributes name both pieces relative to the archive root:
+
+- `sysroot_dir` — what `--sysroot` points at (the glibc sysroot inside
+  the tree); empty means the archive root itself;
+- `gcc_install_dir` — the gcc install (`lib/gcc/<triple>/<version>`)
+  passed as clang's `--gcc-install-dir` on every compile and link action;
+  only the clang family supports the flag.
+
+The libstdc++ headers still go through `sysroot_include_dirs`, which also
+puts them into the compile actions' inputs — the include paths clang
+derives from the install dir climb out of the install subdirectory.
+[`examples/clang`](../../examples/clang) declares the same crosstool-NG
+gcc 14 archive as [`examples/gcc`](../../examples/gcc) (same URL and
+`sha256`, no new upstream dependency) as a second sysroot and selects the
+static target with a local `constraint_setting` — two clang toolchains
+match linux x86_64, and each `cc.target`'s `target_compatible_with`
+carries its own constraint value:
+
+```starlark
+cc.target(
+    name = "linux_x86_64_static",
+    compiler = "clang",
+    static_cxx_runtime = True,
+    sysroot = "gcc14_sysroot",
+    sysroot_dir = "x86_64-bionic-linux-gnu/sysroot",
+    gcc_install_dir = "lib/gcc/x86_64-bionic-linux-gnu/14.4.0",
+    sysroot_include_dirs = [
+        "x86_64-bionic-linux-gnu/include/c++/14.4.0",
+        "x86_64-bionic-linux-gnu/include/c++/14.4.0/x86_64-bionic-linux-gnu",
+        "x86_64-bionic-linux-gnu/include/c++/14.4.0/backward",
+    ],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+        "@@//:static_cxx_runtime",
+    ],
+    triple = "x86_64-linux-gnu",
+)
+```
+
+The resulting binary names no `libstdc++.so` in its dynamic section and
+runs with no host runtime present (`//:static_cxx_runtime_test`).
+
 ### Hermeticity
 
 - The generated toolchains run only binaries from the declared archives —
@@ -368,7 +423,8 @@ The full API reference with examples lives in [`README.md`](../../README.md)
   `{prefix}` placeholder, formatted with the target's `tool_prefix`.
 - `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts,
   cxxopts, linkopts, include_dirs, lib_dirs, sysroot_include_dirs,
-  sysroot_lib_dirs, freestanding, static_cxx_runtime, tool_prefix)` — one
+  sysroot_lib_dirs, sysroot_dir, gcc_install_dir, freestanding,
+  static_cxx_runtime, tool_prefix)` — one
   toolchain per `(target, host of
   its compiler)`; `tool_prefix` names the tools of a prefixed family
   (`gcc`) inside the archive — empty means the target's triple.
@@ -416,8 +472,11 @@ register_toolchains("@cc_toolchains//:all")
   tests pass (`tests/run_examples.sh clang`): a linux x86_64 `cc_test` with
   a `cc_library` dep, `__GLIBC__`/`__GLIBC_MINOR__` equal to the Debian
   sysroot's glibc rather than the host's (sysroot headers are used), no host
-  path in the binary, and a freestanding wasm32 module (`\0asm` v1 exporting
-  `add`) built with the same compiler.
+  path in the binary, a freestanding wasm32 module (`\0asm` v1 exporting
+  `add`) built with the same compiler, and a second linux x86_64 target
+  (`sysroot_dir` + `gcc_install_dir` on the gcc 14 toolchain tree) whose
+  binary prints its greeting and names no `libstdc++.so` in its dynamic
+  section (`//:hello_static_test`, `//:static_cxx_runtime_test`).
 - ✅ **Completed**: the gcc example `examples/gcc/` builds and all its tests
   pass (`tests/run_examples.sh gcc`): a linux x86_64 `cc_test` with a
   `cc_library` dep, `__GLIBC__`/`__GLIBC_MINOR__` equal to the sysroot's
@@ -517,7 +576,9 @@ register_toolchains("@cc_toolchains//:all")
   example pins Chromium's prebuilt clang
   (`clang-llvmorg-24-init-17044-gc3223914-69`, 59 MB) for linux x86_64 and
   macOS arm64 (same revision, `Mac_arm64` package) and
-  Chromium's Debian bullseye amd64 sysroot as its sysroot archive; the gcc
+  Chromium's Debian bullseye amd64 sysroot as its sysroot archive and, as
+  a second sysroot, the same crosstool-NG gcc 14 archive the gcc example
+  pins (same URL and `sha256`); the gcc
   example pins crosstool-NG gcc 14 from `tttapa/toolchains` 1.4.0
   (  `x-tools-x86_64-bionic-linux-gnu-gcc14.tar.xz`, 129 MB, tool prefix
   `x86_64-bionic-linux-gnu-`), whose bionic sysroot (glibc 2.27) and
