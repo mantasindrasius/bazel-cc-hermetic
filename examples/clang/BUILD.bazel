@@ -130,10 +130,16 @@ sh_test(
 )
 
 # clang with a static C++ runtime (libstdc++.a from the gcc 14 sysroot).
+# The gcc 14 sysroot archive is a Linux toolchain tree whose sysroot headers
+# cannot be extracted on a case-insensitive filesystem (ipt_ECN.h and
+# ipt_ecn.h collide), so the target is Linux-only: on a macOS host the
+# target is skipped as incompatible and the sysroot archive is never
+# fetched there.
 platform_binary(
     name = "hello_static",
     binary = ":hello",
     platform = ":linux_x86_64_static",
+    target_compatible_with = LINUX_X86_64,
 )
 
 sh_test(
