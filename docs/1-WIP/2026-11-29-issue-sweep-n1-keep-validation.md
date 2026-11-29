@@ -8,15 +8,15 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-11-29 `/plan-pr-stack` Plan — changeset, PRD (user-visible), initial discovery · PRD + this file (commit 1)
+- [wf 1] ✅ 2026-11-29 `/plan-pr-stack` Plan — changeset, PRD (user-visible), initial discovery · PRD + this file (commit 1 `5d9fb1e`)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — reproduction test, committed ·
-  - [ ] Reproduction written and failing because of the defect
-  - [ ] Reproduction committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — `bazel build //...` ok; `tests/archive_repo_test.sh` names, keep ok
+- [wf 2] ✅ 2026-11-29 `/plan-pr-stack` Red — reproduction test, committed · 2 red (`keep_glob`, `keep_unmatched`: the repository loads) — commit 2
+  - [x] Reproduction written and failing because of the defect
+  - [x] Reproduction committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — fix until the reproduction passes ·
   - [ ] Milestone 1: `_cc_archive_impl` validates `keep` (glob characters; prefixes that match nothing) before pruning
   - [ ] Acceptance: `tests/archive_repo_test.sh` — cases `names`, `keep`, `keep_glob`, `keep_unmatched` all `ok`
@@ -35,7 +35,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: GitHub issue sweep — #46, #45, #13 req 6 · slug **`#issue-sweep`** — this PR is **1 of 3** · #pending
+**Stack**: GitHub issue sweep — #46, #45, #13 req 6 · slug **`#issue-sweep`** — this PR is **1 of 3** · [#47](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/47)
 **Branch**: `pr-1-issue-sweep` · **Base**: `main`
 **Successor**: `pr-2-issue-sweep`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: bug fix · behaviour-changes — the `Type` from the header
@@ -136,7 +136,7 @@ spelling of `dir` (decided in the interview: fail, no leniency).
 
 **Method:** V1-fail→pass (reproduction)
 **Command:** `tests/archive_repo_test.sh` (CI `ci.yml` root job)
-**Before:** red commit: `keep_glob` FAIL — the query succeeds and the repository has no files (the defect); `keep_unmatched` FAIL — the query succeeds.
+**Before:** red commit (recorded 2026-11-29: `FAIL keep_glob: expected a failure, but the repository loads`, `FAIL keep_unmatched: expected a failure, but the repository loads`; `names`, `keep` ok): `keep_glob` FAIL — the query succeeds and the repository has no files (the defect); `keep_unmatched` FAIL — the query succeeds.
 **After:** all four cases `ok`.
 
 ## Testing Plan
