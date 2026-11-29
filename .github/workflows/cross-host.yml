@@ -8,6 +8,9 @@ on:
   push:
     branches: [main]
   pull_request:
+    # Draft PRs run no build checks; `#forcebuild` in a PR comment starts them (forcebuild.yml).
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,6 +22,7 @@ concurrency:
 jobs:
   build:
     name: cross-host build (x86_64 → aarch64)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

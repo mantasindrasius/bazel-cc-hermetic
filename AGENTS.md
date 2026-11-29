@@ -15,7 +15,7 @@ Assistant guidance (skills, commands) lives in [`.agents/`](.agents/README.md).
 | Examples | `tests/run_examples.sh <example>` | `bazel test //...` in one `examples/<name>/` workspace. Without an argument it runs every example — that is CI's job, not a local step |
 | Format | `buildifier -r .` on the files the change touched | Only changed files — never reformat the whole repo |
 | WIP gate | `scripts/check-unwrapped-wip.sh --base origin/main` | Fails while the branch still adds or changes files under `docs/1-WIP/` |
-| Remote CI | `gh pr checks <N> --watch` | GitHub Actions |
+| Remote CI | `gh pr checks <N> --watch` | GitHub Actions. Build checks run on ready-for-review PRs and `main`; on a draft, a `#forcebuild` PR comment starts them |
 
 **The PR's tests** — what a step runs locally — are scoped:
 
@@ -25,10 +25,19 @@ Assistant guidance (skills, commands) lives in [`.agents/`](.agents/README.md).
 - when the change edits shared code (`cc/`, `arduino/`), the **one or two examples that exercise the
   changed path most directly**, named in the step's summary with the reason.
 
-**The full suite is CI's job.** Every example on Linux and macOS and the root module run on every PR
+**The full suite is CI's job.** Every example on Linux and macOS and the root module run on every ready PR
 (`.github/workflows/ci.yml`, `ci-macos.yml`); the PR's checks are the gate. Never run
 `tests/run_examples.sh` without an argument locally unless the developer asks. A check that fails in
 CI is reproduced locally with that check's own example or target (`/fix-pr`).
+
+**When CI runs.** The build workflows (`ci.yml`, `ci-macos.yml`, `cross-host.yml`,
+`multi-toolchain.yml`) run on `main` and on PRs that are **ready for review** — a draft runs none of
+them, only the WIP gate. A step that needs CI proof while its PR is still a draft (an infra node
+proved by a CI check, a check only one runner can run) posts a PR comment containing `#forcebuild`:
+`forcebuild.yml` then dispatches every build workflow on the PR's head branch, and the checks attach
+to the head commit. An agent's comment carries the agent prefix line (`pr` skill § *Comments posted
+on the user's behalf*). Push first, comment after: the dispatch builds the branch head as it is
+then.
 
 ## Judgment Boundaries
 
