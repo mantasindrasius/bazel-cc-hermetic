@@ -34,7 +34,13 @@ SrcWrapper, the core's `ld_scripts` as additional linker inputs) plus a `cc_targ
 also create (upload is out of this PR's scope anyway). The tests are unchanged: they exercise
 `:sketch_elf`, exactly the target `arduino_project` would have produced.
 
-## When it becomes possible
+**Progress:** follow-up PR — a node that owns `arduino/firmware.bzl` (n3's surface, #17) adds a
+non-esptool image mode (an STM32 branch running the toolchain's objcopy, per STM32duino's
+`recipe.objcopy.bin.pattern`, or a chip value that skips image assembly); then
+`examples/arduino_stm32/BUILD.bazel` collapses back to a single `arduino_project` call and
+`arduino_upload` can hang an STM32CubeProgrammer upload off it. Stackable after #arduino's tail.
+
+## What would close it
 
 When a PR owns `arduino/firmware.bzl` (n3's surface) and adds a chip or image mode for non-esptool
 boards: then `examples/arduino_stm32/BUILD.bazel` can go back to a single `arduino_project` call,

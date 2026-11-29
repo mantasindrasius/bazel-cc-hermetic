@@ -35,9 +35,37 @@ cc_binary(
     tags = ["manual"],
 )
 
+# The QEMU test's binary: the sketch with the QEMU-only clock override — QEMU's
+# netduinoplus2 machine has no RCC model, so SystemClock_Config's wait on HSERDY would
+# hang; the override keeps the firmware on the reset clock. The shipped sketch and the
+# Renode test (whose stm32f412 machine models the RCC) build without it.
+cc_binary(
+    name = "sketch_qemu_sketch",
+    srcs = [
+        "src/main.cpp",
+        "src/qemu_clock_override.cpp",
+    ],
+    deps = [
+        "@stm32duino//:core",
+        "@stm32duino//:SrcWrapper",
+    ],
+    additional_linker_inputs = ["@stm32duino//:ld_scripts"],
+    target_compatible_with = [
+        "@platforms//cpu:armv7e-mf",
+        "@platforms//os:none",
+    ],
+    tags = ["manual"],
+)
+
 cc_target_binary(
     name = "sketch_elf",
     binary = ":sketch_sketch",
+    target = "stm32f411",
+)
+
+cc_target_binary(
+    name = "sketch_qemu_elf",
+    binary = ":sketch_qemu_sketch",
     target = "stm32f411",
 )
 
@@ -179,20 +207,22 @@ alias(
 )
 
 # QEMU netduinoplus2 (STM32F405): Serial on the Nucleo-F411RE is USART2 = QEMU serial index 1.
+# Runs the sketch_qemu_elf: the QEMU-only clock override keeps the no-RCC machine on the
+# reset clock (see sketch_qemu_sketch above).
 sh_test(
     name = "sketch_qemu_uart_test",
     srcs = ["tests/uart_run.sh"],
     args = [
         "qemu",
         "$(rootpath :qemu)",
-        "$(rootpath :sketch_elf)",
+        "$(rootpath :sketch_qemu_elf)",
         "netduinoplus2:1",
         "'%s'" % LINE,
     ],
     data = [
         ":qemu",
         ":qemu_files",
-        ":sketch_elf",
+        ":sketch_qemu_elf",
     ],
     target_compatible_with = select({
         ":host_linux_x86_64": [],

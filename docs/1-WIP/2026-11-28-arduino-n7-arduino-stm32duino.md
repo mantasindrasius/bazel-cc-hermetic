@@ -25,8 +25,9 @@
   - [x] Acceptance: `//:sketch_renode_uart_test`
   - [x] Acceptance: `//:sketch_qemu_uart_test`
   - [x] Acceptance: ELF tests (machine 40, vectors 0x08000000, symbols — `setup`/`loop` with C linkage, see Deferred Answers)
-- [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
-  - [ ] Verification executed — result recorded
+- [wf 4] ⏳ 2026-11-28 `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
+  - [x] Rebased onto `origin/pr-6-arduino` (13dbf78), leak-free (this PR's commits only), pushed (`/pr-stack-rebase` single mode)
+  - [x] Verification executed — result recorded: `//arduino/...` 13/13, arduino_stm32 6/6, arduino_esp32 8/8, arduino_esp32_2x 4/4, arduino_esp8266 5/5, arduino_lora 5/5 (each example's output base expunged after its run); buildifier not installed on this machine — skipped, stated
   - [ ] `docs/features/arduino.md` — STM32duino
   - [ ] `docs/changesets/2026-11-28-arduino-n7-arduino-stm32duino.md` — write the history entry
 
@@ -180,7 +181,7 @@ Findings for green, from `#cortexm` n1's red: the target is **not** `freestandin
 ## Decisions & Trade-offs
 
 - **Same chip as `#cortexm` n1** (F411), so the native and Arduino examples compare directly.
-- **QEMU:** resolved during green, without weakening the test. The board's weak `SystemClock_Config` (the variant's HSE-BYPASS + PLL config waits on RCC ready flags QEMU's F405 machine has no model for) is overridden in the sketch with a no-op: the firmware stays on the reset clock (HSI 16 MHz), the same approach `examples/stm32_cube` (#24) takes, and the USART prescalers read RCC's reset state identically on both emulators and on hardware. One ELF for both emulators; `sketch_qemu_uart_test` runs and passes (1.5 s).
+- **QEMU:** resolved during green, without weakening the test. The board's weak `SystemClock_Config` (the variant's HSE-BYPASS + PLL config waits on RCC ready flags QEMU's F405 machine has no model for) is overridden with a no-op **in the QEMU test's binary only** (`sketch_qemu_sketch`/`sketch_qemu_elf`, `src/qemu_clock_override.cpp`): the QEMU firmware stays on the reset clock (HSI 16 MHz), the same approach `examples/stm32_cube` (#24) takes. The shipped sketch (`src/main.cpp`) and the Renode test — whose stm32f412 machine models the STM32F4 RCC — build without the override and run the board's real clock config (Renode re-verified after the split: the sketch's UART line comes up on the PLL'd clock). On both emulators and on hardware the USART prescalers read RCC's state and `Serial.begin` computes its divider from it, so the line is the same everywhere. The ELF/vector/symbol tests run on the shipped `:sketch_elf`.
 - **The sketch is wired imagelessly** (a `cc_binary` + `cc_target_binary`, the expansion `arduino_project` itself makes for `_elf`) instead of through the macro: the macro's `arduino_firmware` assembles esptool images only (`chip` esp32/esp8266, image assembly needing the ESP bootloader/partition inputs at analysis), and `bazel test //...` analyzes every target of the package. Upload is out of this PR's scope. Recorded as `docs/todo/2026-11-28-arduino-project-esp-image-only.md` (Future enhancement) — the example goes back to a single `arduino_project` call when `arduino/firmware.bzl` grows a non-ESP chip mode.
 - **The ArduinoCore-API is pinned** (`@arduino_api`, commit `bce6000` — the submodule commit STM32duino 3.1.0 points at): the release tarball ships `cores/arduino/api` as an empty submodule dir, and the core's sources include the API headers (`api/Common.h`). board_gen maps its include directories to that label (`--tool cores/arduino/api=@arduino_api//:api`), like the CMSIS tool packages (`--tool CMSIS-6.3.0=…`, `--tool CMSIS_DSP-1.17.0=…`).
 - **The xPack gcc 15.2.1**, not the 14.2.1 the STM32duino index names: one compiler for the whole repo; the core and sketch build and link with it (if a future core does not build with 15, pin the index's xPack 14.2.1 — consented as part of the request).
