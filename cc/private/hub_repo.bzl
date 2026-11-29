@@ -30,7 +30,10 @@ tag model of the `cc` extension:
   (its `target_compatible_with`), `config_setting`s on the
   `@bazel_cc_hermetic//cc:toolchain` string flag (one for the empty value,
   one per target, combined per target into a `selects.config_setting_group`
-  of `match_any`), and a `targets.bzl` exporting the known target names.
+  of `match_any`), and a `targets.bzl` exporting the known target names;
+- per-target `objcopy_<target>` aliases: the host's `cc_tool` for the
+  objcopy role, selected by the exec constraints of the host, for the rules
+  that run the target toolchain's own objcopy (the arduino image formats).
 
 The static C++ runtime is the family's business: the zig family links its
 libc++ statically by itself, and the clang and gcc families render their
@@ -40,7 +43,7 @@ All targets are emitted in sorted order so the generated file is stable.
 """
 
 load("//cc/private:families.bzl", "FAMILIES", "family_needs_prefix")
-load("//cc/private:hosts.bzl", "HOST_EXEC_COMPATIBLE_WITH", "host_repo_suffix")
+load("//cc/private:hosts.bzl", "HOSTS", "HOST_EXEC_COMPATIBLE_WITH", "host_repo_suffix")
 
 visibility(["//cc:__subpackages__"])
 
@@ -544,12 +547,71 @@ def _toolchain_selection_lines(targets):
         ])
     return lines
 
+def _host_selection_lines():
+    """Renders the `config_setting` per host key of the hub.
+
+    The `objcopy_<target>` aliases select the tool of the host the build
+    runs on: a `config_setting` per host key carries the host's exec
+    constraints, and the alias's `select` matches the target platform of
+    the configuration the alias is resolved in — the host configuration
+    the image rules run their actions in. The empty host key (an archive
+    variant for any host) matches everything, so it becomes the select's
+    `//conditions:default` in the alias, not a `config_setting` of its own.
+    """
+    lines = []
+    for host in HOSTS:
+        lines.append("config_setting(")
+        lines.append("    name = \"host_%s\"," % host.replace("-", "_"))
+        lines.append("    constraint_values = %s," % _labels(HOST_EXEC_COMPATIBLE_WITH[host]))
+        lines.append(")")
+        lines.append("")
+    return lines
+
+def _objcopy_alias_lines(targets, compilers, hosts_of):
+    """Renders the per-target `objcopy_<target>` alias of the hub.
+
+    A rule that runs the target toolchain's own objcopy (the arduino image
+    formats) cannot spell the `cc_tool`'s label at load time: it names the
+    host of the compiler's archive (`tool_<owner>_<host>_objcopy`, the
+    owner being the target for a prefixed family, the compiler otherwise).
+    Each target whose family's tool table carries an `objcopy` role gets an
+    alias that selects the right host's tool by the exec constraints. A
+    family without the role (zig) gets no alias: its consumer fails with a
+    clear message instead of a missing label.
+    """
+    lines = []
+    for tname in sorted(targets.keys()):
+        t = targets[tname]
+        fam = FAMILIES[t.compiler_family]
+        if "objcopy" not in fam.tools:
+            continue
+        owner = tname if family_needs_prefix(fam) else t.compiler
+        conditions = {}
+        for host in hosts_of[compilers[t.compiler].archive]:
+            if not host:
+                # The any-host variant matches every host: the select's default.
+                conditions["//conditions:default"] = ":tool_%s_%s_objcopy" % (owner, host_repo_suffix(host))
+            else:
+                conditions[":host_%s" % host.replace("-", "_")] = ":tool_%s_%s_objcopy" % (owner, host_repo_suffix(host))
+        lines.append("alias(")
+        lines.append("    name = \"objcopy_%s\"," % tname)
+        lines.append("    actual = select({")
+        for condition in sorted(conditions.keys()):
+            lines.append("        \"%s\": \"%s\"," % (condition, conditions[condition]))
+        lines.append("    }),")
+        lines.append(")")
+        lines.append("")
+    return lines
+
 def hub_targets_file(targets):
     """Renders the `targets.bzl` file of the `@cc_toolchains` hub repository.
 
     Exposes the known `cc.target` names so consumers (and the
     `cc_target_binary`/`cc_target_test` wrappers) can validate a `target`
-    name without building anything.
+    name without building anything, plus the compiler family of each target
+    and the families whose tool table carries an `objcopy` role (rendered
+    from the family tables, so the two cannot drift) — the `arduino_project`
+    image formats read both.
 
     Args:
       targets: target name -> struct with the target tag attributes.
@@ -564,6 +626,21 @@ def hub_targets_file(targets):
     ]
     for name in sorted(targets.keys()):
         lines.append("    \"%s\"," % name)
+    lines.append("]")
+    lines.append("")
+    lines.append("# The compiler family of each target: the family decides which tool")
+    lines.append("# roles the target's toolchain serves.")
+    lines.append("TARGET_FAMILIES = {")
+    for name in sorted(targets.keys()):
+        lines.append("    \"%s\": \"%s\"," % (name, targets[name].compiler_family))
+    lines.append("}")
+    lines.append("")
+    lines.append("# The families whose tool table carries an `objcopy` role. Rendered from")
+    lines.append("# the family tables, so it cannot drift from them.")
+    lines.append("FAMILIES_WITH_OBJCOPY = [")
+    for family_name in sorted(FAMILIES.keys()):
+        if "objcopy" in FAMILIES[family_name].tools:
+            lines.append("    \"%s\"," % family_name)
     lines.append("]")
     return "\n".join(lines) + "\n"
 
@@ -637,6 +714,8 @@ def hub_build_file(archives, compilers, targets):
     # The toolchain-selection machinery: the per-target platforms and the
     # config settings on the //cc:toolchain flag.
     lines.extend(_toolchain_selection_lines(targets))
+    lines.extend(_host_selection_lines())
+    lines.extend(_objcopy_alias_lines(targets, compilers, hosts_of))
 
     # Per (compiler, host): the family's default args, the compiler's
     # `{archive_root}` env values, and — for a family that resolves its
