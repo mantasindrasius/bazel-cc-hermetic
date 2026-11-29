@@ -140,6 +140,8 @@ def _cc_archive_impl(rctx):
         stripPrefix = rctx.attr.strip_prefix,
         type = rctx.attr.type,
     )
+    if rctx.attr.keep:
+        fail("cc: archive keep = {} is not implemented yet (#36)".format(rctx.attr.keep))
 
     # Bazel materializes only files into action sandboxes, and the globs
     # below list files only: an archive directory that ships empty would
@@ -193,6 +195,10 @@ cc_archive = repository_rule(
             doc = "The sha256 the archive is pinned with.",
         ),
         "strip_prefix": attr.string(default = ""),
+        "keep": attr.string_list(
+            default = [],
+            doc = "Archive-relative path prefixes to keep; everything else is pruned. Empty keeps the whole archive.",
+        ),
         "type": attr.string(
             default = "",
             doc = "The archive type (`tar.xz`, `zip`, ...); empty means inferred from the URL.",

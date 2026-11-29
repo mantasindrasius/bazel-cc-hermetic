@@ -15,9 +15,9 @@
   - [x] Create/update PRD documentation
   - [x] Create changeset
   - [x] Build and baseline healthy (Step 7) — root `bazel build //...` passes on origin/main
-- [wf 2] ⬜ `/plan-red` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+- [wf 2] ✅ 2026-11-29 `/plan-red` Red — acceptance and failing tests, committed · commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: problem-named files removed after extraction; names case green
   - [ ] Milestone 2: `keep` attribute and pruning; keep case green; CI step added
