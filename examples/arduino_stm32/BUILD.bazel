@@ -1,6 +1,6 @@
+load("@bazel_cc_hermetic//arduino:defs.bzl", "arduino_project", "arduino_sketch")
 load("@bazel_cc_hermetic//cc:defs.bzl", "cc_target_binary")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
-load("@bazel_cc_hermetic//arduino:defs.bzl", "arduino_project", "arduino_sketch")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 CHECKS = "@bazel_cc_hermetic//tests/checks"
@@ -20,13 +20,13 @@ arduino_project(
     name = "sketch",
     srcs = ["src/main.cpp"],
     core = "@stm32duino//:core",
-    target = "stm32f411",
-    deps = ["@stm32duino//:SrcWrapper"],
     image_format = "bin",
+    target = "stm32f411",
     target_compatible_with = [
         "@platforms//cpu:armv7e-mf",
         "@platforms//os:none",
     ],
+    deps = ["@stm32duino//:SrcWrapper"],
 )
 
 # The flash image starts with the vector table: the initial stack pointer (in SRAM) and
@@ -55,16 +55,16 @@ cc_binary(
         "src/main.cpp",
         "src/qemu_clock_override.cpp",
     ],
-    deps = [
-        "@stm32duino//:core",
-        "@stm32duino//:SrcWrapper",
-    ],
     additional_linker_inputs = ["@stm32duino//:ld_scripts"],
+    tags = ["manual"],
     target_compatible_with = [
         "@platforms//cpu:armv7e-mf",
         "@platforms//os:none",
     ],
-    tags = ["manual"],
+    deps = [
+        "@stm32duino//:SrcWrapper",
+        "@stm32duino//:core",
+    ],
 )
 
 cc_target_binary(
@@ -285,19 +285,19 @@ arduino_sketch(
 cc_binary(
     name = "ino_qemu_sketch",
     srcs = [
-        ":ino_sketch",
         "src/qemu_clock_override.cpp",
-    ],
-    deps = [
-        "@stm32duino//:core",
-        "@stm32duino//:SrcWrapper",
+        ":ino_sketch",
     ],
     additional_linker_inputs = ["@stm32duino//:ld_scripts"],
+    tags = ["manual"],
     target_compatible_with = [
         "@platforms//cpu:armv7e-mf",
         "@platforms//os:none",
     ],
-    tags = ["manual"],
+    deps = [
+        "@stm32duino//:SrcWrapper",
+        "@stm32duino//:core",
+    ],
 )
 
 cc_target_binary(
@@ -339,11 +339,11 @@ arduino_project(
     core = "@stm32duino//:core",
     image_format = "none",
     target = "stm32f411",
-    deps = ["@stm32duino//:SrcWrapper"],
     target_compatible_with = [
         "@platforms//cpu:armv7e-mf",
         "@platforms//os:none",
     ],
+    deps = ["@stm32duino//:SrcWrapper"],
 )
 
 sh_test(

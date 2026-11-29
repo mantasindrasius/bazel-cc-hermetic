@@ -24,8 +24,8 @@
   - [x] Acceptance: `bazel test //arduino/...` — 15/15
   - [x] Acceptance: `tests/run_examples.sh arduino_stm32` — `ino_qemu_uart_test` and `sketch_ino_elf_machine_test` pass, existing tests unchanged (9/9)
   - [x] `tests/run_examples.sh arduino_esp32_2x` still green (`arduino_project`'s ESP path) — 4/4
-- [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
-  - [ ] Verification executed — result recorded
+- [wf 4] ⏳ 2026-11-29 `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
+  - [x] Verification executed — result recorded: buildifier on the changed .bzl/BUILD files clean; `bazel --nohome_rc build //...` ok; `bazel --nohome_rc test //arduino/...` 15/15; `tests/run_examples.sh arduino_stm32` 9/9 (incl. `ino_qemu_uart_test`, `sketch_ino_elf_machine_test`); `tests/run_examples.sh arduino_esp32_2x` 4/4
   - [ ] `docs/features/arduino.md` — `.ino` sketches: `arduino_sketch`, `.ino` in `arduino_project.srcs`, the conversion rules and their limits
   - [ ] PR body says `Closes #13`
   - [ ] `docs/changesets/2026-11-29-issue-sweep-n3-ino-sketches.md` — write the history entry
@@ -198,3 +198,20 @@ Out: `.pde` files; preprocessing of non-`.ino` sources; library auto-detection f
 ## References
 
 - Issue #13; arduino-cli sketch preprocessing (`arduino/builder/preprocess`, ctags prototypes)
+
+## Validation Results
+
+### Change Validation (/validate-changes)
+
+**Last Run**: 2026-11-29 (via /validate-changes)
+**Status**: ✅ Passed
+
+**Summary**:
+- Stack branch: yes — `/pr-stack-rebase` ran (already current, leak-free: `origin/pr-2-issue-sweep..HEAD` is this PR's 5 commits only), published
+- Files changed: 14, all in the changeset's Affected Files list; no deletions; inherited `TODO(pr-2)` stub untouched
+- Test impact: `//arduino/sketch:sketch_test`, the new `examples/arduino_stm32` targets, the `arduino_project` ESP path — all green (see Verification)
+- Risk assessment: Low
+
+**Critical Issues**: none
+
+**Recommendations**: none open — one Minor fixed at wrap (a leftover thinking artifact in a comment in `arduino/sketch/sketch.go`)

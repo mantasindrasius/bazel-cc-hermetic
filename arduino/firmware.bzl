@@ -11,8 +11,8 @@ Re-exported from //arduino:defs.bzl with:
 
 load("@cc_toolchains//:targets.bzl", "FAMILIES_WITH_OBJCOPY", "TARGET_FAMILIES")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
-load("//cc:defs.bzl", "cc_target_binary")
 load("//arduino:sketch.bzl", "arduino_sketch")
+load("//cc:defs.bzl", "cc_target_binary")
 
 CHIPS = ["esp32", "esp8266"]
 
@@ -66,12 +66,17 @@ def _elf2image(ctx, esptool, chip, elf, outputs):
     """
     if chip == "esp32":
         args = [
-            "--chip", chip,
+            "--chip",
+            chip,
             "elf2image",
-            "--flash-mode", ctx.attr.flash_mode,
-            "--flash-freq", ctx.attr.flash_freq,
-            "--flash-size", ctx.attr.flash_size,
-            "--output", outputs[0].path,
+            "--flash-mode",
+            ctx.attr.flash_mode,
+            "--flash-freq",
+            ctx.attr.flash_freq,
+            "--flash-size",
+            ctx.attr.flash_size,
+            "--output",
+            outputs[0].path,
             elf.path,
         ]
         ctx.actions.run(
@@ -86,18 +91,27 @@ def _elf2image(ctx, esptool, chip, elf, outputs):
     prefix = outputs[0].dirname + "/" + ctx.label.name + "_elf2image"
     command = "\"$1\" --chip \"$2\" \"$3\" --flash-mode \"$4\" --flash-freq \"$5\" --flash-size \"$6\" --output \"$7\" \"$8\"\n"
     command += "for f in \"$7\"0x*.bin; do\n  case \"$f\" in\n"
+
     # esptool names the outputs after the flash offsets they carry: the RAM
     # segments' image is the 0x00000 output, the IROM data the one at the
     # sketch's load offset.
     command += "    *0x00000.bin) mv \"$f\" \"$9\" ;;\n"
     command += "    *) mv \"$f\" \"${10}\" ;;\n"
     command += "  esac\ndone\n"
+
     # run_shell's arguments land as $0, $1, ... — $0 is a placeholder, so the
     # esptool path comes first and the plain values follow, in the order the
     # command's $-references read them.
-    args = [esptool.path, chip, "elf2image",
-            ctx.attr.flash_mode, ctx.attr.flash_freq, ctx.attr.flash_size,
-            prefix, elf.path] + [output.path for output in outputs]
+    args = [
+        esptool.path,
+        chip,
+        "elf2image",
+        ctx.attr.flash_mode,
+        ctx.attr.flash_freq,
+        ctx.attr.flash_size,
+        prefix,
+        elf.path,
+    ] + [output.path for output in outputs]
     ctx.actions.run_shell(
         inputs = [elf],
         outputs = outputs,
@@ -446,6 +460,7 @@ def arduino_project(
     visibility = kwargs.pop("visibility", None)
     if ld_scripts == None:
         ld_scripts = [_core_ld_scripts(core)]
+
     # .ino sources are not C++ the compiler can take: they go through arduino_sketch, which
     # merges them the way the Arduino builder does (main file first, prototypes, #line). The
     # sketch's main file is `<name>.ino` when the srcs carry it, else the rule's default (the

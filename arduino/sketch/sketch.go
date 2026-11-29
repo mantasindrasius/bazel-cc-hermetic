@@ -110,8 +110,8 @@ func Merge(files []File, main string) ([]byte, error) {
 			word := clean[i:j]
 			k := skipSpace(clean, j)
 			// A name followed by `(` at file scope is a function head. Whether it defines a
-			// function is decided after its parameter list: a `}`... no, a `{` there opens the
-			// body; anything else (a `;`, an initializer's continuation) is not a definition.
+			// function is decided after its parameter list: a `{` there opens the body;
+			// anything else (a `;`, an initializer's continuation) is not a definition.
 			if k < len(clean) && clean[k] == '(' && parenDepth == 0 && braceDepth == 0 {
 				if close := matchParen(clean, k); close >= 0 {
 					params := clean[k+1 : close]
