@@ -1,0 +1,42 @@
+# `#forcebuild` in a comment on a draft PR starts the build checks that drafts skip.
+#
+# A run triggered by issue_comment runs main's workflow at main's commit, so its checks would not
+# attach to the PR. This workflow instead dispatches each build workflow on the PR's head branch:
+# a workflow_dispatch run attaches its check runs to the head commit, so they show on the PR.
+# Only the owner, members and collaborators can trigger it, and only for branches of this repo.
+
+name: Force build
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  actions: write
+  pull-requests: read
+
+jobs:
+  dispatch:
+    name: force build
+    if: >-
+      github.event.issue.pull_request &&
+      contains(github.event.comment.body, '#forcebuild') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch the build workflows on the PR's head branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+        run: |
+          head_repo=$(gh pr view "$PR" --repo "$REPO" --json headRepositoryOwner,headRepository --jq '.headRepositoryOwner.login + "/" + .headRepository.name')
+          if [ "$head_repo" != "$REPO" ]; then
+            echo "PR #$PR comes from $head_repo; #forcebuild only dispatches branches of $REPO." >&2
+            exit 1
+          fi
+          ref=$(gh pr view "$PR" --repo "$REPO" --json headRefName --jq .headRefName)
+          for wf in ci.yml ci-macos.yml cross-host.yml multi-toolchain.yml; do
+            gh workflow run "$wf" --repo "$REPO" --ref "$ref"
+            echo "dispatched $wf on $ref"
+          done

@@ -8,6 +8,9 @@ on:
   push:
     branches: [main]
   pull_request:
+    # Draft PRs run no build checks; `#forcebuild` in a PR comment starts them (forcebuild.yml).
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,6 +22,7 @@ concurrency:
 jobs:
   extension-errors:
     name: extension errors
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,8 +48,42 @@ jobs:
       - name: Extension error tests
         run: tests/extension_errors_test.sh
 
+  root:
+    name: root (build + test)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Bazelisk
+        run: |
+          if ! command -v bazel >/dev/null 2>&1; then
+            curl -fsSL -o /tmp/bazelisk \
+              https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-linux-amd64
+            echo "37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1  /tmp/bazelisk" | sha256sum -c -
+            install -m 0755 /tmp/bazelisk /usr/local/bin/bazel
+          fi
+          bazel --version
+
+      - name: Cache the Bazel repository cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/bazel/_bazel_runner/cache/repos
+          key: bazel-repos-${{ runner.os }}-root-${{ hashFiles('MODULE.bazel.lock') }}
+          restore-keys: |
+            bazel-repos-${{ runner.os }}-root-
+
+      # The root module's own tests (//arduino/... — board_gen, arduino_library, parttool, ota —
+      # and the cc/ analysis tests). Every example runs in its own job below.
+      - name: Build
+        run: bazel build //...
+
+      - name: Test
+        run: bazel test //... --test_output=errors
+
   discover:
     name: discover examples
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     outputs:
       examples: ${{ steps.discover.outputs.examples }}
