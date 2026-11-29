@@ -59,6 +59,13 @@ cc.target(
     compiler = "arm_gcc",
     # The core's own flags come from platform.txt through the generated core.BUILD (board_gen).
     copts = CORTEX_M4F,
+    # This darwin-arm64 xpack gcc 15.2.1 does not declare the C string functions in
+    # global scope from <string.h> in C++ mode, so the ArduinoCore-API headers that use
+    # strlen/memcpy in inline members without including <cstring> (Print.h, CanMsg.h)
+    # fail every C++ compile that includes them on the macOS hosts — the compiler's own
+    # hint names <cstring>. Preinclude it for every C++ compile under this target; the
+    # Linux toolchain of the same release compiles the headers unchanged with it.
+    cxxopts = ["-include", "cstring"],
     # Not freestanding: that renders -nostdlib, but the startup needs gcc's crti/crtn and the
     # archive's own newlib-nano (nano/nosys specs). Nothing comes from the host.
     freestanding = False,
