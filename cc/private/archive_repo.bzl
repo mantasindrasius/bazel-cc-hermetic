@@ -32,6 +32,7 @@ def _write_launcher(rctx, script, binary, subcommand, env, preamble):
     if not envlines:
         envlines = "\n"
     body = _LAUNCHER_TEMPLATE.replace("@@PREAMBLE@@", preamble).replace("@@ENVLINES@@", envlines)
+
     # The preamble may reference the binary and subcommand too, so the binary
     # and subcommand markers are replaced last, over the composed script.
     body = body.replace("@@BINARY@@", binary).replace("@@SUBCOMMAND@@", subcommand)
@@ -102,6 +103,59 @@ def _keep_prefixes(keep):
         prefixes = [kept for kept in prefixes if not kept.startswith(path + "/")]
         prefixes.append(path)
     return prefixes
+
+# The characters that make a `keep` entry a glob rather than a path prefix.
+# `keep` prunes by literal prefix, so an entry holding one of these would
+# match nothing and silently prune the whole archive (issue #46).
+_KEEP_GLOB_CHARS = ("*", "?", "[")
+
+def _plain_prefix_of(entry):
+    """The plain prefix a glob-like `keep` entry suggests, or "" when there is none.
+
+    Everything up to the first segment holding a glob character, its
+    trailing `/` removed — `include/**` suggests `include`.
+    """
+    kept = []
+    for part in entry.split("/"):
+        for ch in _KEEP_GLOB_CHARS:
+            if ch in part:
+                return "/".join(kept)
+        kept.append(part)
+    return "/".join(kept)
+
+def _validate_keep(rctx, keep, prefixes, paths):
+    """Rejects `keep` entries that can never do what they ask, before anything is pruned.
+
+    An entry holding a glob character is a pattern, not a path prefix; a
+    normalized prefix that matches no path of the extracted archive keeps
+    nothing. Both fail the fetch instead of silently pruning the archive.
+    """
+    existing = {}
+    for path in paths:
+        parts = path.split("/")
+        for i in range(len(parts) - 1):
+            existing["/".join(parts[:i + 1])] = True
+        existing[path] = True
+    for entry in keep:
+        for ch in _KEEP_GLOB_CHARS:
+            if ch in entry:
+                prefix = _plain_prefix_of(entry)
+                if prefix:
+                    fail("cc: archive '{name}': keep entry '{entry}' is a glob; keep takes path prefixes — use '{prefix}'".format(
+                        name = rctx.name,
+                        entry = entry,
+                        prefix = prefix,
+                    ))
+                fail("cc: archive '{name}': keep entry '{entry}' is a glob; keep takes path prefixes".format(
+                    name = rctx.name,
+                    entry = entry,
+                ))
+    for prefix in prefixes:
+        if prefix not in existing:
+            fail("cc: archive '{name}': keep prefix '{prefix}' matches nothing in the archive".format(
+                name = rctx.name,
+                prefix = prefix,
+            ))
 
 def _kept(path, prefixes):
     """Whether `path` is inside a keep prefix, or an ancestor of one.
@@ -212,8 +266,13 @@ def _cc_archive_impl(rctx):
     # Prune to `keep` and remove the unnameable files before anything below
     # reads the tree: the empty directories kept alive next are only those
     # of the kept subtrees, and the globs of the generated BUILD never see
-    # a name they could not carry.
-    unwanted = _unwanted_paths(_tree_paths(rctx), _keep_prefixes(rctx.attr.keep))
+    # a name they could not carry. A `keep` entry that is a glob or a
+    # prefix matching nothing is rejected before any deletion, so a wrong
+    # `keep` fails the fetch instead of emptying the archive (issue #46).
+    tree_paths = _tree_paths(rctx)
+    prefixes = _keep_prefixes(rctx.attr.keep)
+    _validate_keep(rctx, rctx.attr.keep, prefixes, tree_paths)
+    unwanted = _unwanted_paths(tree_paths, prefixes)
     if unwanted:
         _delete(rctx, unwanted)
 

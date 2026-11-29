@@ -17,10 +17,10 @@
 - [wf 2] ✅ 2026-11-29 `/plan-pr-stack` Red — reproduction test, committed · 2 red (`keep_glob`, `keep_unmatched`: the repository loads) — commit 2
   - [x] Reproduction written and failing because of the defect
   - [x] Reproduction committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — fix until the reproduction passes ·
-  - [ ] Milestone 1: `_cc_archive_impl` validates `keep` (glob characters; prefixes that match nothing) before pruning
-  - [ ] Acceptance: `tests/archive_repo_test.sh` — cases `names`, `keep`, `keep_glob`, `keep_unmatched` all `ok`
-  - [ ] Acceptance: `tests/extension_errors_test.sh` and `bazel test //...` still green
+- [wf 3] ✅ 2026-11-29 `/green #glm` Green — fix until the reproduction passes · 2/2 green @ commit 3
+  - [x] Milestone 1: `_cc_archive_impl` validates `keep` (glob characters; prefixes that match nothing) before pruning
+  - [x] Acceptance: `tests/archive_repo_test.sh` — cases `names`, `keep`, `keep_glob`, `keep_unmatched` all `ok`
+  - [x] Acceptance: `tests/extension_errors_test.sh` and `bazel test //...` still green
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — § *File names with glob characters, and pruning an archive (`keep`)*: the two failures
@@ -71,12 +71,12 @@ Real dependency edges, as opposed to the branch line:
 
 Cross-check of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on `main` @ `af5580e`:
 
-| Record | Verdict |
-|---|---|
-| `docs/todo/2026-11-29-macos-host-sysroot-recipe.md` | not related — n2 |
-| `docs/todo/2026-11-29-boardgen-bundled-library-hpp-headers.md` | not related |
-| `docs/code-issues/` | empty |
-| `docs/deferred-answers/*` (Awaiting review / supervisor) | not related — none touches `archive_repo.bzl` |
+| Record | Verdict | Outcome |
+|---|---|---|
+| `docs/todo/2026-11-29-macos-host-sysroot-recipe.md` | not related — n2 | ➖ **Unchanged** — record untouched; n2's scope |
+| `docs/todo/2026-11-29-boardgen-bundled-library-hpp-headers.md` | not related | ➖ **Unchanged** — record untouched; nothing in this change touches it |
+| `docs/code-issues/` | empty | ➖ **Nothing to reconcile** — no records exist |
+| `docs/deferred-answers/*` (Awaiting review / supervisor) | not related — none touches `archive_repo.bzl` | ➖ **Unchanged** — records untouched |
 
 ## Affected Files and Docs
 
