@@ -174,6 +174,37 @@ and produces registered toolchains for any number of target platforms.
   Renode UART test (`nrf52840` platform, `uart0` at `0x40002000`,
   Linux hosts only — QEMU has no nRF52 machine model) that passes when
   the printed line appears on `uart0`.
+- A Zephyr example: [`examples/nrf52_zephyr`](../../examples/nrf52_zephyr) —
+  Zephyr v4.4.2's `hello_world` on the nRF52840, built the exported way: a
+  `bazel run //:zephyr_gen` generator configures Zephyr once for
+  `nrf52840dk/nrf52840` with Zephyr's own CMake and ninja — every tool
+  pinned as an archive with a sha256 (CMake 3.31.12, ninja 1.13.2, a
+  python-build-standalone CPython 3.12.16 whose wheels are unpacked by a
+  `python_env` repository rule straight from a sha256-pinned lock file,
+  pip never runs) — and an exporter turns the compile commands, the ninja
+  link rules and the generated tree into a checked-in
+  `zephyr.generated.BUILD` + `generated/` (Kconfig `autoconf.h`,
+  `devicetree_generated.h`, the syscall headers, `offsets.h`, the linker
+  scripts), the same review-it-in pattern as the Arduino `board_gen`. The
+  export maps every machine path of the configuring build to a
+  repository-relative path or a bare include-resolved name, so no
+  `external/…` path or host path is checked in. An up-to-date test re-runs
+  the generator into a temporary directory and diffs against the checked-in
+  files. Zephyr's own CMake emits a preliminary link before its final one,
+  and the ISR table its `gen_isr_tables.py` writes carries the addresses of
+  the link it read — meaningless in another link of the same objects — so
+  the example links two-stage, like Zephyr's own build: `//:app_pre0`
+  links the export's preliminary script, a genrule runs Zephyr's own
+  `gen_isr_tables.py` with the pinned Python over that preliminary link,
+  and `//:app` links the final script with the regenerated table. The
+  kernel and the app compile with the export's flags against the xPack
+  arm-none-eabi gcc 15.2.1 of the other Cortex-M examples, and the
+  firmware prints `Hello World! nrf52840dk/nrf52840` on UARTE0 in Renode
+  (`nrf52840` platform, Linux hosts only — QEMU has no nRF52 machine
+  model). The generator's tools are Linux x86_64 only, and the two-stage
+  link makes even the app's build need the pinned Linux CPython, so the
+  example runs on Linux hosts; macOS is excluded in
+  `.github/workflows/ci-macos.yml` with the reason written there.
 - A conformance example: [`examples/conformance`](../../examples/conformance) —
   one test per aspect of the toolchain API (see
   [Conformance](#conformance) below), across two compilers and three
@@ -336,7 +367,9 @@ indifferent to stripping.
   runners (`macos-latest` — arm64 — and `macos-15-intel` — x86_64), minus
   `gcc`, `arduino_esp32`, `esp_idf`, `conformance`,
   `cross_host` and `multi_toolchain`, whose compiler archives are
-  Linux-x86_64-only. The `stm32_cube` example runs on macOS too (its gcc
+  Linux-x86_64-only, and `nrf52_zephyr`, whose generator tools are pinned
+  Linux-x86_64 archives and whose two-stage link runs that pinned Linux
+  CPython at build time. The `stm32_cube` example runs on macOS too (its gcc
   and QEMU archives have macOS variants); there its Renode UART test is
   skipped as incompatible — Renode publishes Linux builds only. The
   `nrf52_nrfx` example runs on macOS too (its gcc archives have macOS
@@ -501,6 +534,17 @@ register_toolchains("@cc_toolchains//:all")
   (`nrf52840`, Linux hosts only; QEMU has no nRF52 machine model). On a
   macOS host CI runs the ELF tests; the Renode test is skipped as
   incompatible.
+- ✅ **Completed**: the Zephyr example `examples/nrf52_zephyr/` builds and
+  all its tests pass (`tests/run_examples.sh nrf52_zephyr`): the
+  `bazel run //:zephyr_gen` generator configures Zephyr v4.4.2 for
+  `nrf52840dk/nrf52840` with pinned hermetic CMake, ninja and CPython and
+  exports `zephyr.generated.BUILD` + `generated/`, checked in and guarded
+  by an up-to-date test that re-runs the generator and diffs; the app is
+  an nRF52840 ELF (`e_machine` 40) with its vector table at `0x00000000`,
+  which prints `Hello World! nrf52840dk/nrf52840` on `uart0` in Renode
+  (`nrf52840`, Linux hosts only). The generator and the build are Linux
+  x86_64 only — the example is excluded from the macOS CI with the reason
+  written there.
 
 ### Hermeticity
 
