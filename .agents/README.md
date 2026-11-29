@@ -25,7 +25,10 @@ this directory.
 
 ## Notes
 
-- Write changes **here**, never in `.claude/` — a regular file in `.claude/skills` or
-  `.claude/commands` is drift.
+- The skills and commands are installed from https://github.com/mantasindrasius/skills
+  (`<skills checkout>/install .`; `.agents/skills.lock` records the version and the installed paths).
+  Change a shared skill in that repo and re-run the install — an edit here is overwritten by the next
+  install. A repo-only skill not listed in `skills.lock` stays here and is never touched.
+- Never write in `.claude/` — a regular file in `.claude/skills` or `.claude/commands` is drift.
 - Repo commands, docs layout and boundaries are in [`AGENTS.md`](../AGENTS.md). Skills and
   commands point there instead of restating them.
