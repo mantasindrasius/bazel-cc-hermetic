@@ -1,0 +1,1 @@
+cc: target 'linux_x86_64' sets gcc_install_dir but declares no sysroot

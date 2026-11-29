@@ -47,6 +47,21 @@ cc.archive(
     urls = ["https://commondatastorage.googleapis.com/chrome-linux-sysroot/f851add76bdae472fb6c94b4f920bc4a132d85ac607951391297f636af7e934e"],
 )
 
+# The crosstool-NG gcc 14 toolchain that examples/gcc pins (tttapa/toolchains
+# 1.4.0, same URL and sha256 — no new upstream dependency), declared as the
+# whole toolchain tree: the tree around the glibc sysroot it carries names
+# the C++ runtime a static link needs — libstdc++.a in the sysroot's lib/,
+# the libstdc++ headers in <triple>/include/c++/14.4.0 and the gcc install
+# (crt objects, libgcc) in lib/gcc/<triple>/<version>. The target names the
+# sysroot itself with `sysroot_dir` and the gcc install with
+# `gcc_install_dir`.
+cc.archive(
+    name = "gcc14_sysroot",
+    sha256 = "3707fbcc5dc1887ce7b817cbeb99cdb75d80dcc7c2e0d136b83629556fa4b44c",
+    strip_prefix = "x-tools/x86_64-bionic-linux-gnu",
+    urls = ["https://github.com/tttapa/toolchains/releases/download/1.4.0/x-tools-x86_64-bionic-linux-gnu-gcc14.tar.xz"],
+)
+
 cc.compiler(
     name = "clang",
     archive = "clang",
@@ -63,6 +78,36 @@ cc.target(
     target_compatible_with = [
         "@platforms//cpu:x86_64",
         "@platforms//os:linux",
+        "@@//:dynamic_cxx_runtime",
+    ],
+    triple = "x86_64-linux-gnu",
+)
+
+# The same compiler and platform with a static C++ runtime. Two clang
+# toolchains match linux x86_64, so the example-local //:cxx_runtime
+# constraint selects between them (the dynamic one is its default).
+#
+# The gcc 14 tree is a toolchain archive, not a bare sysroot: `sysroot_dir`
+# points `--sysroot` at the glibc sysroot it carries, `gcc_install_dir` at
+# the gcc install whose crt objects and libgcc the static link needs, and
+# the `sysroot_include_dirs` name the libstdc++ headers (the install dir's
+# parent) — all relative to the archive root.
+cc.target(
+    name = "linux_x86_64_static",
+    compiler = "clang",
+    static_cxx_runtime = True,
+    sysroot = "gcc14_sysroot",
+    sysroot_dir = "x86_64-bionic-linux-gnu/sysroot",
+    gcc_install_dir = "lib/gcc/x86_64-bionic-linux-gnu/14.4.0",
+    sysroot_include_dirs = [
+        "x86_64-bionic-linux-gnu/include/c++/14.4.0",
+        "x86_64-bionic-linux-gnu/include/c++/14.4.0/x86_64-bionic-linux-gnu",
+        "x86_64-bionic-linux-gnu/include/c++/14.4.0/backward",
+    ],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+        "@@//:static_cxx_runtime",
     ],
     triple = "x86_64-linux-gnu",
 )
