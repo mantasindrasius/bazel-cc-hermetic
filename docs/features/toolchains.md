@@ -40,8 +40,8 @@ and produces registered toolchains for any number of target platforms.
 - Declare compilers that point at an archive and a family, with per-role tool
   overrides and environment.
 - Declare targets (triple, constraints, flags, sysroot, sysroot-relative
-  include/library directories, freestanding, static C++ runtime) and get one
-  registered toolchain per `(target, host)`.
+  include/library/framework directories, freestanding, static C++ runtime)
+  and get one registered toolchain per `(target, host)`.
 - Toolchain selection is lazy per host: only the archive variant for the
   current host downloads.
 - Build a target's binary for another platform in the same build with
@@ -418,6 +418,35 @@ cc.target(
 The resulting binary names no `libstdc++.so` in its dynamic section and
 runs with no host runtime present (`//:static_cxx_runtime_test`).
 
+### Darwin framework directories from a sysroot
+
+A macOS SDK used as a target's `sysroot` keeps its frameworks at
+`System/Library/Frameworks/<Name>.framework/Headers`, and `--sysroot` stops
+the driver from searching the host's framework paths, so
+`#include <CoreFoundation/CFTimeZone.h>` fails even though the framework sits
+inside the sysroot archive. `sysroot_framework_dirs` names framework
+directories relative to the sysroot archive's root: each entry becomes
+`-iframework <dir>` on compile actions (a system framework search path, the
+framework counterpart of `-isystem`) and `-F <dir>` on link actions, so
+framework includes resolve the native way — no symlinks invented in the
+archive. Like the other sysroot-relative directory attributes, setting it
+without `sysroot` fails at module resolution.
+
+```starlark
+cc.target(
+    name = "macos_aarch64",
+    compiler = "zig",
+    sysroot = "sdk",
+    sysroot_framework_dirs = ["System/Library/Frameworks"],
+    target_compatible_with = ["@platforms//cpu:aarch64", "@platforms//os:macos"],
+    triple = "aarch64-macos",
+)
+```
+
+The other half of the macOS-SDK recipe — the library search path
+(`usr/lib`) and a verified end-to-end recipe on a macOS host — is still
+open work (recorded as a TODO record).
+
 ### File names with glob characters, and pruning an archive (`keep`)
 
 An archive repository exports its files through `glob()` patterns in a
@@ -579,8 +608,8 @@ The full API reference with examples lives in [`README.md`](../../README.md)
   `{prefix}` placeholder, formatted with the target's `tool_prefix`.
 - `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts,
   cxxopts, linkopts, include_dirs, lib_dirs, sysroot_include_dirs,
-  sysroot_lib_dirs, sysroot_dir, gcc_install_dir, freestanding,
-  static_cxx_runtime, tool_prefix)` — one
+  sysroot_lib_dirs, sysroot_framework_dirs, sysroot_dir, gcc_install_dir,
+  freestanding, static_cxx_runtime, tool_prefix)` — one
   toolchain per `(target, host of
   its compiler)`; `tool_prefix` names the tools of a prefixed family
   (`gcc`) inside the archive — empty means the target's triple.

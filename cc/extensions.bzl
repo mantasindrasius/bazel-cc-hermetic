@@ -64,6 +64,10 @@ _target = tag_class(
             default = [],
             doc = "Library directories relative to the root of the target's `sysroot` archive (`-L`). `lib_dirs` stays relative to the compiler archive.",
         ),
+        "sysroot_framework_dirs": attr.string_list(
+            default = [],
+            doc = "Framework directories relative to the root of the target's `sysroot` archive (a macOS SDK's `System/Library/Frameworks`): `-iframework` on compile actions, so `#include <Name/header.h>` resolves to `<Name>.framework/Headers/header.h`, and `-F` on link actions.",
+        ),
         "sysroot_dir": attr.string(
             default = "",
             doc = "The directory relative to the root of the target's `sysroot` archive that is passed to every action as `--sysroot`; empty means the archive root itself. Set it when the sysroot archive is a whole toolchain tree that carries the glibc sysroot as a subdirectory (a crosstool-NG gcc archive), so the archive can also name the C++ runtime around the sysroot (`gcc_install_dir`, `sysroot_include_dirs`, `sysroot_lib_dirs`).",
@@ -163,10 +167,10 @@ def _collect_targets(modules, archives, compilers):
                 ))
             else:
                 tool_prefix = ""
-            if (tag.sysroot_include_dirs or tag.sysroot_lib_dirs) and not tag.sysroot:
+            if (tag.sysroot_include_dirs or tag.sysroot_lib_dirs or tag.sysroot_framework_dirs) and not tag.sysroot:
                 dirs = [
                     a
-                    for a in ("sysroot_include_dirs", "sysroot_lib_dirs")
+                    for a in ("sysroot_include_dirs", "sysroot_lib_dirs", "sysroot_framework_dirs")
                     if getattr(tag, a)
                 ]
                 fail("cc: target '{}' sets {} but declares no sysroot".format(
@@ -203,6 +207,7 @@ def _collect_targets(modules, archives, compilers):
                 lib_dirs = tag.lib_dirs,
                 sysroot_include_dirs = tag.sysroot_include_dirs,
                 sysroot_lib_dirs = tag.sysroot_lib_dirs,
+                sysroot_framework_dirs = tag.sysroot_framework_dirs,
                 freestanding = tag.freestanding,
                 static_cxx_runtime = tag.static_cxx_runtime,
                 tool_prefix = tool_prefix,
