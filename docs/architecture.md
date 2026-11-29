@@ -133,8 +133,9 @@ rule-based API, all targets in sorted order for a stable generated file:
   tool table carries an `objcopy` role: the alias `select`s the family's
   `cc_tool` for that role on the host the build runs on (an any-host
   archive variant becomes the select's default), so a rule that runs the
-  target toolchain's own objcopy (the Arduino image formats) names
-  `@cc_toolchains//:objcopy_<target>` without spelling the
+  target toolchain's own objcopy (rules outside this module, e.g. the
+  image formats of [`bazel_arduino_framework`](https://github.com/mantasindrasius/bazel-arduino-framework))
+  names `@cc_toolchains//:objcopy_<target>` without spelling the
   host- and prefix-dependent tool label. A family without the role (zig)
   gets no alias — its consumer fails with a message that names the family;
 - a `targets.bzl` exporting the known `cc.target` names, which
@@ -287,21 +288,19 @@ superseded runs (a `ci-<PR-or-ref>` concurrency group with
 checksum-verified — only when the runner has no `bazel`, and caches only the
 Bazel repository cache (the archives are what is expensive to re-download).
 
-`.github/workflows/ci-macos.yml` runs the examples on macOS hosts in **three checks**, because
+`.github/workflows/ci-macos.yml` runs the examples on macOS hosts in **two checks**, because
 macOS runners are few and queue (one check per example per runner was 20 macOS jobs per PR):
 
-- **`examples (macos-latest)`** — every non-Arduino example whose archives exist on macOS, on arm64.
+- **`examples (macos-latest)`** — every example whose archives exist on macOS, on arm64.
 - **`examples (macos-15-intel)`** — the same examples on x86_64.
-- **`examples (arduino, macos-latest)`** — every `examples/arduino_*` workspace on arm64; the x86_64
-  macOS host is proven by the check above.
 
 Each check runs its examples one after another with `tests/run_examples.sh <name>`, runs
 `bazel clean --expunge` after each to free the runner's disk, and fails listing every example that
 failed (with one `::error` annotation per example). The Linux-only examples are skipped by name:
-`gcc`, `arduino_esp32`, `esp_idf`, `conformance`, `cross_host`, `multi_toolchain` (their compiler
+`gcc`, `esp_idf`, `conformance`, `cross_host`, `multi_toolchain` (their compiler
 archives have no macOS variant) and `nrf52_zephyr` (its build runs a Linux x86_64 CPython). Inside
 an example, targets whose toolchain has no macOS variant are skipped as incompatible by their
-`target_compatible_with`. A new example joins its group's check with no workflow edit.
+`target_compatible_with`. A new example joins the check with no workflow edit.
 
 It carries the same least-privilege permissions and
 `ci-macos-<PR-or-ref>` cancel-in-progress concurrency group, and caches the

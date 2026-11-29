@@ -20,10 +20,10 @@ Assistant guidance (skills, commands) lives in [`.agents/`](.agents/README.md).
 **The PR's tests** — what a step runs locally — are scoped:
 
 - the root-module targets in the packages the change touched (`bazel test //cc/...`,
- `tests/extension_errors_test.sh` for `cc/` extension changes), and
+  `tests/extension_errors_test.sh` for `cc/` extension changes), and
 - the example workspaces the change touched (`tests/run_examples.sh <example>`), and
 - when the change edits shared code (`cc/`), the **one or two examples that exercise the
- changed path most directly**, named in the step's summary with the reason.
+  changed path most directly**, named in the step's summary with the reason.
 
 **The full suite is CI's job.** Every example on Linux and macOS and the root module run on every ready PR
 (`.github/workflows/ci.yml`, `ci-macos.yml`); the PR's checks are the gate. Never run

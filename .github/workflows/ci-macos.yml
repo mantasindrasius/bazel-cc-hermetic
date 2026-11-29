@@ -1,4 +1,4 @@
-# The example workspaces on macOS hosts, in THREE checks: macOS runners are few and queue, and one
+# The example workspaces on macOS hosts, in TWO checks: macOS runners are few and queue, and one
 # check per example per runner was 20 macOS jobs per PR. Each check runs its examples one after
 # another, with `bazel clean --expunge` after each (macOS runners have little disk), and fails
 # listing every example that failed:
@@ -40,10 +40,8 @@ jobs:
         include:
           - check: examples (macos-latest)
             runner: macos-latest
-            group: general
           - check: examples (macos-15-intel)
             runner: macos-15-intel
-            group: general
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,12 +50,11 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/Library/Caches/bazel/_bazel_runner/cache/repos
-          key: bazel-repos-${{ matrix.runner }}-${{ matrix.group }}-${{ hashFiles('examples/*/MODULE.bazel') }}
-          restore-keys: bazel-repos-${{ matrix.runner }}-${{ matrix.group }}-
+          key: bazel-repos-${{ matrix.runner }}-${{ hashFiles('examples/*/MODULE.bazel') }}
+          restore-keys: bazel-repos-${{ matrix.runner }}-
 
       - name: Run the examples
         env:
-          GROUP: ${{ matrix.group }}
           RUNNER: ${{ matrix.runner }}
         run: |
           # Linux-only: their compiler archives have no macOS variant (gcc, esp_idf,
@@ -68,9 +65,6 @@ jobs:
           for dir in examples/*/; do
             name=$(basename "$dir")
             case "$linux_only" in *" $name "*) continue ;; esac
-            case "$name" in
-              *) [ "$GROUP" = general ] || continue ;;
-            esac
             echo "::group::$name"
             if tests/run_examples.sh "$name"; then
               echo "$name: passed"
