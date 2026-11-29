@@ -137,6 +137,8 @@ def _collect_targets(modules, archives, compilers):
         for tag in mod.tags.target:
             if tag.name in targets:
                 fail("cc: target '{}' is declared twice".format(tag.name))
+            if tag.name == "any":
+                fail("cc: target 'any' would collide with the hub's default target constraint value '@cc_toolchains//:target_any'; name it differently")
             if tag.compiler not in compilers:
                 fail("cc: target '{}' references unknown compiler '{}'; declared compilers: {}".format(
                     tag.name,

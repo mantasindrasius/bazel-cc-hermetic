@@ -107,14 +107,27 @@ rule-based API, all targets in sorted order for a stable generated file:
 - one `cc_toolchain` + `toolchain()` per `(target, host)`, with
   `exec_compatible_with` from the host table and `target_compatible_with`
   from the target;
-- the per-target selection machinery: a `platform()` named after each
-  `cc.target` (its `target_compatible_with`), a `config_setting` on the
-  `@bazel_cc_hermetic//cc:toolchain` string flag for the empty value (the
-  default) and one per target, each target's two settings combined into a
+- the per-target selection machinery: a `constraint_setting` `target` with a
+  `constraint_value` per `cc.target` (`target_<name>`, plus the
+  `default_constraint_value` `target_any` for platforms that name no
+  target), a `platform()` named after each `cc.target` (its
+  `target_compatible_with` plus its `target_<name>` value), a
+  `config_setting` on the `@bazel_cc_hermetic//cc:toolchain` string flag for
+  the empty value, one per target, and one per target on the target's
+  constraint value; each target's three settings are combined into a
   `selects.config_setting_group` of `match_any`, and every generated
-  `toolchain()` carrying its target's group as its `target_settings` — so
-  a named target excludes every other toolchain, and the empty flag keeps
-  resolution exactly as before;
+  `toolchain()` carries its target's group as its `target_settings` — so
+  a named target excludes every other toolchain. The empty-flag clause
+  additionally requires `target_any`, so it matches only platforms that
+  name no target value at all: the default host platform and a custom
+  platform of only cpu/os keep matching every toolchain of their platform,
+  while a platform that carries a `target_<name>` value matches only that
+  target's toolchains. The discrimination rides in `target_settings`, not
+  in a hard `target_<name>` on the toolchains' `target_compatible_with` —
+  a hard constraint could never match `@platforms//host`, which carries
+  only cpu/os, and every plain host build would fail. A `cc.target` named
+  `any` is rejected at module resolution: it would collide with the
+  setting's `target_any` default value;
 - a `config_setting` per host key (the host table's exec constraints), and
   a per-target `objcopy_<target>` alias for every target whose family's
   tool table carries an `objcopy` role: the alias `select`s the family's

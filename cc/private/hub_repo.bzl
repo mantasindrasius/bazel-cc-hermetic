@@ -26,11 +26,16 @@ tag model of the `cc` extension:
 - a `cc_toolchain` and a `toolchain()` per (target, host), with
   `exec_compatible_with` from the host and `target_compatible_with` from the
   target;
-- per-target selection machinery: a `platform()` named after each `cc.target`
-  (its `target_compatible_with`), `config_setting`s on the
-  `@bazel_cc_hermetic//cc:toolchain` string flag (one for the empty value,
-  one per target, combined per target into a `selects.config_setting_group`
-  of `match_any`), and a `targets.bzl` exporting the known target names;
+- per-target selection machinery: a `constraint_setting` `target` with a
+  `constraint_value` per `cc.target` (`target_<name>`, plus the
+  `default_constraint_value` `target_any` for platforms that name no
+  target), a `platform()` named after each `cc.target` (its
+  `target_compatible_with` and its `target_<name>` value),
+  `config_setting`s on the `@bazel_cc_hermetic//cc:toolchain` string flag
+  (one for the empty value — matched only by platforms that name no target
+  value — one per target, and one per target on the target's constraint
+  value, combined per target into a `selects.config_setting_group` of
+  `match_any`), and a `targets.bzl` exporting the known target names.
 - per-target `objcopy_<target>` aliases: the host's `cc_tool` for the
   objcopy role, selected by the exec constraints of the host, for the rules
   that run the target toolchain's own objcopy (the arduino image formats).
@@ -511,20 +516,51 @@ def _toolchain_selection_lines(targets):
     named target excludes every other toolchain — including ones that match
     the same platform.
 
-    Each target also gets a `platform()` of its own (its
-    `target_compatible_with`), so a consumer can transition to
-    `@cc_toolchains//:<target>` without declaring constraints of its own.
+    Each target also gets a constraint value of its own on the `target`
+    constraint setting (`@cc_toolchains//:target_<name>`). Its `platform()`
+    carries the value, and so does a `config_setting` per target that joins
+    the same `match_any` group: a build with `--platforms=<the target's
+    platform>` resolves that target's toolchains even though the flag is
+    empty — two targets with the same cpu and os (esp32 and esp8266) each
+    resolve their own. The group's flag-empty clause matches only a platform
+    that names no target value at all: the setting's
+    `default_constraint_value` (`target_any`) applies to every platform that
+    does not carry a `target_<name>` value (the default host platform, a
+    custom platform of only cpu/os), so plain builds and custom platforms
+    keep matching every toolchain of their platform, as before. A platform
+    that names a target value matches only that target's toolchains.
     """
     flag = "@bazel_cc_hermetic//cc:toolchain"
     lines = [
+        "constraint_setting(",
+        "    name = \"target\",",
+        "    default_constraint_value = \":target_any\",",
+        ")",
+        "",
+        "constraint_value(",
+        "    name = \"target_any\",",
+        "    constraint_setting = \":target\",",
+        ")",
+        "",
         "config_setting(",
         "    name = \"toolchain_unset\",",
         "    flag_values = {\"%s\": \"\"}," % flag,
+        "    constraint_values = [\":target_any\"],",
         ")",
         "",
     ]
     for tname in sorted(targets.keys()):
         lines.extend([
+            "constraint_value(",
+            "    name = \"target_%s\"," % tname,
+            "    constraint_setting = \":target\",",
+            ")",
+            "",
+            "config_setting(",
+            "    name = \"platform_target_%s\"," % tname,
+            "    constraint_values = [\":target_%s\"]," % tname,
+            ")",
+            "",
             "config_setting(",
             "    name = \"toolchain_named_%s\"," % tname,
             "    flag_values = {\"%s\": \"%s\"}," % (flag, tname),
@@ -535,12 +571,13 @@ def _toolchain_selection_lines(targets):
             "    match_any = [",
             "        \":toolchain_unset\",",
             "        \":toolchain_named_%s\"," % tname,
+            "        \":platform_target_%s\"," % tname,
             "    ],",
             ")",
             "",
             "platform(",
             "    name = \"%s\"," % tname,
-            "    constraint_values = %s," % _labels(targets[tname].target_compatible_with),
+            "    constraint_values = %s," % _labels(targets[tname].target_compatible_with + [":target_%s" % tname]),
             ")",
             "",
         ])

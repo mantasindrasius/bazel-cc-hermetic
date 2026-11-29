@@ -181,6 +181,38 @@ cc.target(
     triple = "xtensa-esp32-elf",
 )
 
+# A second xtensa target with the same cpu/os as esp32 (issue #34): the ESP8266's lx106 gcc, the
+# archive examples/arduino_esp8266 pins (same URL and sha256; linux-x86_64 only, like the rest of
+# this Linux-only example). Its platform @cc_toolchains//:esp8266 must resolve this toolchain, not
+# esp32's — //:esp8266_platform_test.
+cc.archive(
+    name = "xtensa_lx106_gcc",
+    host = "linux-x86_64",
+    sha256 = "0a8819d7e5753b77c395d4e5047ffa442945fe0d13073e8425b4c398b8315fa6",
+    strip_prefix = "xtensa-lx106-elf",
+    urls = ["https://github.com/earlephilhower/esp-quick-toolchain/releases/download/3.0.4-gcc10.3/x86_64-linux-gnu.xtensa-lx106-elf-1757bed.210717.tar.gz"],
+)
+
+cc.compiler(
+    name = "xtensa_lx106_gcc",
+    archive = "xtensa_lx106_gcc",
+    family = "gcc",
+)
+
+cc.target(
+    name = "esp8266",
+    compiler = "xtensa_lx106_gcc",
+    copts = ["-mlongcalls"],
+    freestanding = True,
+    static_cxx_runtime = False,
+    target_compatible_with = [
+        "@platforms//cpu:xtensa",
+        "@platforms//os:none",
+    ],
+    tool_prefix = "xtensa-lx106-elf-",
+    triple = "xtensa-lx106-elf",
+)
+
 use_repo(cc, "cc_archive_wasi_sysroot_any", "cc_toolchains")
 
 register_toolchains("@cc_toolchains//:all")

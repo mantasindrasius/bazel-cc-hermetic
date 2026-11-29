@@ -3,6 +3,7 @@ load("@bazel_cc_hermetic//cc:defs.bzl", "cc_target_binary", "cc_target_test")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load(":tests/cc_toolchain_probe.bzl", "cc_toolchain_probe")
 load(":tests/unknown_target_test.bzl", "unknown_target_test")
 
 CHECKS = "@bazel_cc_hermetic//tests/checks"
@@ -215,4 +216,36 @@ sh_test(
         "0x10000",
     ],
     data = [":shared_esp32"],
+)
+
+# Two cc.targets with the same cpu/os (esp32 and esp8266: cpu:xtensa, os:none) — issue #34. Each
+# hub platform must resolve its own target's toolchain: esp32 was the first match for both.
+cc_toolchain_probe(
+    name = "esp32_platform_probe",
+    platform = "@cc_toolchains//:esp32",
+)
+
+cc_toolchain_probe(
+    name = "esp8266_platform_probe",
+    platform = "@cc_toolchains//:esp8266",
+)
+
+sh_test(
+    name = "esp32_platform_test",
+    srcs = ["tests/toolchain_path.sh"],
+    args = [
+        "$(rootpath :esp32_platform_probe)",
+        "xtensa-esp32-elf",
+    ],
+    data = [":esp32_platform_probe"],
+)
+
+sh_test(
+    name = "esp8266_platform_test",
+    srcs = ["tests/toolchain_path.sh"],
+    args = [
+        "$(rootpath :esp8266_platform_probe)",
+        "xtensa-lx106-elf",
+    ],
+    data = [":esp8266_platform_probe"],
 )
