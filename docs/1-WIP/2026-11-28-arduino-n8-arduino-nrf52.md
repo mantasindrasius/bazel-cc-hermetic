@@ -84,13 +84,13 @@ Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or a
 
 Cross-check (`/add-to-pr-stack` Step 2b) of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on `pr-6-arduino`, plus the records the lower #arduino nodes added on their branches:
 
-| Record | Verdict |
-|---|---|
-| `docs/todo/2026-11-28-{clang-static-cxx-runtime-untested,macos-x86-64-hosts-untested,wasi-sysroot-cxx-include-anchor}.md` | not related — `cc/` (#bzlmod n11–n13) |
-| `docs/deferred-answers/2026-11-28-arduino-n2-generated-core-build-format.md` (on `pr-2-arduino`) | **relevant, settled**: generated cores declare their ld scripts directly and wrap the archive libraries in the recipe's link group — this node's `core.BUILD` is `board_gen` output and inherits that shape; the STM32duino and Adafruit recipes also use `-Wl,--start-group … --end-group` |
-| `docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md` | **relevant, settled**: a relocated gcc 15 takes `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}` |
-| `docs/deferred-answers/2026-11-28-which-compiler-fixture-opt.md` (on `pr-1-arduino`) | not related — the multi_toolchain fixture |
-| other `docs/deferred-answers/*` | not related |
+| Record | Verdict | Outcome |
+|---|---|---|
+| `docs/todo/2026-11-28-{clang-static-cxx-runtime-untested,macos-x86-64-hosts-untested,wasi-sysroot-cxx-include-anchor}.md` | not related — `cc/` (#bzlmod n11–n13) | ➖ **Unchanged** — the change touches no `cc/` surface; records untouched |
+| `docs/deferred-answers/2026-11-28-arduino-n2-generated-core-build-format.md` (on `pr-2-arduino`) | **relevant, settled**: generated cores declare their ld scripts directly and wrap the archive libraries in the recipe's link group — this node's `core.BUILD` is `board_gen` output and inherits that shape; the STM32duino and Adafruit recipes also use `-Wl,--start-group … --end-group` | ➖ **Unchanged** — the settled shape applied: the generated `core.BUILD` (Green row) declares the ld scripts directly and wraps the group; the record stays (it is history) |
+| `docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md` | **relevant, settled**: a relocated gcc 15 takes `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}` | ➖ **Unchanged** — applied in this example's MODULE (the `arm_gcc` compiler's env, red commit); record stays |
+| `docs/deferred-answers/2026-11-28-which-compiler-fixture-opt.md` (on `pr-1-arduino`) | not related — the multi_toolchain fixture | ➖ **Unchanged** — record untouched |
+| other `docs/deferred-answers/*` | not related | ➖ **Unchanged** — records untouched; two new ones opened by this Green row: `2026-11-28-arduino-n8-sketch-symbols-unmangled.md`, `2026-11-28-arduino-n8-nrfcrypto-pinned-only.md` |
 
 The Cortex-M toolchain and emulator pattern are planned in the `#cortexm` stack (#24–#26): this node copies the xPack gcc / QEMU / Renode pins and the UART runner from `examples/stm32_cube` (#24) rather than depending on it. No restructure prerequisite.
 

@@ -1,4 +1,5 @@
-load("@bazel_cc_hermetic//arduino:defs.bzl", "arduino_project")
+load("@bazel_cc_hermetic//cc:defs.bzl", "cc_target_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 CHECKS = "@bazel_cc_hermetic//tests/checks"
@@ -9,11 +10,29 @@ SOFTDEVICE_HEX = "@adafruit_nrf52//:bootloader/feather_nrf52840_express/feather_
 
 exports_files(["core.BUILD"])
 
-# The sketch on the generated Adafruit nRF52 core (n3's arduino_project: :sketch, :sketch_elf, …).
-arduino_project(
-    name = "sketch",
+# The sketch on the generated Adafruit nRF52 core: the imageless wiring arduino_project
+# expands to for its _elf target (cc_binary + cc_target_binary). This board has no ESP
+# flash image — the macro's arduino_firmware assembles esptool images for esp32/esp8266
+# only, and the nRF52 image path (nrfutil DFU) is out of this PR's scope — so the sketch
+# keeps the two targets the tests exercise and skips the image, upload and OTA targets
+# the macro would also create.
+cc_binary(
+    name = "sketch_sketch",
     srcs = ["src/main.cpp"],
-    core = "@adafruit_nrf52//:core",
+    deps = ["@adafruit_nrf52//:core"],
+    # The core's linkopts pass the linker scripts with $(execpath); a dep's linkopts
+    # cannot add link inputs, so the binary declares them.
+    additional_linker_inputs = ["@adafruit_nrf52//:ld_scripts"],
+    target_compatible_with = [
+        "@platforms//cpu:armv7e-mf",
+        "@platforms//os:none",
+    ],
+    tags = ["manual"],
+)
+
+cc_target_binary(
+    name = "sketch_elf",
+    binary = ":sketch_sketch",
     target = "nrf52840",
 )
 
