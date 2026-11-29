@@ -110,8 +110,10 @@ Targeted runs, per `AGENTS.md` § Toolchain:
 
 - **Format**: `buildifier` on the files the change touched.
 - **Build**: `bazel build //...`
-- **The PR's tests**: `bazel test` on the touched targets, and `tests/run_examples.sh <example>` for
-  each example the change touched. A change under `cc/` runs `tests/run_examples.sh` (all examples).
+- **The PR's tests** (`AGENTS.md` § Toolchain — scoped): `bazel test` on the touched packages,
+  `tests/run_examples.sh <example>` for each example the change touched, and for shared code
+  (`cc/`, `arduino/`) the one or two examples that exercise the changed path. Never the full suite:
+  every example and the root module run in CI, and the PR's checks are the gate.
 
 Name the selection in the summary. When a fix here changed code, re-run `/validate-changes` — on a
 stack branch it rebases again (verify-and-publish when current). A leak, unplanned deletion or new

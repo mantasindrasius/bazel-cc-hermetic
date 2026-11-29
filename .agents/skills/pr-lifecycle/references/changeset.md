@@ -468,8 +468,8 @@ test never fails, so describing it as "fails before, passes after" makes the sec
 ### Testing Strategy
 
 **The PR's tests** (`AGENTS.md` § Toolchain): the `bazel test` targets and example workspaces
-(`tests/run_examples.sh <example>`) the change touches. A change to the shared rules under `cc/`
-also runs `tests/run_examples.sh`.
+(`tests/run_examples.sh <example>`) the change touches; for shared code (`cc/`, `arduino/`), also
+the one or two examples that exercise the changed path — name them here. The full suite runs in CI.
 
 **Test level:**
 - **Example workspace** when: the change alters what a real compiler archive builds or links

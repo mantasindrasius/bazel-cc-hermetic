@@ -104,10 +104,11 @@ Build and test what the diff touched (`AGENTS.md` § Toolchain):
 git diff "origin/$base...HEAD" --name-only
 bazel build //...
 bazel test <labels of the touched targets>
-tests/run_examples.sh <example>    # each example workspace the diff touches; no argument runs all
+tests/run_examples.sh <example>    # each example workspace the diff touches — never without an argument
 ```
 
-Run `tests/run_examples.sh` without an argument when the diff touches the shared rules under `cc/`.
+When the diff touches shared code (`cc/`, `arduino/`), add the one or two examples that exercise the
+changed path and name them in the report. The full suite runs in CI (`AGENTS.md` § Toolchain).
 Run `buildifier` on the changed `.bzl`/`BUILD` files only.
 
 Report per target: ✅ Pass · ⚠️ Warnings (changed code only) · ❌ Failed.

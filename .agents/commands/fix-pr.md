@@ -187,9 +187,8 @@ Classify each failure:
 | **Flaky / infra / known timeout** (a download that failed, a runner that died) | Report with evidence. When it blocks a green run, **halt ⛔** naming the check and the retrigger — never retrigger, cancel, or re-run a workflow unprompted |
 
 Reproduce a change-caused failure locally before fixing — run **the failing target itself**
-(`bazel test <target>`, or `tests/run_examples.sh <example>`), never the whole suite unless the
-change touches the shared rules under `cc/` (`AGENTS.md` § Toolchain) — fixing from log text alone is
-guessing.
+(`bazel test <target>`, or `tests/run_examples.sh <example>`), never the whole suite — CI runs it
+(`AGENTS.md` § Toolchain). Fixing from log text alone is guessing.
 
 ## Step 4: Triage **threads** — one verdict per discussion
 

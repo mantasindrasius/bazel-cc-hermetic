@@ -297,8 +297,8 @@ the only stack slice that lands. Achieve this by:
   **owned by the PR that will implement it**, and lives in that PR's branch first so successors
   inherit a compilable symbol.
 - **Trunk-merge safety, not just analysis.** Incomplete wiring in a later node is fine only when this
-  PR still leaves `bazel build //...` and the examples (`tests/run_examples.sh`) working when it is
-  the only slice that lands. A rule whose implementation is still a stub must not be wired into a
+  PR still leaves `bazel build //...` and every example working when it is the only slice that
+  lands — the PR's CI checks prove that; locally, run the scoped tests (`AGENTS.md` § Toolchain). A rule whose implementation is still a stub must not be wired into a
   registered toolchain or an example that is otherwise green.
 
 **2. Independently greenable (forwards / predecessors).** PRₖ's `/green` can complete *while* PR₁…PRₖ₋₁
