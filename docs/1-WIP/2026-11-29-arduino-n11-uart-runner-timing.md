@@ -8,12 +8,12 @@
 
 ## Workflow
 
-- [wf 1] ⏳ `/plan-pr-stack` Plan — changeset with a V3 `## Verification` and its before-state ·
+- [wf 1] ✅ 2026-11-29 `/plan-pr-stack` Plan — changeset with a V3 `## Verification` and its before-state · before-output recorded; `uart_run_test` red on the stub
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] State A, State B, Delta
   - [x] Milestones and Testing Plan
-  - [ ] Verification rung chosen and the V3 before-output recorded
+  - [x] Verification rung chosen and the V3 before-output recorded — V1; before: the four copies print `ok: <mode> printed: <line>` with no timing; `//tests/checks:uart_run_test` fails on the stub (`not implemented yet`); a probe runner with timing makes it pass
   - [x] Rows and their TODOs written
 - [wf 2] ⬜ `/green #glm` Implement — the recorded command produces the planned after-state ·
   - [ ] Milestone 1: shared `tests/checks/uart_run.sh` with timing and `UART_RUN_TIMEOUT`; `uart_run_test` green

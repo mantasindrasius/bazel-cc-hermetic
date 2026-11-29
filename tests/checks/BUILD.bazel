@@ -1,6 +1,17 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
 # Byte-level checks of produced binaries, shared by the example workspaces
 # (`@bazel_cc_hermetic//tests/checks:<name>.sh` as an sh_test `srcs`).
 exports_files(
     glob(["*.sh"]),
     visibility = ["//visibility:public"],
+)
+
+
+# The shared emulator UART runner, tested against a fake emulator (no qemu or Renode needed).
+sh_test(
+    name = "uart_run_test",
+    srcs = ["uart_run_test.sh"],
+    args = ["$(rootpath :uart_run.sh)"],
+    data = [":uart_run.sh"],
 )
