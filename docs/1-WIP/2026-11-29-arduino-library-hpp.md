@@ -15,9 +15,9 @@
   - ➖ PRD — bugfix kind, the fix is the user-visible change; the changeset carries it
   - [x] Create changeset
   - [x] Build and baseline healthy (Step 7) — root `bazel build //...` passes on origin/main
-- [wf 2] ⬜ `/plan-red` Red — reproduction test, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+- [wf 2] ✅ 2026-11-29 `/plan-red` Red — reproduction test, committed · commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — fix until the reproduction passes ·
   - [ ] Milestone 1: both layouts glob `.hh`, `.hpp`, `.inl`; `//arduino:arduino_library_test` green
   - [ ] Acceptance: layouts list .h/.hh/.hpp/.inl
