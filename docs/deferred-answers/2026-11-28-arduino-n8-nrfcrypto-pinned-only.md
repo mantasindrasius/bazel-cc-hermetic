@@ -4,8 +4,11 @@
 **Source:** `docs/1-WIP/2026-11-28-arduino-n8-arduino-nrf52.md` (PR #29, stack `#arduino` node 8/8)
 **Asked by:** `/green` row 3 — n8 implementer
 **Touches:** `examples/arduino_nrf52/MODULE.bazel` (the pin stays), `examples/arduino_nrf52/core.BUILD` (generated)
-**Status:** Awaiting supervisor
-**Decision:** leave `@adafruit_nrfcrypto` pinned-only — nothing in the core's build references it, and the mapping machinery has nothing to attach it to
+**Status:** Answered → b)
+
+## Supervisor review
+**Decision:** Answered → b). **Reviewed by:** /yolo-pr-stack orchestrator, 2026-11-29.
+Nothing this PR builds reaches Adafruit_nRFCrypto (only the BLE bundled libraries use it, and BLE is out of scope), so a `--submodule` mapping would emit nothing. Keep the pin and the recorded wiring condition; the first PR that builds a BLE sketch wires it with `--submodule`, as TinyUSB is wired here.
 
 ## Question
 

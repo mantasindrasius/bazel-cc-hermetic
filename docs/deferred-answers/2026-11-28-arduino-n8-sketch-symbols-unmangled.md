@@ -4,8 +4,11 @@
 **Source:** `docs/1-WIP/2026-11-28-arduino-n8-arduino-nrf52.md` (PR #29, stack `#arduino` node 8/8)
 **Asked by:** `/green` row 3 — n8 implementer
 **Touches:** `examples/arduino_nrf52/BUILD.bazel` (`sketch_elf_test` args)
-**Status:** Awaiting supervisor
-**Decision:** b) expect the C-linkage names (`setup`, `loop`) — the same decision the n7 implementer made for STM32duino, for the same reason in this core's own header
+**Status:** Answered → b)
+
+## Supervisor review
+**Decision:** Answered → b). **Reviewed by:** /yolo-pr-stack orchestrator, 2026-11-29.
+Verified against adafruit/Adafruit_nRF52_Arduino 1.7.0: `cores/nRF5/Arduino.h` opens `extern "C"{` at line 23 and closes it at line 44; `void setup( void ) ;` (line 35) and `void loop( void ) ;` (line 36) are inside it. Same case as ESP8266 and STM32duino (n5, n7 records): the assertion set is unchanged, not a weakening.
 
 ## Question
 
