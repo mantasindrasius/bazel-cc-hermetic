@@ -18,10 +18,10 @@
 - [wf 2] ✅ 2026-11-29 `/plan-red` Red — reproduction test, committed · commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — fix until the reproduction passes ·
-  - [ ] Milestone 1: both layouts glob `.hh`, `.hpp`, `.inl`; `//arduino:arduino_library_test` green
-  - [ ] Acceptance: layouts list .h/.hh/.hpp/.inl
-  - [ ] Acceptance: Hpp fixtures' headers are covered
+- [wf 3] ✅ 2026-11-29 `/green #glm` Green — fix until the reproduction passes ·
+  - [x] Milestone 1: both layouts glob `.hh`, `.hpp`, `.inl`; `//arduino:arduino_library_test` green
+  - [x] Acceptance: layouts list .h/.hh/.hpp/.inl
+  - [x] Acceptance: Hpp fixtures' headers are covered
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/arduino.md` — `arduino_library` header extensions
@@ -41,10 +41,10 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 Cross-check of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on `origin/main`:
 
-| Record | Verdict |
-|---|---|
-| `docs/todo/*`, `docs/code-issues/*` | not related — none touches `arduino/defs.bzl` |
-| `docs/deferred-answers/2026-11-28-arduino-library-allow-empty-glob.md` | related, not blocking — n4's empty-glob tolerance; this change keeps `allow_empty = True` |
+| Record | Verdict | Outcome |
+|---|---|---|
+| `docs/todo/*`, `docs/code-issues/*` | not related — none touches `arduino/defs.bzl` | ➖ **Unchanged** — none exists to touch; this change records its own follow-up in `docs/todo/` at wrap |
+| `docs/deferred-answers/2026-11-28-arduino-library-allow-empty-glob.md` | related, not blocking — n4's empty-glob tolerance; this change keeps `allow_empty = True` | ➖ **Unchanged** — all globs keep `allow_empty = True` (`arduino/defs.bzl:53-55`, `:59-60`); the record's decision is untouched |
 
 ## Affected Files and Docs
 
