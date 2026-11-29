@@ -79,8 +79,8 @@ jobs:
           restore-keys: |
             bazel-repos-${{ runner.os }}-root-
 
-      # The root module's own tests (//arduino/... — board_gen, arduino_library, parttool, ota —
-      # and the cc/ analysis tests). Every example runs in its own job below.
+      # The root module's own tests (the cc/ analysis tests). Every example
+      # runs in its own job below.
       - name: Build
         run: bazel build //...
 

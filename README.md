@@ -95,50 +95,17 @@ a linux x86_64 binary built with a prefixed gcc whose sysroot ships inside
 the compiler archive; [`examples/wasi`](examples/wasi) — C and C++ modules
 built for `wasm32-wasip1` with wasi-sdk (a clang-family compiler) against a
 separate wasi-sysroot, run by wasmtime in the tests;
-[`examples/arduino_esp32`](examples/arduino_esp32) — a full Arduino ESP32
-sketch built with the xtensa ESP32 gcc and linked with the Arduino core
-and the ESP-IDF SDK libraries and linker scripts into a complete Xtensa
-ELF, through `arduino_project` into a flashable image with `bazel run`
-serial-upload and OTA targets;
-[`examples/arduino_esp32_2x`](examples/arduino_esp32_2x) — the same shape
-on arduino-esp32 2.0.14: a generated core BUILD, a WiFi + PubSubClient
-sketch (a src-layout third-party library), and the core's ELF bootloader
-converted into the flashable image;
-[`examples/arduino_esp8266`](examples/arduino_esp8266) — the same shape on
-the ESP8266 core 3.0.2 with the xtensa-lx106 gcc: a generated core BUILD
-whose linker scripts the core's prelink hooks preprocess through
-`prelink_ld` targets, a WiFi + PubSubClient sketch, and the flashable image
-assembled with the core's `eboot` bootloader;
-[`examples/arduino_lora`](examples/arduino_lora) — an external library
-used from one pinned archive twice: RadioLib 8.0.0 wrapped with
-`arduino_library` and linked into an ESP32 + SX1276 sketch, and built as a
-plain `cc_library` for the host, where a `cc_test` runs its SX1276 driver
-against an emulated radio;
-[`examples/arduino_stm32`](examples/arduino_stm32) — the same generator on
-a non-ESP platform: the STM32duino 3.1.0 core for the Nucleo-F411RE
-generated from its recipe-driven `platform.txt` (the defines and include
-directories live in the compile recipe, the linker scripts and libraries in
-the combine recipe, the board part number in the `pnum` menu), the sketch
-as one `arduino_project` call (`image_format = "bin"`: the raw flash image
-the target's own objcopy writes) linked with the xPack ARM gcc, and the
-ELF run on USART2 in QEMU
-(`netduinoplus2`) and Renode (`stm32f412`);
-[`examples/arduino_nrf52`](examples/arduino_nrf52) — the same generator on
-the Adafruit nRF52 core 1.7.0 for the Feather nRF52840 Express: a generated
-core BUILD with the TinyUSB git submodule mapped onto its pinned label
-(`--submodule`, with the generated `:core_headers` view and the core's
-legacy-layout bundled libraries), the INCLUDE'd SoftDevice linker scripts in
-one flat `ld_dir` tree the link `-L`s, and the sketch — one `arduino_project`
-call (`image_format = "hex"`: the Intel HEX image the target's own objcopy
-writes) built with the xPack
-ARM gcc above the SoftDevice S140 (vectors at 0x26000) — printing on
-`Serial1` in Renode (`nrf52840`) with the bootloader+SoftDevice hex loaded
-first;
 [`examples/multi_toolchain`](examples/multi_toolchain) — zig, clang
 and wasi-sdk in one workspace, each binary naming its toolchain with
 `cc_target_binary`/`cc_target_test`, one `cc_library` built by three of
-them and shared with the workspace's ESP32 sketch through
-`arduino_project`.
+them, and two xtensa targets (`esp32`, `esp8266`) sharing one cpu/os pair
+(issue #34).
+
+Arduino users: the Arduino framework rules (`arduino_project`,
+`arduino_firmware`, `arduino_library`, the core generator `board_gen`, the
+image, upload and OTA rules) live in their own module,
+[`bazel_arduino_framework`](https://github.com/mantasindrasius/bazel-arduino-framework),
+built on this module's toolchains.
 
 ## The `cc` module extension
 
@@ -315,9 +282,10 @@ Bazel as `bazel --nohome_rc …`).
 
 - Feature: [`docs/features/toolchains.md`](docs/features/toolchains.md) —
   requirements and acceptance criteria for the toolchains capability
-- Feature: [`docs/features/arduino.md`](docs/features/arduino.md) —
-  the Arduino core generator (`board_gen`), `arduino_library`, and the
-  firmware rules (`arduino_firmware`, `arduino_project`, serial upload, OTA)
 - Architecture: [`docs/architecture.md`](docs/architecture.md) — how an
   archive becomes a registered toolchain
+- Arduino support: [`bazel_arduino_framework`](https://github.com/mantasindrasius/bazel-arduino-framework) —
+  the Arduino core generator (`board_gen`), `arduino_library`, and the
+  firmware rules (`arduino_firmware`, `arduino_project`, serial upload, OTA),
+  in their own module built on this one
 - History: [`docs/changelog/`](docs/changelog/) — one entry per wrapped PRD

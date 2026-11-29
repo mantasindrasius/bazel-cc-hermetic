@@ -12,7 +12,6 @@ bazel_dep(name = "rules_cc", version = "0.2.28")
 bazel_dep(name = "rules_shell", version = "0.10.0")
 
 cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
-
 cc.archive(
     name = "zig",
     host = "linux-x86_64",
@@ -20,7 +19,6 @@ cc.archive(
     strip_prefix = "zig-x86_64-linux-0.17.1",
     urls = ["https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz"],
 )
-
 cc.archive(
     name = "clang",
     host = "linux-x86_64",
@@ -28,7 +26,6 @@ cc.archive(
     type = "tar.xz",
     urls = ["https://commondatastorage.googleapis.com/chromium-browser-clang/Linux_x64/clang-llvmorg-24-init-17044-gc3223914-69.tar.xz"],
 )
-
 cc.archive(
     name = "debian_bullseye_arm64",
     sha256 = "278c36fe3a785d7f89fbe3f46956899a3bd49fe665f68dc667d6f626a951fcd6",
@@ -44,32 +41,27 @@ cc.archive(
     strip_prefix = "wasi-sdk-34.0-x86_64-linux",
     urls = ["https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-x86_64-linux.tar.gz"],
 )
-
 cc.archive(
     name = "wasi_sysroot",
     sha256 = "9d813544eeebe38b7b8f2244ed591de46b6db812c6dd1a257ff9f0d2a905a2be",
     strip_prefix = "wasi-sysroot-34.0",
     urls = ["https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sysroot-34.0.tar.gz"],
 )
-
 cc.compiler(
     name = "wasi_sdk",
     archive = "wasi_sdk",
     family = "clang",
 )
-
 cc.compiler(
     name = "zig",
     archive = "zig",
     family = "zig",
 )
-
 cc.compiler(
     name = "clang",
     archive = "clang",
     family = "clang",
 )
-
 cc.target(
     name = "linux_x86_64",
     compiler = "zig",
@@ -90,7 +82,6 @@ cc.target(
     ],
     triple = "aarch64-linux-gnu.2.28",
 )
-
 cc.target(
     name = "linux_aarch64_clang",
     compiler = "clang",
@@ -102,7 +93,6 @@ cc.target(
     ],
     triple = "aarch64-linux-gnu",
 )
-
 cc.target(
     name = "wasm32",
     compiler = "clang",
@@ -119,9 +109,9 @@ cc.target(
     name = "wasm32_wasip1",
     compiler = "wasi_sdk",
     cxxopts = ["-fno-exceptions"],
-    sysroot_include_dirs = ["include/wasm32-wasip1/noeh/c++/v1"],
     static_cxx_runtime = False,
     sysroot = "wasi_sysroot",
+    sysroot_include_dirs = ["include/wasm32-wasip1/noeh/c++/v1"],
     target_compatible_with = [
         "@platforms//cpu:wasm32",
         "@platforms//os:wasi",
@@ -129,7 +119,7 @@ cc.target(
     triple = "wasm32-wasip1",
 )
 
-# Arduino ESP32 (arduino-esp32 1.0.6 with its gcc 5.2.0), the same declaration as examples/arduino_esp32.
+# The ESP32 xtensa gcc (the gcc 5.2.0 the arduino-esp32 1.0.6 core ships).
 cc.archive(
     name = "xtensa_esp32_gcc",
     host = "linux-x86_64",
@@ -137,13 +127,11 @@ cc.archive(
     strip_prefix = "xtensa-esp32-elf",
     urls = ["https://github.com/espressif/arduino-esp32/releases/download/1.0.5-rc5/xtensa-esp32-elf-linux64-1.22.0-97-gc752ad5-5.2.0.tar.gz"],
 )
-
 cc.compiler(
     name = "xtensa_esp32_gcc",
     archive = "xtensa_esp32_gcc",
     family = "gcc",
 )
-
 cc.target(
     name = "esp32",
     compiler = "xtensa_esp32_gcc",
@@ -181,10 +169,9 @@ cc.target(
     triple = "xtensa-esp32-elf",
 )
 
-# A second xtensa target with the same cpu/os as esp32 (issue #34): the ESP8266's lx106 gcc, the
-# archive examples/arduino_esp8266 pins (same URL and sha256; linux-x86_64 only, like the rest of
-# this Linux-only example). Its platform @cc_toolchains//:esp8266 must resolve this toolchain, not
-# esp32's — //:esp8266_platform_test.
+# A second xtensa target with the same cpu/os as esp32 (issue #34): the ESP8266's lx106 gcc
+# (linux-x86_64 only, like the rest of this Linux-only example). Its platform
+# @cc_toolchains//:esp8266 must resolve this toolchain, not esp32's — //:esp8266_platform_test.
 cc.archive(
     name = "xtensa_lx106_gcc",
     host = "linux-x86_64",
@@ -192,13 +179,11 @@ cc.archive(
     strip_prefix = "xtensa-lx106-elf",
     urls = ["https://github.com/earlephilhower/esp-quick-toolchain/releases/download/3.0.4-gcc10.3/x86_64-linux-gnu.xtensa-lx106-elf-1757bed.210717.tar.gz"],
 )
-
 cc.compiler(
     name = "xtensa_lx106_gcc",
     archive = "xtensa_lx106_gcc",
     family = "gcc",
 )
-
 cc.target(
     name = "esp8266",
     compiler = "xtensa_lx106_gcc",
@@ -212,7 +197,6 @@ cc.target(
     tool_prefix = "xtensa-lx106-elf-",
     triple = "xtensa-lx106-elf",
 )
-
 use_repo(cc, "cc_archive_wasi_sysroot_any", "cc_toolchains")
 
 register_toolchains("@cc_toolchains//:all")
@@ -225,13 +209,4 @@ http_archive(
     sha256 = "a18020674fac4107f329bc9ed720ea9c88e4b30a61e8a527787bcce051123d32",
     strip_prefix = "wasmtime-v51.0.0-x86_64-linux",
     urls = ["https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.0/wasmtime-v51.0.0-x86_64-linux.tar.xz"],
-)
-
-# The arduino-esp32 1.0.6 core; esp32_core.BUILD is the one from examples/arduino_esp32.
-http_archive(
-    name = "esp32_core",
-    build_file = "//:esp32_core.BUILD",
-    sha256 = "982da9aaa181b6cb9c692dd4c9622b022ecc0d1e3aa0c5b70428ccc3c1b4556b",
-    strip_prefix = "esp32-1.0.6",
-    urls = ["https://github.com/espressif/arduino-esp32/releases/download/1.0.6/esp32-1.0.6.zip"],
 )

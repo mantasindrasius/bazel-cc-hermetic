@@ -38,7 +38,8 @@ tag model of the `cc` extension:
   `match_any`), and a `targets.bzl` exporting the known target names.
 - per-target `objcopy_<target>` aliases: the host's `cc_tool` for the
   objcopy role, selected by the exec constraints of the host, for the rules
-  that run the target toolchain's own objcopy (the arduino image formats).
+  that run the target toolchain's own objcopy (rules outside this module,
+  e.g. the image formats of `bazel_arduino_framework`).
 
 The static C++ runtime is the family's business: the zig family links its
 libc++ statically by itself, and the clang and gcc families render their
@@ -637,8 +638,9 @@ def _host_selection_lines():
 def _objcopy_alias_lines(targets, compilers, hosts_of):
     """Renders the per-target `objcopy_<target>` alias of the hub.
 
-    A rule that runs the target toolchain's own objcopy (the arduino image
-    formats) cannot spell the `cc_tool`'s label at load time: it names the
+    A rule that runs the target toolchain's own objcopy (rules outside this
+    module, e.g. the image formats of `bazel_arduino_framework`) cannot spell
+    the `cc_tool`'s label at load time: it names the
     host of the compiler's archive (`tool_<owner>_<host>_objcopy`, the
     owner being the target for a prefixed family, the compiler otherwise).
     Each target whose family's tool table carries an `objcopy` role gets an
@@ -677,8 +679,8 @@ def hub_targets_file(targets):
     `cc_target_binary`/`cc_target_test` wrappers) can validate a `target`
     name without building anything, plus the compiler family of each target
     and the families whose tool table carries an `objcopy` role (rendered
-    from the family tables, so the two cannot drift) — the `arduino_project`
-    image formats read both.
+    from the family tables, so the two cannot drift) — the image formats of
+    `bazel_arduino_framework`, outside this module, read both.
 
     Args:
       targets: target name -> struct with the target tag attributes.

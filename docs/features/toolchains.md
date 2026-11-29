@@ -83,20 +83,14 @@ and produces registered toolchains for any number of target platforms.
   `cxxopts = ["-fno-exceptions"]` (the noeh libc++ the driver links defines
   no `__cxa_throw`), and `static_cxx_runtime = False` (WASI ships only
   static libraries, so the family's `-static-libstdc++` is a no-op warning).
-- An Arduino ESP32 example: [`examples/arduino_esp32`](../../examples/arduino_esp32)
-  — a full sketch linked into a complete Xtensa ELF. The target uses the
-  gcc family with `tool_prefix = "xtensa-esp32-elf-"` on the xtensa ESP32
-  gcc 5.2.0 archive, `freestanding = True` and the constraints
-  `@platforms//cpu:xtensa` + `@platforms//os:none`; the Arduino core 1.0.6
-  is an `http_archive` whose `esp32_core.BUILD` wires the core from the
-  core's own `platform.txt`: the core sources and board variant as a
-  `cc_library` with the SDK include directories, defines and quoted defines,
-  the prebuilt ESP-IDF SDK libraries as `cc_import`s linked inside a
-  `--start-group`/`--end-group` group, and the linker scripts passed with
-  `-T` (the binary declares them as `additional_linker_inputs`, since a
-  dep's linkopts cannot add link inputs). `run_examples.modes` drops the
-  `--force_pic` mode (an ESP32 ELF is not a PIE) and never strips (`-g3`
-  keeps the plain source names in the ELF beside the mangled ones).
+- An Arduino ESP32 example — with the Arduino framework rules
+  (`arduino_project`, the core generator `board_gen`, the image, upload and
+  OTA rules) — lives in its own module,
+  [`bazel_arduino_framework`](https://github.com/mantasindrasius/bazel-arduino-framework),
+  which builds on this module's toolchains. Its xtensa targets use the
+  gcc family with `tool_prefix` on the xtensa gcc archives, `freestanding
+  = True` and the constraints `@platforms//cpu:xtensa` +
+  `@platforms//os:none`, the same shape the ESP-IDF example below uses.
 - An ESP-IDF example: [`examples/esp_idf`](../../examples/esp_idf) — a pure
   ESP-IDF app (`app_main`, a FreeRTOS task, `ESP_LOGI`) built with
   Espressif's current xtensa gcc and linked with Espressif's prebuilt
@@ -124,9 +118,9 @@ and produces registered toolchains for any number of target platforms.
   defines join the `copts` with backslash escapes), the include
   directories, defines and link flags from `flags/*`, the libraries, and
   the linker scripts — are generated from those files' content, the same
-  recipe `idf.py` would produce. As in the arduino_esp32 example, the
-  binary declares the linker scripts as `additional_linker_inputs` and
-  `run_examples.modes` drops the `--force_pic` mode.
+  recipe `idf.py` would produce. The binary declares the linker scripts as
+  `additional_linker_inputs`, and `run_examples.modes` drops the
+  `--force_pic` mode (an ESP32 ELF is not a PIE).
 - An STM32 example: [`examples/stm32_cube`](../../examples/stm32_cube) —
   an STM32F411 firmware built with the xPack arm-none-eabi gcc 15.2.1 (a
   `gcc`-family compiler with `tool_prefix = "arm-none-eabi-"` on the
@@ -191,7 +185,9 @@ and produces registered toolchains for any number of target platforms.
   link rules and the generated tree into a checked-in
   `zephyr.generated.BUILD` + `generated/` (Kconfig `autoconf.h`,
   `devicetree_generated.h`, the syscall headers, `offsets.h`, the linker
-  scripts), the same review-it-in pattern as the Arduino `board_gen`. The
+  scripts), the same review-it-in pattern
+  [`bazel_arduino_framework`](https://github.com/mantasindrasius/bazel-arduino-framework)'s
+  core generator uses. The
   export maps every machine path of the configuring build to a
   repository-relative path or a bare include-resolved name, so no
   `external/…` path or host path is checked in. An up-to-date test re-runs
@@ -248,7 +244,8 @@ FAIL: renode did not print '…' after 22 s (limit 20 s). UART output: …
 The limit is the `UART_RUN_TIMEOUT` environment variable, in seconds
 (default 20), so a slow host can raise it without editing a test. The
 runner's Renode mode can also load a hex image before the ELF (a sixth
-argument — the Arduino nRF52 examples load the softdevice this way). The
+argument — `bazel_arduino_framework`'s nRF52 examples load the softdevice
+this way). The
 runner itself is exercised by `//tests/checks:uart_run_test` against a
 fake emulator, no QEMU or Renode needed.
 
@@ -354,8 +351,9 @@ The hub also generates, per `cc.target`, an `objcopy_<target>` alias —
 **target's own toolchain** (the `cc_tool` the target's compiler family
 declares for the `objcopy` role), selected per host by the exec
 constraints of the host the build runs on. A rule that runs a
-target-architecture binary tool (the Arduino image formats: `objcopy -O
-binary`/`-O ihex` over an ARM ELF) names the alias instead of spelling the
+target-architecture binary tool (e.g. the flash-image formats of
+[`bazel_arduino_framework`](https://github.com/mantasindrasius/bazel-arduino-framework):
+`objcopy -O binary`/`-O ihex` over an ARM ELF) names the alias instead of spelling the
 host- and prefix-dependent `cc_tool` label, and never falls back to a host
 objcopy. A family without the role (zig strips through its own driver)
 generates no alias, so a consumer fails with a message that names the
@@ -560,7 +558,7 @@ indifferent to stripping.
   lists every example workspace and runs one
   `example (<name>, <runner>)` check per example on each of its two
   runners (`macos-latest` — arm64 — and `macos-15-intel` — x86_64), minus
-  `gcc`, `arduino_esp32`, `esp_idf`, `conformance`,
+  `gcc`, `esp_idf`, `conformance`,
   `cross_host` and `multi_toolchain`, whose compiler archives are
   Linux-x86_64-only, and `nrf52_zephyr`, whose generator tools are pinned
   Linux-x86_64 archives and whose two-stage link runs that pinned Linux
@@ -588,7 +586,8 @@ indifferent to stripping.
   incompatible on the host if some registered toolchain matches the host;
   without one, `bazel build //...` fails analysis with
   `No matching toolchains found` instead of skipping the library (see
-  [Generated cores and target compatibility](arduino.md#generated-cores-and-target-compatibility)).
+  [`bazel_arduino_framework`](https://github.com/mantasindrasius/bazel-arduino-framework)'s
+  documentation, Generated cores and target compatibility).
 
 ## API
 
@@ -689,14 +688,6 @@ register_toolchains("@cc_toolchains//:all")
   `macos-x86_64` compiler archives (zig 0.17.1, Chromium clang, wasi-sdk 34,
   each `sha256`-pinned) and `examples/wasi` selects its x86_64 macOS
   wasmtime runner through a `:macos_host_x86_64` `config_setting`.
-- ✅ **Completed**: the Arduino ESP32 example `examples/arduino_esp32/`
-  builds and all its tests pass (`tests/run_examples.sh arduino_esp32`):
-  a sketch (`setup`/`loop` over `Arduino.h`) compiled with the xtensa ESP32
-  gcc and linked with the Arduino core and the ESP-IDF SDK libraries and
-  linker scripts into a complete ELF whose `e_machine` is 94 (Xtensa),
-  whose `.symtab` defines `app_main`, `_Z5setupv` (setup) and `_Z4loopv`
-  (loop) — core and sketch linked together — and whose `e_entry` is
-  non-zero inside the ranges the linker scripts set.
 - ✅ **Completed**: the ESP-IDF example `examples/esp_idf/` builds and all
   its tests pass (`tests/run_examples.sh esp_idf`, in both `fastbuild`
   and `-c opt`): a pure ESP-IDF app (`app_main`, a FreeRTOS task,
@@ -715,7 +706,7 @@ register_toolchains("@cc_toolchains//:all")
   [Conformance](#conformance)), including the reproduction that a zig
   fastbuild binary keeps its symbol table (`//:keeps_symbol_table_test`).
 - ✅ **Completed**: the multi-toolchain example
-  `examples/multi_toolchain/` builds and all its 9 tests pass
+  `examples/multi_toolchain/` builds and all its tests pass
   (`tests/run_examples.sh multi_toolchain`): two toolchains match linux
   aarch64 and `cc_target_binary` picks each by target name (the binary
   names its compiler at compile time and is an aarch64 ELF), a
@@ -781,12 +772,12 @@ register_toolchains("@cc_toolchains//:all")
   `libstdc++.a` ship inside the compiler archive; the WASI example pins
   wasi-sdk 34 (`wasi-sdk-34.0-x86_64-linux.tar.gz`) and the matching
   wasi-sysroot 34 as a separate sysroot archive (any host), plus wasmtime
-  v51.0.0 as a test-only tool; the Arduino ESP32 example pins the xtensa
+  v51.0.0 as a test-only tool; the multi_toolchain example pins the xtensa
   ESP32 gcc 5.2.0
   (`xtensa-esp32-elf-linux64-1.22.0-97-gc752ad5-5.2.0.tar.gz`, tool prefix
-  `xtensa-esp32-elf-`) and the arduino-esp32 core 1.0.6
-  (`esp32-1.0.6.zip`), whose `esp32_core.BUILD` wires the core from its
-  `platform.txt`; the ESP-IDF example pins the xtensa gcc 14.4.0
+  `xtensa-esp32-elf-`) and the ESP8266 lx106 gcc, the same archives the
+  Arduino examples of [`bazel_arduino_framework`](https://github.com/mantasindrasius/bazel-arduino-framework)
+  pin; the ESP-IDF example pins the xtensa gcc 14.4.0
   (`xtensa-esp-elf-14.4.0_20261030-x86_64-linux-gnu.tar.gz`, tool prefix
   `xtensa-esp32-elf-`) and the prebuilt ESP-IDF 5 libraries for esp32
   (`esp32-libs-3.3.13.zip`, esp-idf v5.5.6), both from the arduino-esp32
