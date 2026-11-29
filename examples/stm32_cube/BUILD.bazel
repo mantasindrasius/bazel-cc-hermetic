@@ -158,7 +158,7 @@ alias(
 # QEMU has no STM32F411 machine; netduinoplus2 (STM32F405) has the same USART1 at 0x40011000.
 sh_test(
     name = "firmware_qemu_uart_test",
-    srcs = ["tests/uart_run.sh"],
+    srcs = [CHECKS + ":uart_run.sh"],
     args = [
         "qemu",
         "$(rootpath :qemu)",
@@ -183,7 +183,7 @@ sh_test(
 # Renode's stm32f412 platform (USART1 at 0x40011000, an STM32F4 RCC model). Linux hosts only.
 sh_test(
     name = "firmware_renode_uart_test",
-    srcs = ["tests/uart_run.sh"],
+    srcs = [CHECKS + ":uart_run.sh"],
     args = [
         "renode",
         "$(rootpath :renode)",

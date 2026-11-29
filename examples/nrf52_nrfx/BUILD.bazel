@@ -139,7 +139,7 @@ alias(
 # Renode's nrf52840 platform: uart0 at 0x40002000 (UARTE0). Linux hosts only.
 sh_test(
     name = "firmware_renode_uart_test",
-    srcs = ["tests/uart_run.sh"],
+    srcs = [CHECKS + ":uart_run.sh"],
     args = [
         "renode",
         "$(rootpath :renode)",
