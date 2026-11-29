@@ -9,8 +9,35 @@ runs the same conversion (//arduino/sketch/cmd/ino_to_cpp) and gives the `.cpp` 
 visibility("public")
 
 def _arduino_sketch_impl(ctx):
-    # TODO(pr-3): implement — run ino_to_cpp over srcs with the main file, output <name>.cpp.
-    fail("arduino_sketch: not implemented")
+    srcs = ctx.files.srcs
+    if not srcs:
+        fail("%s: srcs must name at least one .ino file" % ctx.label)
+    main = ctx.file.main
+    if main == None:
+        want = ctx.label.name + ".ino"
+        for src in srcs:
+            if src.basename == want:
+                main = src
+                break
+        if main == None:
+            main = srcs[0]
+    if main not in srcs:
+        fail("%s: main %s is not one of srcs" % (ctx.label, main.short_path))
+
+    out = ctx.actions.declare_file(ctx.label.name + ".cpp")
+    args = ctx.actions.args()
+    args.add("--main", main.path)
+    args.add("--out", out.path)
+    args.add_all([src.path for src in srcs])
+    ctx.actions.run(
+        inputs = srcs,
+        outputs = [out],
+        executable = ctx.executable._tool,
+        arguments = [args],
+        mnemonic = "InoToCpp",
+        progress_message = "ino_to_cpp: %s" % out.short_path,
+    )
+    return [DefaultInfo(files = depset([out]))]
 
 arduino_sketch = rule(
     implementation = _arduino_sketch_impl,

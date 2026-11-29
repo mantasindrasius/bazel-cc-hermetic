@@ -12,6 +12,7 @@ Re-exported from //arduino:defs.bzl with:
 load("@cc_toolchains//:targets.bzl", "FAMILIES_WITH_OBJCOPY", "TARGET_FAMILIES")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("//cc:defs.bzl", "cc_target_binary")
+load("//arduino:sketch.bzl", "arduino_sketch")
 
 CHIPS = ["esp32", "esp8266"]
 
@@ -439,16 +440,40 @@ def arduino_project(
     `_upload` or `_ota` targets), or `none` (only `_sketch` and `_elf`). `eboot` is the esp8266 bootloader (the core's
     bootloaders/eboot/eboot.elf), the esp32 rules ignore it.
     """
-    # TODO(pr-3): implement — route the .ino entries of srcs through arduino_sketch.
     if image_format not in ("esp", "bin", "hex", "none"):
         fail("arduino_project: unknown image_format %r; expected one of \"esp\", \"bin\", \"hex\", \"none\"" % image_format)
     tags = ["manual"] + list(kwargs.pop("tags", []))
     visibility = kwargs.pop("visibility", None)
     if ld_scripts == None:
         ld_scripts = [_core_ld_scripts(core)]
+    # .ino sources are not C++ the compiler can take: they go through arduino_sketch, which
+    # merges them the way the Arduino builder does (main file first, prototypes, #line). The
+    # sketch's main file is `<name>.ino` when the srcs carry it, else the rule's default (the
+    # first .ino).
+    sketch_srcs = []
+    ino_srcs = []
+    for src in srcs:
+        if src.endswith(".ino"):
+            ino_srcs.append(src)
+        else:
+            sketch_srcs.append(src)
+    if ino_srcs:
+        sketch_kwargs = {}
+        for src in ino_srcs:
+            if src.rsplit(":", 1)[-1].rsplit("/", 1)[-1] == name + ".ino":
+                sketch_kwargs["main"] = src
+                break
+        arduino_sketch(
+            name = name + "_ino",
+            srcs = ino_srcs,
+            tags = tags,
+            visibility = visibility,
+            **sketch_kwargs
+        )
+        sketch_srcs.append(":" + name + "_ino")
     cc_binary(
         name = name + "_sketch",
-        srcs = srcs,
+        srcs = sketch_srcs,
         deps = [core] + list(deps),
         copts = copts,
         additional_linker_inputs = ld_scripts,
