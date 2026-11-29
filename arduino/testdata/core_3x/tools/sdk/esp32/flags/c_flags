@@ -1,1 +1,0 @@
--mlongcalls -ffunction-sections -fdata-sections -std=gnu99

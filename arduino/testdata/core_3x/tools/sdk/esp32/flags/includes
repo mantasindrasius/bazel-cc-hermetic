@@ -1,1 +1,0 @@
--iwithprefixbefore esp_common/include -iwithprefixbefore freertos/include

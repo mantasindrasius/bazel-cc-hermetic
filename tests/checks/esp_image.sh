@@ -3,7 +3,8 @@
 #   chip:   esp32 | esp8266
 #   offset: where the image starts in <file> (decimal or 0x hex; default 0)
 #
-# Checks an Espressif application image as esptool writes it (esptool's bin_image format):
+# Checks an Espressif application image (the bin_image format the Espressif
+# flash tooling writes):
 #   byte 0      magic 0xE9
 #   byte 1      segment count (1..16)
 #   byte 2      SPI flash mode (0 qio, 1 qout, 2 dio, 3 dout)

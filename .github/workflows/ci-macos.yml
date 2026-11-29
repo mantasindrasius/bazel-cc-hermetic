@@ -2,11 +2,10 @@
 # check per example per runner was 20 macOS jobs per PR. Each check runs its examples one after
 # another, with `bazel clean --expunge` after each (macOS runners have little disk), and fails
 # listing every example that failed:
-#   examples (macos-latest)            the non-Arduino examples on arm64
+#   examples (macos-latest)            the examples on arm64
 #   examples (macos-15-intel)          the same examples on x86_64
-#   examples (arduino, macos-latest)   examples/arduino_* on arm64 (the x86_64 host is proven above)
 # Linux runs every example as its own check in ci.yml.
-# gcc, arduino_esp32, esp_idf, conformance, cross_host and multi_toolchain have Linux-only compiler
+# gcc, esp_idf, conformance, cross_host and multi_toolchain have Linux-only compiler
 # archives (all of their targets' toolchains are linux-x86_64 hosts) and are not run here.
 # nrf52_zephyr's build itself is Linux x86_64 only: linking the app regenerates the ISR table from
 # the preliminary link with the example's pinned Linux x86_64 CPython (the two-stage link of the
@@ -45,9 +44,6 @@ jobs:
           - check: examples (macos-15-intel)
             runner: macos-15-intel
             group: general
-          - check: examples (arduino, macos-latest)
-            runner: macos-latest
-            group: arduino
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,16 +60,15 @@ jobs:
           GROUP: ${{ matrix.group }}
           RUNNER: ${{ matrix.runner }}
         run: |
-          # Linux-only: their compiler archives have no macOS variant (gcc, arduino_esp32, esp_idf,
+          # Linux-only: their compiler archives have no macOS variant (gcc, esp_idf,
           # conformance, cross_host, multi_toolchain), or the build runs a Linux x86_64 CPython
           # (nrf52_zephyr's two-stage link).
-          linux_only=" gcc arduino_esp32 esp_idf conformance cross_host multi_toolchain nrf52_zephyr "
+          linux_only=" gcc esp_idf conformance cross_host multi_toolchain nrf52_zephyr "
           failed=""
           for dir in examples/*/; do
             name=$(basename "$dir")
             case "$linux_only" in *" $name "*) continue ;; esac
             case "$name" in
-              arduino_*) [ "$GROUP" = arduino ] || continue ;;
               *) [ "$GROUP" = general ] || continue ;;
             esac
             echo "::group::$name"
