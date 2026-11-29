@@ -609,7 +609,7 @@ func (c *core) compileFlags() (common, cxxOnly, cOnly []string, err error) {
 	}
 	inCpp := map[string]bool{}
 	for _, token := range cTokens {
-		if dropped(token) || includeFlag(token) {
+		if dropped(token) || includeFlag(token) || placeholderFlag(token) {
 			continue
 		}
 		if cppSet[token] {
@@ -620,12 +620,23 @@ func (c *core) compileFlags() (common, cxxOnly, cOnly []string, err error) {
 		}
 	}
 	for _, token := range cppTokens {
-		if dropped(token) || inCpp[token] || includeFlag(token) {
+		if dropped(token) || inCpp[token] || includeFlag(token) || placeholderFlag(token) {
 			continue
 		}
 		cxxOnly = append(cxxOnly, token)
 	}
 	return common, cxxOnly, cOnly, nil
+}
+
+// placeholderFlag is a token that still holds an unexpanded builder placeholder
+// ({build.path}/sketch/build.opt of the recipe-driven cores: the Arduino builder
+// writes the file when it runs the recipe). Nothing of it exists at generation
+// time, and the cc.target snippet must not carry a literal placeholder as a copt —
+// the flagTokens passthrough keeps such a token in the stream for the readers
+// that filter placeholders themselves (the recipe defines); the target snippet
+// drops it here.
+func placeholderFlag(flag string) bool {
+	return strings.ContainsRune(flag, '{')
 }
 
 func dropped(flag string) bool {
@@ -986,7 +997,7 @@ func (c *core) resolveIn(dirs []string, name string) string {
 // compiles with -D{build.sdk}=1 and the lwip menu's flags — and the C and C++
 // recipes pass the same board defines, so the C recipe's are the board's.
 func (c *core) recipeDefines(recipe string) ([]string, error) {
-	tokens, err := c.flagTokens(c.prop(recipe), 0)
+	tokens, err := c.flagTokens(c.prop(recipe), 0, false)
 	if err != nil {
 		return nil, err
 	}
@@ -1076,7 +1087,7 @@ func (c *core) prelinkSteps() ([]prelinkStep, error) {
 			// directory (the ESP8266 core copies {build.flash_ld} there to
 			// preprocess it in the next hook). The copy's source is the
 			// step's real input.
-			tokens := splitFlags(c.prop(key))
+			tokens := splitFlags(c.prop(key), false)
 			if len(tokens) < 2 {
 				return nil, fmt.Errorf("prelink hook %d: expected \"<cp> <source> <destination>\", got %s", i, strings.Join(tokens, " "))
 			}
@@ -1092,7 +1103,7 @@ func (c *core) prelinkSteps() ([]prelinkStep, error) {
 		case strings.Contains(raw, "{compiler."):
 			// The hook runs the toolchain's compiler: the preprocessing
 			// whose output the generated BUILD must produce.
-			step, err := c.parsePreprocessHook(i, splitFlags(c.prop(key)), copies)
+			step, err := c.parsePreprocessHook(i, splitFlags(c.prop(key), false), copies)
 			if err != nil {
 				return nil, err
 			}

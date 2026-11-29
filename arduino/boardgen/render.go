@@ -147,19 +147,24 @@ func (c *core) renderBuildFile(steps []prelinkStep) (string, error) {
 
 	// The compile recipe's own defines, not already listed: the ESP8266 core
 	// compiles with -D{build.sdk}=1 and the lwip menu's flags, which name
-	// neither the preprocessor flags nor the board's own properties.
-	recipeDefines, err := c.recipeDefines("recipe.c.o.pattern")
-	if err != nil {
-		return "", err
-	}
-	seen := map[string]bool{}
-	for _, define := range defines {
-		seen[define] = true
-	}
-	for _, define := range recipeDefines {
-		if !seen[define] {
+	// neither the preprocessor flags nor the board's own properties. A
+	// recipe-driven core's compile recipe defines are compileRecipeFlags's
+	// already — and its macro values keep their quotes (the recipe-driven
+	// tokenizing), which this ESP-family tokenizer would drop.
+	if !recipeDriven {
+		recipeDefines, err := c.recipeDefines("recipe.c.o.pattern")
+		if err != nil {
+			return "", err
+		}
+		seen := map[string]bool{}
+		for _, define := range defines {
 			seen[define] = true
-			defines = append(defines, define)
+		}
+		for _, define := range recipeDefines {
+			if !seen[define] {
+				seen[define] = true
+				defines = append(defines, define)
+			}
 		}
 	}
 
@@ -320,7 +325,22 @@ func (c *core) renderBuildFile(steps []prelinkStep) (string, error) {
 			sdkHdrs = append(sdkHdrs, sdkPath+"/"+memoryType+"/include/**/*.h")
 		}
 	}
-	fmt.Fprintf(b, `cc_library(
+	// The core's headers: every .h the core ships, wherever it sits — the
+	// ESP8266 core includes headers that leave the core and variant trees
+	// (bootloaders/eboot/spi_vendors.h) and keeps the lwip and libc headers
+	// in trees of their own — and the sources its sources include
+	// (umm_malloc.cpp includes umm_integrity.c and friends). An included
+	// file must be declared, or it never reaches the compile action: the
+	// compile of one source does not receive the target's other sources.
+	//
+	// An ESP-style core takes the broad glob: every header of the core tree
+	// plus its own .c sources as hdrs. A recipe-driven core (STM32duino)
+	// declares the headers per tree instead — the core, the SDK, the bundled
+	// libraries and the system tree — with the sources excluded and the
+	// system tree's .c/.s/.S files, which the SrcWrapper shims include
+	// textually, as hdrs of a glob of their own.
+	if recipeDriven {
+		fmt.Fprintf(b, `cc_library(
     name = "core",
     srcs = glob([
         "cores/%[1]s/**/*.S",
@@ -333,13 +353,13 @@ func (c *core) renderBuildFile(steps []prelinkStep) (string, error) {
         [
             "cores/%[1]s/**/*.h",
 `, coreName, variant)
-	for _, glob := range sdkHdrs {
-		fmt.Fprintf(b, "            \"%s\",\n", glob)
-	}
-	for _, glob := range treeHdrs {
-		fmt.Fprintf(b, "            \"%s\",\n", glob)
-	}
-	fmt.Fprintf(b, `            "variants/%[1]s/**",
+		for _, glob := range sdkHdrs {
+			fmt.Fprintf(b, "            \"%s\",\n", glob)
+		}
+		for _, glob := range treeHdrs {
+			fmt.Fprintf(b, "            \"%s\",\n", glob)
+		}
+		fmt.Fprintf(b, `            "variants/%[1]s/**",
         ],
         exclude = [
             "**/*.S",
@@ -348,16 +368,36 @@ func (c *core) renderBuildFile(steps []prelinkStep) (string, error) {
         ],
         allow_empty = True,
     )`, variant)
-	if len(cTreeHdrs) == 0 {
-		fmt.Fprintf(b, ",\n")
+		if len(cTreeHdrs) == 0 {
+			fmt.Fprintf(b, ",\n")
+		}
+		for _, glob := range cTreeHdrs {
+			fmt.Fprintf(b, " + glob([\n        \"%s\",\n    ], allow_empty = True)", glob)
+		}
+		if len(cTreeHdrs) > 0 {
+			fmt.Fprintf(b, ",\n")
+		}
+		fmt.Fprintf(b, "    data = [\n")
+	} else {
+		fmt.Fprintf(b, `cc_library(
+    name = "core",
+    srcs = glob([
+        "cores/%[1]s/**/*.S",
+        "cores/%[1]s/**/*.c",
+        "cores/%[1]s/**/*.cpp",
+        "variants/%[2]s/**/*.c",
+        "variants/%[2]s/**/*.cpp",
+    ], allow_empty = True),
+    hdrs = glob(
+        [
+            "**/*.h",
+            "cores/%[1]s/**/*.c",
+        ],
+        allow_empty = True,
+    ),
+    data = [
+`, coreName, variant)
 	}
-	for _, glob := range cTreeHdrs {
-		fmt.Fprintf(b, " + glob([\n        \"%s\",\n    ], allow_empty = True)", glob)
-	}
-	if len(cTreeHdrs) > 0 {
-		fmt.Fprintf(b, ",\n")
-	}
-	fmt.Fprintf(b, "    data = [\n")
 	// The declared prerequisites the linkopts' $(locations) and $(execpath)
 	// expressions need: the SDK archives through the filegroup, the linker
 	// scripts — as the raw file paths the -T options name, or as the per-script
