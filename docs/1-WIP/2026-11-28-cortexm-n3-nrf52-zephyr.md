@@ -17,12 +17,12 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · red commit
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: hermetic cmake, ninja and Python for the generator; Zephyr configures for `nrf52840dk/nrf52840`
-  - [ ] Milestone 2: the export — compile commands → `zephyr.generated.BUILD`, generated headers → `generated/`; single-pass link with `CONFIG_ISR_TABLES_LOCAL_DECLARATION`
-  - [ ] Milestone 3: app links; Renode prints the line; up-to-date test
-  - [ ] Acceptance: `//:generated_up_to_date_test`
-  - [ ] Acceptance: `//:app_renode_uart_test`
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes ·
+  - [x] Milestone 1: hermetic cmake, ninja and Python for the generator; Zephyr configures for `nrf52840dk/nrf52840` (CMake 3.31.12, ninja 1.13.2, CPython 3.12.16, all sha256-pinned; configure and full build green)
+  - [x] Milestone 2: the export — compile commands → `zephyr.generated.BUILD`, generated headers → `generated/`; single-pass link with `CONFIG_ISR_TABLES_LOCAL_DECLARATION` (the export ships both link stages; see the deviation note under Decisions)
+  - [x] Milestone 3: app links; Renode prints the line; up-to-date test (`Hello World! nrf52840dk/nrf52840` on UARTE0; `//:generated_up_to_date_test` green in fastbuild and opt)
+  - [x] Acceptance: `//:generated_up_to_date_test`
+  - [x] Acceptance: `//:app_renode_uart_test`
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — Zephyr via an exported build
@@ -81,13 +81,13 @@ Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or a
 
 Cross-check (`/plan-pr-stack` Step 2b) of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on `main` (`e156f0e`):
 
-| Record | Verdict |
-|---|---|
-| `docs/todo/2026-11-28-{clang-static-cxx-runtime-untested,macos-x86-64-hosts-untested,wasi-sysroot-cxx-include-anchor}.md` | not related — `cc/` clang, macOS x86_64 and wasi; being closed by `#bzlmod` n11–n13 (#20–#22) |
-| `docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md` | **relevant, settled** — a relocated gcc may resolve its install prefix absolutely; the `{archive_root}` placeholder in `cc.compiler(env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"})` is the decided fix, and the xPack gcc 15 starts with the same `env` as `examples/esp_idf` |
-| `docs/deferred-answers/2026-11-28-home-bazelrc-config-coder.md` | machine note — run Bazel as `bazel --nohome_rc` here |
-| other `docs/deferred-answers/*` | not related — clang, zig, the x86_64 gcc source, ESP-IDF generation, query wildcard, static C++ runtime |
-| `docs/code-issues/` | empty |
+| Record | Verdict | Outcome |
+|---|---|---|
+| `docs/todo/2026-11-28-{clang-static-cxx-runtime-untested,macos-x86-64-hosts-untested,wasi-sysroot-cxx-include-anchor}.md` | not related — `cc/` clang, macOS x86_64 and wasi; being closed by `#bzlmod` n11–n13 (#20–#22) | ➖ Unchanged — unrelated records untouched |
+| `docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md` | **relevant, settled** — a relocated gcc may resolve its install prefix absolutely; the `{archive_root}` placeholder in `cc.compiler(env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"})` is the decided fix, and the xPack gcc 15 starts with the same `env` as `examples/esp_idf` | ✅ Resolved for this node — the toolchain keeps the relative `GCC_EXEC_PREFIX`; the exporter maps every machine path of the configuring build to a repository-relative path or a bare include-resolved name, so no absolute path is checked in (`tools/zephyr_export.py`, the `Mapper`) |
+| `docs/deferred-answers/2026-11-28-home-bazelrc-config-coder.md` | machine note — run Bazel as `bazel --nohome_rc` here | ✅ Applied — every bazel invocation of this change ran with `--nohome_rc` |
+| other `docs/deferred-answers/*` | not related — clang, zig, the x86_64 gcc source, ESP-IDF generation, query wildcard, static C++ runtime | ➖ Unchanged |
+| `docs/code-issues/` | empty | ➖ nothing to reconcile |
 
 No restructure prerequisite.
 
@@ -171,6 +171,12 @@ The Zephyr v4.4.2 archive fetches and its sha256 verifies. The module archives' 
 - **Export, not build-time CMake**: Kconfig, devicetree, syscall and offset generation run once through Zephyr's own CMake in a `bazel run` tool, and the result is checked in with an up-to-date test (the `board_gen` pattern). `rules_foreign_cc` around CMake at build time is rejected: non-hermetic Python and host tools inside actions.
 - **Single-pass link**: `CONFIG_ISR_TABLES_LOCAL_DECLARATION` (Zephyr ≥ 3.7) lets the linker place the ISR tables, so the `gen_isr_tables.py` second link is not needed; userspace and device deps stay off.
 - **Scope** is recorded as an open deferred answer (`docs/deferred-answers/2026-11-28-cortexm-n3-zephyr-scope.md`): the export may prove to be a stack of its own.
+
+### Green deviations from this design (recorded, not reviewed)
+
+- **The link is two-stage, and the ISR table is regenerated by the build.** `CONFIG_ISR_TABLES_LOCAL_DECLARATION` does not remove Zephyr's preliminary link (its own build still links `zephyr_pre0` before the final), and the `isr_tables.c` its `gen_isr_tables.py` emits carries the ISR handlers' and arguments' *addresses of the link it read* — meaningless in another link of the same objects (they landed inside other functions and the firmware died in an interrupt). The export therefore ships **both** link stages (their scripts as `generated/zephyr/linker.cmd` and `linker_pre0.cmd`, their flags on the generated `zephyr`/`zephyr_pre0` targets and in `generated/app_flags.bzl`), and the example's build runs Zephyr's own `gen_isr_tables.py` over **its own** preliminary link (`//:app_pre0` → `//:gen_isr_tables` → the generated BUILD's `isr_tables` library) with the pinned Python. Still one *user-visible* link to build the app; the preliminary link is an input of the table generator.
+- **The Python environment is a pinned interpreter plus pinned wheels, with no `rules_python` and no pip run.** The developer's answer named "Python with a pip lock"; the lock is `tools/python_lock.json` (every wheel sha256-pinned, releases ≥ two weeks old), and the `python_env` repository rule unpacks the wheels itself — pip never executes and nothing is fetched at build time.
+- **The generator's tools are Linux x86_64 only** (as the Testing Plan anticipated recording): the example's Arm GCC archive has no linux-aarch64 build here, so the cmake/ninja/Python pins and the `zephyr_gen`/`generated_up_to_date_test` targets are gated to `linux-x86_64`; macOS still builds and tests the app from the checked-in export.
 
 ## References
 
