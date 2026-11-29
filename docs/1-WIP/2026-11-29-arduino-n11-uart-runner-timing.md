@@ -15,19 +15,12 @@
   - [x] Milestones and Testing Plan
   - [x] Verification rung chosen and the V3 before-output recorded — V1; before: the four copies print `ok: <mode> printed: <line>` with no timing; `//tests/checks:uart_run_test` fails on the stub (`not implemented yet`); a probe runner with timing makes it pass
   - [x] Rows and their TODOs written
-- [wf 2] ⛔ `/green #glm` Implement — halted at the ancestor-functionality gate (0b): the arduino
-  examples' `arduino_project(image_format = "bin"/"hex")` is **n9's symbol and still a stub in this
-  branch's ancestry** — `origin/pr-10-arduino` (25db8fe) was cut from n9's red commit 5925333 and
-  does not contain n9's green (77c3f2b, on `origin/pr-9-arduino`), so `examples/arduino_stm32` and
-  `examples/arduino_nrf52` fail package load and their tests cannot run. Not implemented here —
-  n9 owns it. Options: a) wait for n10's worktree to rebase `pr-10-arduino` onto n9's green and
-  push, then re-invoke `/green` (step 0 pulls it in); b) the developer updates this branch's base
-  explicitly; c) drop the two arduino examples from this node's verification (not recommended —
-  two of the four runner call sites would ship unwired). ·
-  - [x] Milestone 1: shared `tests/checks/uart_run.sh` with timing and `UART_RUN_TIMEOUT`; `uart_run_test` green (bf6909c)
-  - [ ] Milestone 2: the five examples (incl. `nrf52_zephyr`, now in main) use it, copies deleted, code-issue record deleted — edits done in this commit; **unverified for arduino_stm32 and arduino_nrf52** (package load fails on the n9 stub above); stm32_cube, nrf52_nrfx, nrf52_zephyr green with timing in the log
+- [wf 2] ✅ 2026-11-29 `/green #glm` Implement — the recorded command produces the planned after-state · Result: 5/5 green @ 8f4a2eb (rebased onto origin/pr-10-arduino 5f183bb after its rebase onto n9's green resolved the 0b halt) ·
+  - [x] Milestone 1: shared `tests/checks/uart_run.sh` with timing and `UART_RUN_TIMEOUT`; `uart_run_test` green
+  - [x] Milestone 2: the five examples (incl. `nrf52_zephyr`, now in main) use it, copies deleted, code-issue record deleted — all five green with timing in the log after the rebase
   - [x] Acceptance: `//tests/checks:uart_run_test` — PASSED (34.1 s)
-  - [ ] Acceptance: four emulator examples green with timing in the log — 3 of 5 verified; the two arduino examples blocked by the n9 stub
+  - [x] Acceptance: five emulator examples green with timing in the log — stm32_cube qemu 0 s / renode 3 s; nrf52_nrfx renode 4 s; nrf52_zephyr renode 8 s; arduino_stm32 qemu 0 s / renode 4 s; arduino_nrf52 renode 4 s (all `limit 20 s`)
+  - [x] Step 0 rerun after the halt: rebased onto `origin/pr-10-arduino` (5f183bb, contains n9's green); no conflicts; the two arduino BUILDs carry both n9's `arduino_project` form and the shared runner
 - [wf 3] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — emulator tests: timing in the log, `UART_RUN_TIMEOUT`
@@ -86,7 +79,7 @@ Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or a
 | Symbol / module | Owned by | State during this PR's green | What this PR does |
 |---|---|---|---|
 | the runner copies | #cortexm n1/n2 (merged), n7 (#28), n8 (#29) | finished | replaces them with the shared script |
-| `arduino_project` `image_format = "bin"/"hex"` (`cc/arduino/firmware.bzl`) | n9 (#31) | **stub in this branch's ancestry** — `origin/pr-10-arduino` was cut from n9's red (5925333), n9's green (77c3f2b) is on `origin/pr-9-arduino` | nothing — the two arduino examples cannot be verified until n9's green is in the ancestry; never implemented here |
+| `arduino_project` `image_format = "bin"/"hex"` (`cc/arduino/firmware.bzl`) | n9 (#31) | stub at the first green attempt (base cut from n9's red); **arrived green** when `origin/pr-10-arduino` moved to 5f183bb | nothing — never implemented here; the rebase pulled n9's implementation in and the two arduino examples verify |
 
 **Greenable independently?** **no — blocked by n8 (#29)**: two of the four runner copies arrive with n7 and n8.
 
