@@ -17,11 +17,16 @@
 - [wf 2] ✅ 2026-11-29 `/plan-pr-stack` Red — acceptance and failing tests, committed · fastbuild prints the real date; opt fails with -Werror,-Wdate-time
   - [x] Failing tests written and failing for the right reason — `//:date_redacted_test`: fastbuild `FAIL: the zig family does not redact the date macros`; opt `error: expansion of date or time macro is not reproducible [-Werror,-Wdate-time]`
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: zig family redaction args; `//:date_redacted_test` green
-  - [ ] Milestone 2: arduino_lora workaround removed; every example green; code-issue record deleted
-  - [ ] Acceptance: `//:date_redacted_test` (examples/zig)
-  - [ ] Acceptance: arduino_lora without the workaround
+- [wf 3] ✅ 2026-11-29 `/green #glm` Green — implement until every red test passes · 3/3 green @ 476f26b (M1) + 25db8fe (M2); final HEAD after the row commit
+  - [x] Milestone 1: zig family redaction args; `//:date_redacted_test` green — commit 476f26b; fastbuild and opt both print `redacted redacted`
+  - [x] Milestone 2: arduino_lora workaround removed; every example green; code-issue record deleted — commit 25db8fe; `radiolib_host_test` passes in test and opt without the copts
+  - [x] Acceptance: `//:date_redacted_test` (examples/zig) — PASSED in fastbuild and in `-c opt`
+  - [x] Acceptance: arduino_lora without the workaround — `tests/run_examples.sh arduino_lora` all three modes pass
+
+  Note: `arduino_nrf52` and `arduino_stm32` do not run in this tree — n9's red-phase
+  `image_format` stub (`fail("arduino_project: image_format = %r is not implemented yet
+  (#arduino n9)")`, `cc/arduino/firmware.bzl`) breaks package loading. That is n9's planned
+  red, not this node's change; neither example uses the zig family.
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — reproducible builds: all families redact the date macros
@@ -84,13 +89,13 @@ Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or a
 
 Cross-check (`/add-to-pr-stack` Step 2b) of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on `pr-8-arduino` (the stack tail) and `main`:
 
-| Record | Verdict |
-|---|---|
-| `docs/todo/2026-11-28-arduino-project-esp-image-only.md` (on `pr-7-arduino`) | **not related — n9** |
-| `docs/code-issues/2026-11-28-zig-family-no-date-redaction.md` (on `main`, from #23) | **closed by this node** |
-| `docs/code-issues/2026-11-28-stm32-renode-uart-timeout-under-load.md` (on `pr-8-arduino`) | **not related — n11** |
-| `docs/todo/2026-11-28-clang-static-cxx-runtime-untested.md` | not related — closed by #bzlmod n13 (#22) |
-| `docs/deferred-answers/*` (Awaiting review / supervisor) | not related — no open answer touches this node's files |
+| Record | Verdict | Outcome |
+|---|---|---|
+| `docs/todo/2026-11-28-arduino-project-esp-image-only.md` (on `pr-7-arduino`) | **not related — n9** | ➖ **Unchanged** — record untouched; n9 owns its closure |
+| `docs/code-issues/2026-11-28-zig-family-no-date-redaction.md` (on `main`, from #23) | **closed by this node** | ✅ **Resolved** — zig family redaction args in `476f26b` (`cc/private/families.bzl`); workaround removed and record deleted in `25db8fe` |
+| `docs/code-issues/2026-11-28-stm32-renode-uart-timeout-under-load.md` (on `pr-8-arduino`) | **not related — n11** | ➖ **Unchanged** — record untouched; n11 owns its closure |
+| `docs/todo/2026-11-28-clang-static-cxx-runtime-untested.md` | not related — closed by #bzlmod n13 (#22) | ➖ **Unchanged** — closed elsewhere, not here |
+| `docs/deferred-answers/*` (Awaiting review / supervisor) | not related — no open answer touches this node's files | ➖ **Unchanged** — no new deferred answer written this node |
 
 The developer chose **continue** for these three records at the `#arduino` open-records gate (2026-11-29); each closes in its own node. No restructure prerequisite.
 
