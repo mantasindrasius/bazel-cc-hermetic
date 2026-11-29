@@ -161,6 +161,30 @@ spelling of `dir` (decided in the interview: fail, no leniency).
 - **No `dir/**` sugar** (interview): one spelling for one thing.
 - **Validated in the repository rule**, not the extension: only the extracted tree can say whether a prefix matched.
 
+## Validation Results
+
+### Change Validation (/validate-changes)
+
+**Last Run**: 2026-11-29
+**Status**: ✅ Passed
+
+**Summary**:
+- Files changed: 5 (all this PR's own: `cc/private/archive_repo.bzl`, `tests/archive_repo_test.sh`, 3 in `docs/1-WIP/`)
+- Test impact: `tests/archive_repo_test.sh` (4 cases ok incl. the two new ones), `tests/extension_errors_test.sh` (6 fixtures), `bazel test //...` (15 pass), `bazel build //...` ok
+- Risk assessment: Low
+
+**Critical Issues**: none
+
+**Recommendations**: none
+
+## Refactoring Needed
+
+### From /validate-changes
+- none — the two incidental whitespace fixes in `archive_repo.bzl` (blank line, final newline) were applied during Green
+
+### Completed refactorings
+- none needed
+
 ## References
 
 - Issue #46; PR #42 (introduced `keep`)
