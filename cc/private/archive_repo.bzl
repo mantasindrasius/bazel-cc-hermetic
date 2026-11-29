@@ -43,49 +43,117 @@ def _write_launcher(rctx, script, binary, subcommand, env, preamble):
             stderr = result.stderr,
         ))
 
-# The characters Bazel forbids inside a target name, as `find` name tests. A
-# file whose name holds one of them cannot be exported as a target at all. A
-# compiler archive never carries such a file, but a sysroot ships whole
-# distribution packages — systemd alone names files after units, escaping `-`
-# as `\x2d` — so the generated BUILD excludes them from its globs instead of
-# failing the analysis on files compilation never reads. Anything else Bazel
+# A path holding one of these characters can never appear in a Bazel target
+# name (`"`, `:`, `\`) and, for `*` and `?`, can never be named by a glob
+# exclude pattern either: they are wildcards there and Bazel globs have no
+# escape syntax (probed with Bazel 9.3.3, where `[` and `]` are matched
+# literally and need nothing). A compiler archive carries no such file, but
+# a sysroot ships whole distribution packages — systemd alone names files
+# after units, and man pages are named after what they document — so such
+# files are removed from the extracted tree instead of reaching the
+# generated BUILD: no `glob(…, exclude = …)` ever carries a name a glob
+# could not express, and the `**` inside a file name — a loading error if
+# it reached a pattern — never does. What is removed is man pages, systemd
+# units and the like, nothing compilation reads. Anything else Bazel
 # rejects (a non-printable character, say) surfaces as Bazel's own clear
 # "invalid target name" error, not as silently missing files.
-_FIND_BAD_NAME_ARGS = [
-    "find",
-    ".",
-    "(",
-    "-name",
-    "*\"*",
-    "-o",
-    "-name",
-    "*:*",
-    "-o",
-    # fnmatch escapes: two backslashes match one literal backslash.
-    "-name",
-    "*\\\\*",
-    ")",
-    "-print",
-]
+_GLOB_UNSAFE_CHARS = ("*", "?", "\"", ":", "\\")
 
-def _bad_target_paths(rctx):
-    """Returns the repo-relative paths of the archive's files Bazel cannot name as a target."""
-    result = rctx.execute(_FIND_BAD_NAME_ARGS)
+def _glob_unsafe(path):
+    """Whether the path holds a character no Bazel target name or glob exclude can carry."""
+    for ch in _GLOB_UNSAFE_CHARS:
+        if ch in path:
+            return True
+    return False
+
+def _tree_paths(rctx):
+    """Returns the repo-relative paths of every entry of the extracted archive, sorted.
+
+    A file name holding a newline splits into two entries here — the same
+    limitation the rule's other `find` scans have always had; such a name
+    cannot be a target name either way.
+    """
+    result = rctx.execute(["find", "."])
     if result.return_code != 0:
-        fail("cc: could not scan the archive for unnameable files: {stderr}".format(
+        fail("cc: could not list the extracted archive: {stderr}".format(
             stderr = result.stderr,
         ))
-    return [line[2:] for line in result.stdout.splitlines() if line.startswith("./")]
+    return sorted([line[2:] for line in result.stdout.splitlines() if line.startswith("./")])
 
-def _glob_expr(pattern, bad, also_excluded = []):
-    """Renders one `glob(...)` expression, excluding the unnameable files."""
-    exclude = bad + [p for p in also_excluded if p not in bad]
+def _keep_prefixes(keep):
+    """Normalizes `keep` into disjoint archive-relative path prefixes.
+
+    Every entry is a `/`-separated path; leading, trailing and duplicated
+    slashes and `.` segments carry no meaning. A prefix at or under another
+    kept prefix is dropped: that subtree is kept whole anyway.
+    """
+    prefixes = []
+    for raw in keep:
+        path = "/".join([part for part in raw.split("/") if part and part != "."])
+        if not path or path in prefixes:
+            continue
+        under_kept = False
+        for kept in prefixes:
+            if path.startswith(kept + "/"):
+                under_kept = True
+                break
+        if under_kept:
+            continue
+        prefixes = [kept for kept in prefixes if not kept.startswith(path + "/")]
+        prefixes.append(path)
+    return prefixes
+
+def _kept(path, prefixes):
+    """Whether `path` is inside a keep prefix, or an ancestor of one.
+
+    An empty `keep` keeps the whole archive.
+    """
+    if not prefixes:
+        return True
+    for k in prefixes:
+        if path == k or path.startswith(k + "/") or k.startswith(path + "/"):
+            return True
+    return False
+
+def _unwanted_paths(paths, prefixes):
+    """The shallowest paths whose deletion leaves exactly the kept subtrees.
+
+    An entry outside every keep prefix is listed only when its parent is
+    the archive root or kept: everything under a deleted entry goes with
+    it, so one deletion per shallowest unkept entry prunes the tree. Inside
+    the kept subtrees, a path a glob cannot express is removed as well —
+    and with it everything under it, since no target name can carry such a
+    character anywhere in the path.
+    """
+    delete = []
+    for path in paths:
+        slash = path.rfind("/")
+        parent = path[:slash] if slash >= 0 else ""
+        if not _kept(path, prefixes):
+            if not parent or _kept(parent, prefixes):
+                delete.append(path)
+            continue
+        if _glob_unsafe(path) and not (parent and _glob_unsafe(parent)):
+            delete.append(path)
+    return delete
+
+def _delete(rctx, paths):
+    """Deletes repo-relative paths, in batches that stay far under the argv limit."""
+    for start in range(0, len(paths), 500):
+        result = rctx.execute(["rm", "-rf"] + ["./" + path for path in paths[start:start + 500]])
+        if result.return_code != 0:
+            fail("cc: could not remove the unkept or unnameable archive files: {stderr}".format(
+                stderr = result.stderr,
+            ))
+
+def _glob_expr(pattern, also_excluded = []):
+    """Renders one `glob(...)` expression, excluding the exported tools where given."""
     text = ""
-    if exclude:
-        text = ", exclude = [%s]" % ", ".join([repr(p) for p in exclude])
+    if also_excluded:
+        text = ", exclude = [%s]" % ", ".join([repr(p) for p in also_excluded])
     return "glob([\"%s\"], allow_empty = True%s)" % (pattern, text)
 
-def _build_file(exported, bad):
+def _build_file(exported):
     quoted = ", ".join([repr(f) for f in exported])
     return """# Generated by bazel_cc_hermetic's cc extension; do not edit.
 
@@ -124,13 +192,13 @@ directory(
 )
 """.format(
         quoted = quoted,
-        all = _glob_expr("**", bad),
-        bins = _glob_expr("bin/**", bad, exported),
-        libs = _glob_expr("lib/**", bad, exported),
-        includes = _glob_expr("include/**", bad, exported),
-        libexecs = _glob_expr("libexec/**", bad, exported),
-        libs_x = _glob_expr("lib/**", bad, exported),
-        includes_x = _glob_expr("include/**", bad, exported),
+        all = _glob_expr("**"),
+        bins = _glob_expr("bin/**", exported),
+        libs = _glob_expr("lib/**", exported),
+        includes = _glob_expr("include/**", exported),
+        libexecs = _glob_expr("libexec/**", exported),
+        libs_x = _glob_expr("lib/**", exported),
+        includes_x = _glob_expr("include/**", exported),
     )
 
 def _cc_archive_impl(rctx):
@@ -140,8 +208,14 @@ def _cc_archive_impl(rctx):
         stripPrefix = rctx.attr.strip_prefix,
         type = rctx.attr.type,
     )
-    if rctx.attr.keep:
-        fail("cc: archive keep = {} is not implemented yet (#36)".format(rctx.attr.keep))
+
+    # Prune to `keep` and remove the unnameable files before anything below
+    # reads the tree: the empty directories kept alive next are only those
+    # of the kept subtrees, and the globs of the generated BUILD never see
+    # a name they could not carry.
+    unwanted = _unwanted_paths(_tree_paths(rctx), _keep_prefixes(rctx.attr.keep))
+    if unwanted:
+        _delete(rctx, unwanted)
 
     # Bazel materializes only files into action sandboxes, and the globs
     # below list files only: an archive directory that ships empty would
@@ -151,7 +225,10 @@ def _cc_archive_impl(rctx):
     # keeps deliberately empty. Writing a placeholder file into every empty
     # directory keeps it alive in the `directory` targets the globs feed,
     # and so in every sandbox the archive enters. A placeholder inside an
-    # include path is inert to the compiler.
+    # include path is inert to the compiler. The scan runs after the pruning
+    # above, so a `keep` that removed a subtree keeps its directories from
+    # coming back: only the empty directories of the kept subtrees get a
+    # placeholder.
     empty_dirs = rctx.execute(["find", ".", "-type", "d", "-empty"])
     if empty_dirs.return_code != 0:
         fail("cc: could not scan the archive for empty directories: {stderr}".format(
@@ -181,7 +258,7 @@ def _cc_archive_impl(rctx):
         )
         exported.append(script)
 
-    rctx.file("BUILD.bazel", _build_file(exported, _bad_target_paths(rctx)))
+    rctx.file("BUILD.bazel", _build_file(exported))
 
 cc_archive = repository_rule(
     implementation = _cc_archive_impl,

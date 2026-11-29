@@ -18,11 +18,11 @@
 - [wf 2] ✅ 2026-11-29 `/plan-red` Red — acceptance and failing tests, committed · commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: problem-named files removed after extraction; names case green
-  - [ ] Milestone 2: `keep` attribute and pruning; keep case green; CI step added
-  - [ ] Acceptance: names case (`tests/archive_repo_test.sh`)
-  - [ ] Acceptance: keep case (`tests/archive_repo_test.sh`)
+- [wf 3] ✅ 2026-11-29 `/green #glm` Green — implement until every red test passes · this commit
+  - [x] Milestone 1: problem-named files removed after extraction; names case green
+  - [x] Milestone 2: `keep` attribute and pruning; keep case green; CI step added (the `Archive repository tests` step came with the red commit)
+  - [x] Acceptance: names case (`tests/archive_repo_test.sh`)
+  - [x] Acceptance: keep case (`tests/archive_repo_test.sh`)
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — `cc.archive(keep = …)` and how unnameable files are handled
@@ -43,10 +43,10 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 Cross-check of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on `origin/main`:
 
-| Record | Verdict |
-|---|---|
-| `docs/todo/*`, `docs/code-issues/*` | not related |
-| #bzlmod n11 (merged): empty directories are kept alive in archive repos | related — `keep` must keep that behaviour inside the kept subtrees; documented |
+| Record | Verdict | Outcome |
+|---|---|---|
+| `docs/todo/*`, `docs/code-issues/*` | not related | ➖ **Unchanged** — nothing to reconcile |
+| #bzlmod n11 (merged): empty directories are kept alive in archive repos | related — `keep` must keep that behaviour inside the kept subtrees; documented | ✅ **Resolved** — pruning and the unnameable-file removal run before the empty-directory scan, so placeholders land only in kept subtrees (`cc/private/archive_repo.bzl`, the `_cc_archive_impl` pruning comment) |
 
 ## Affected Files and Docs
 
@@ -84,7 +84,7 @@ In: safe handling of file names with glob characters, `keep`, the end-to-end tes
 
 ### State B (Target)
 
-- Files Bazel cannot name, or whose names contain `*`, `?`, `[` or `]`, are deleted from the extracted repository before the BUILD file is written, so no exclude pattern ever carries a name; nothing compilation reads is lost (such files are man pages, systemd units, and the like).
+- Files whose paths hold a character no target name or glob exclude pattern can carry (`"`, `:`, `\`, and the wildcards `*`, `?`) are deleted from the extracted repository before the BUILD file is written, so no exclude pattern ever carries a name; nothing compilation reads is lost (such files are man pages, systemd units, and the like). `[` and `]` are matched literally by Bazel globs (probed 9.3.3), so a file like `man/[.1` stays a file of the repository.
 - `cc.archive(keep = ["usr/include", "System/Library/Frameworks/CoreFoundation.framework"])` keeps only those archive-relative subtrees (after `strip_prefix`); empty (the default) keeps the whole archive. Empty directories inside kept subtrees stay alive as before.
 
 ### Delta (What's Changing)
