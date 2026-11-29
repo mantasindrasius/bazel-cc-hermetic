@@ -51,6 +51,9 @@ jobs:
       - name: Archive repository tests
         run: tests/archive_repo_test.sh
 
+      - name: sysroot_framework_dirs tests
+        run: tests/sysroot_framework_dirs_test.sh
+
   root:
     name: root (build + test)
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false

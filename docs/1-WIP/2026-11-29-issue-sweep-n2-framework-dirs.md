@@ -8,15 +8,15 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-11-29 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+- [wf 1] ✅ 2026-11-29 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1 `ff0c563`)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — `bazel build //...` ok; fixture `sysroot_dirs_without_sysroot` ok
+- [wf 2] ✅ 2026-11-29 `/plan-pr-stack` Red — acceptance and failing tests, committed · 3 red (`compile`: 'Foo/foo.h' file not found; `link_flag`: no -F; fixture: query succeeds) — commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: `sysroot_framework_dirs` rendered by `_dir_args_lines` — compile `-iframework <dir>` (with `data` and `allowlist_include_directories`), link `-F<dir>`; wired into the toolchain args list
   - [ ] Milestone 2: the no-sysroot check names `sysroot_framework_dirs`
@@ -38,7 +38,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: GitHub issue sweep — #46, #45, #13 req 6 · slug **`#issue-sweep`** — this PR is **2 of 3** · #pending
+**Stack**: GitHub issue sweep — #46, #45, #13 req 6 · slug **`#issue-sweep`** — this PR is **2 of 3** · [#48](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/48)
 **Branch**: `pr-2-issue-sweep` · **Base**: `pr-1-issue-sweep`
 **Successor**: `pr-3-issue-sweep`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -161,7 +161,7 @@ macOS-host recipe (TODO stays open).
 
 **Method:** V1-fail→pass
 **Command:** `tests/sysroot_framework_dirs_test.sh` and `tests/extension_errors_test.sh sysroot_framework_dirs_without_sysroot`
-**Before:** red commit: the stub attribute is accepted and ignored → `compile` FAIL (`'Foo/foo.h' file not found`), `link_flag` FAIL (no `-F`), fixture FAIL (query succeeds).
+**Before:** red commit (recorded 2026-11-29: `main.c:1:10: fatal error: 'Foo/foo.h' file not found`; `FAIL link_flag: no -F…System/Library/Frameworks in the link arguments`; `FAIL sysroot_framework_dirs_without_sysroot: expected an error, but the query succeeded`): the stub attribute is accepted and ignored → `compile` FAIL (`'Foo/foo.h' file not found`), `link_flag` FAIL (no `-F`), fixture FAIL (query succeeds).
 **After:** all `ok`; `tests/run_examples.sh zig` and `clang` still green.
 
 ## Testing Plan

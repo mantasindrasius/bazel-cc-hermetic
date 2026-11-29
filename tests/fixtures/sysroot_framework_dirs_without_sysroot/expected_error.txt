@@ -1,0 +1,1 @@
+cc: target 'linux_x86_64' sets sysroot_framework_dirs but declares no sysroot

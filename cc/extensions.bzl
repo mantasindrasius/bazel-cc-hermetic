@@ -64,6 +64,11 @@ _target = tag_class(
             default = [],
             doc = "Library directories relative to the root of the target's `sysroot` archive (`-L`). `lib_dirs` stays relative to the compiler archive.",
         ),
+        # TODO(pr-2): implement — render -iframework (compile) and -F (link) in the hub, and fail without a sysroot.
+        "sysroot_framework_dirs": attr.string_list(
+            default = [],
+            doc = "Framework directories relative to the root of the target's `sysroot` archive (a macOS SDK's `System/Library/Frameworks`): `-iframework` on compile actions, so `#include <Name/header.h>` resolves to `<Name>.framework/Headers/header.h`, and `-F` on link actions.",
+        ),
         "sysroot_dir": attr.string(
             default = "",
             doc = "The directory relative to the root of the target's `sysroot` archive that is passed to every action as `--sysroot`; empty means the archive root itself. Set it when the sysroot archive is a whole toolchain tree that carries the glibc sysroot as a subdirectory (a crosstool-NG gcc archive), so the archive can also name the C++ runtime around the sysroot (`gcc_install_dir`, `sysroot_include_dirs`, `sysroot_lib_dirs`).",
