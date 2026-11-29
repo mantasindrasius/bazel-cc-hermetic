@@ -195,8 +195,7 @@ def _family_args_lines(cname, hostsuffix, fam):
 
     The `args` field covers every compile, assemble and link action; the
     `link_args` field is link-only. Both are optional: a family without the
-    field simply renders none (the zig family needs none — its launchers and
-    the per-target `-target` carry everything).
+    field simply renders none.
     """
     lines = []
     args = getattr(fam, "args", [])

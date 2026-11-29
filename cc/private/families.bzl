@@ -135,6 +135,16 @@ FAMILIES = {
             "ZIG_GLOBAL_CACHE_DIR=${TMPDIR:-/tmp}/zig-cache",
             "ZIG_LIB_DIR=\"$(dirname \"$0\")/lib\"",
         ],
+        # The date macros are redacted so builds are reproducible across
+        # days — the same flags the clang and gcc families carry (zig's
+        # clang frontend accepts them, and its driver promotes -Wdate-time
+        # to an error when optimizing without the redaction).
+        args = [
+            "-Wno-builtin-macro-redefined",
+            "-D__DATE__=\"redacted\"",
+            "-D__TIME__=\"redacted\"",
+            "-D__TIMESTAMP__=\"redacted\"",
+        ],
         # Incompatibilities between zig's driver and Bazel's link flags,
         # normalized per tool role:
         # - zig's ar only understands llvm-ar style flags (`rcsD <archive>
