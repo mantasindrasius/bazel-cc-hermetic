@@ -116,6 +116,15 @@ directories live in the compile recipe, the linker scripts and libraries in
 the combine recipe, the board part number in the `pnum` menu), the sketch
 linked with the xPack ARM gcc, and the ELF run on USART2 in QEMU
 (`netduinoplus2`) and Renode (`stm32f412`);
+[`examples/arduino_nrf52`](examples/arduino_nrf52) — the same generator on
+the Adafruit nRF52 core 1.7.0 for the Feather nRF52840 Express: a generated
+core BUILD with the TinyUSB git submodule mapped onto its pinned label
+(`--submodule`, with the generated `:core_headers` view and the core's
+legacy-layout bundled libraries), the INCLUDE'd SoftDevice linker scripts in
+one flat `ld_dir` tree the link `-L`s, and the sketch — built with the xPack
+ARM gcc above the SoftDevice S140 (vectors at 0x26000) — printing on
+`Serial1` in Renode (`nrf52840`) with the bootloader+SoftDevice hex loaded
+first;
 [`examples/multi_toolchain`](examples/multi_toolchain) — zig, clang
 and wasi-sdk in one workspace, each binary naming its toolchain with
 `cc_target_binary`/`cc_target_test`, one `cc_library` built by three of
