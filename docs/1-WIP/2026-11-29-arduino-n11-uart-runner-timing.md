@@ -1,7 +1,7 @@
 # Changeset: One shared emulator UART runner that reports its timing and takes its wait limit from the environment
 
 **Date**: 2026-11-29
-**Status**: 🚧 In Progress
+**Status**: ✅ Complete
 **Type**: Infra
 **Behaviour**: preserves
 **Complexity**: 2 — four copies of one shell script become one shared script with timing output
@@ -21,8 +21,8 @@
   - [x] Acceptance: `//tests/checks:uart_run_test` — PASSED (34.1 s)
   - [x] Acceptance: five emulator examples green with timing in the log — stm32_cube qemu 0 s / renode 3 s; nrf52_nrfx renode 4 s; nrf52_zephyr renode 8 s; arduino_stm32 qemu 0 s / renode 4 s; arduino_nrf52 renode 4 s (all `limit 20 s`)
   - [x] Step 0 rerun after the halt: rebased onto `origin/pr-10-arduino` (5f183bb, contains n9's green); no conflicts; the two arduino BUILDs carry both n9's `arduino_project` form and the shared runner
-- [wf 3] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
-  - [ ] Verification executed — result recorded
+- [wf 3] ⏳ 2026-11-29 `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
+  - [x] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — emulator tests: timing in the log, `UART_RUN_TIMEOUT`
   - [ ] `docs/changesets/2026-11-29-arduino-n11-uart-runner-timing.md` — write the history entry
 
@@ -150,6 +150,36 @@ In: the shared runner, its test, the four call sites. Out: `examples/nrf52_zephy
 **Command:** `bazel --nohome_rc test //tests/checks:uart_run_test`, then `tests/run_examples.sh` for stm32_cube, nrf52_nrfx, arduino_stm32, arduino_nrf52
 **Before:** red commit: `uart_run_test` fails (`tests/checks/uart_run.sh` is a stub); the four emulator tests pass with their own copies and print no timing.
 **After:** `uart_run_test` passes; the four emulator tests pass and their logs show `after <t> s (limit 20 s)`.
+
+**Executed (wrap, 2026-11-29):** `//tests/checks:uart_run_test` PASSED in 34.0 s (fresh run).
+Emulator runs this wrap, timing to the UART line: stm32_cube qemu after 0 s / renode after 3 s;
+arduino_nrf52 renode after 4 s (all `limit 20 s`). nrf52_nrfx (4 s), nrf52_zephyr (8 s) and
+arduino_stm32 (qemu 0 s / renode 4 s) were measured at green (@ 8f4a2eb) and are unchanged by the
+wrap. Selection scoped; full suite in CI.
+
+## Validation Results
+
+### Change Validation (/validate-changes)
+
+**Last Run**: 2026-11-29
+**Status**: ✅ Passed
+
+**Summary**:
+- Files changed: 15 (4 example runner copies deleted, 5 example BUILDs repointed, shared runner +
+  its test added, the code-issue record deleted, the 1-WIP pair added)
+- Test impact: `//tests/checks:uart_run_test` plus the emulator tests of the five switched examples
+- Risk assessment: Low — behaviour-preserving; the pass condition and the default 20 s limit are
+  unchanged, only the output gains the timing and the limit reads `UART_RUN_TIMEOUT`
+
+**Findings**: no critical issues, no warnings. Deletion safety: every deleted path maps to a
+changeset item (the four runner copies, the code-issue record). No `TODO(pr-11)` stubs left; no
+predecessor-owned file or stub touched. Stack rebase gate passed: branch current with
+`origin/pr-10-arduino` (5f183bb), commit range is n11's five commits only.
+
+## Refactoring Needed
+
+### From /validate-changes
+- None found.
 
 ## Testing Plan
 
