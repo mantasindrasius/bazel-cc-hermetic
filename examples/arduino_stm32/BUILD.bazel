@@ -190,11 +190,20 @@ alias(
     }),
 )
 
+# Renode publishes portable builds for Linux only. On a macOS host these aliases
+# resolve to an empty stub so the example still analyzes; the Renode test itself
+# is marked incompatible there and never builds.
+filegroup(
+    name = "renode_stub",
+    srcs = [],
+)
+
 alias(
     name = "renode",
     actual = select({
         ":host_linux_x86_64": "@renode_linux_x86_64//:renode",
         ":host_linux_aarch64": "@renode_linux_aarch64//:renode",
+        "//conditions:default": ":renode_stub",
     }),
 )
 
@@ -203,6 +212,7 @@ alias(
     actual = select({
         ":host_linux_x86_64": "@renode_linux_x86_64//:files",
         ":host_linux_aarch64": "@renode_linux_aarch64//:files",
+        "//conditions:default": ":renode_stub",
     }),
 )
 
