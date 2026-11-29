@@ -48,6 +48,9 @@ jobs:
       - name: Extension error tests
         run: tests/extension_errors_test.sh
 
+      - name: Archive repository tests
+        run: tests/archive_repo_test.sh
+
   root:
     name: root (build + test)
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false

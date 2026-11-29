@@ -141,12 +141,33 @@ them and shared with the workspace's ESP32 sketch through
 Tags are declared in the **root module only**; a non-root module using any
 `cc` tag fails with a clear message.
 
-### `cc.archive(name, host, urls, sha256, strip_prefix, type)`
+### `cc.archive(name, host, urls, sha256, strip_prefix, type, keep)`
 
 Downloads one compiler or sysroot archive. `host` is one of `linux-x86_64`,
 `linux-aarch64`, `macos-x86_64`, `macos-aarch64`, or `""` (any host — for a
 sysroot or a header-only archive). Declare the same `name` once per host
 variant; every URL must hold the bytes pinned by `sha256`.
+
+An archive whose file names hold a character no Bazel target name or glob
+pattern can carry still loads: such files (`"` `:` `\` and the wildcards
+`*` `?` — man pages, systemd units and the like, nothing compilation reads)
+are removed from the extracted tree; `[` and `]` are matched literally by
+Bazel globs and their names stay. Bazel globs have no escape syntax, so
+removal is the only sound handling. `keep` prunes the extracted archive to
+the listed archive-relative path prefixes (after `strip_prefix`) —
+everything else is deleted before the BUILD file is generated, so the
+repository's size on disk shrinks too; empty keeps the whole archive:
+
+```starlark
+cc.archive(name = "macos_sdk", host = "macos-aarch64",
+           urls = ["https://…/MacOSX14.5.sdk.tar.xz"],
+           sha256 = "…",
+           keep = ["System/Library/Frameworks", "usr/lib"])
+```
+
+Empty directories inside the kept subtrees are still kept alive with a
+placeholder file, as for an unpruned archive; directories of pruned
+subtrees do not come back.
 
 ### `cc.compiler(name, archive, family, tools, env)`
 

@@ -22,6 +22,10 @@ _archive = tag_class(
         "sha256": attr.string(mandatory = True),
         "strip_prefix": attr.string(default = ""),
         "type": attr.string(default = ""),
+        "keep": attr.string_list(
+            default = [],
+            doc = "Archive-relative path prefixes (after strip_prefix) to keep; everything else is pruned. Empty keeps the whole archive.",
+        ),
     },
 )
 
@@ -94,6 +98,7 @@ def _collect_archives(modules):
                 sha256 = tag.sha256,
                 strip_prefix = tag.strip_prefix,
                 type = tag.type,
+                keep = tag.keep,
             )
     return archives
 
@@ -273,6 +278,7 @@ def _cc_impl(module_ctx):
                 sha256 = tag.sha256,
                 strip_prefix = tag.strip_prefix,
                 type = tag.type,
+                keep = tag.keep,
                 tools = tools,
                 launchers = launchers,
                 subcommands = subcommands,
