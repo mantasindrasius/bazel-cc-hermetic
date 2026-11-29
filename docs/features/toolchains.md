@@ -361,6 +361,42 @@ cc.target(
 The resulting binary names no `libstdc++.so` in its dynamic section and
 runs with no host runtime present (`//:static_cxx_runtime_test`).
 
+### File names with glob characters, and pruning an archive (`keep`)
+
+An archive repository exports its files through `glob()` patterns in a
+generated BUILD file, and a Bazel glob has no escape syntax. An archive
+whose file names hold a character no target name or glob pattern can carry
+still loads: the repository rule removes such files from the extracted
+tree before the BUILD file is written — `"` `:` `\` (never legal in a
+target name) and the wildcards `*` `?` (wildcards in a pattern; a `**`
+inside a name would be a loading error). What is removed is man pages,
+systemd units and the like, nothing compilation reads. `[` and `]` are
+matched literally by Bazel globs, so a file such as
+`usr/share/man/man1/[.1` — which a macOS SDK ships — stays a file of the
+repository. The issue asked for these names to be escaped; Bazel 9.3.3
+globs offer no escape syntax, so removal is the only sound handling.
+
+`keep` prunes a large archive to the subtrees a target needs. Each entry
+is an archive-relative path prefix (after `strip_prefix`); everything
+else is deleted from the extracted tree before the BUILD file is
+generated, so the repository's size on disk shrinks too. Empty keeps the
+whole archive:
+
+```starlark
+cc.archive(name = "macos_sdk", host = "macos-aarch64",
+           urls = ["https://…/MacOSX14.5.sdk.tar.xz"],
+           sha256 = "…",
+           keep = [
+               "System/Library/Frameworks",
+               "usr/lib",
+           ])
+```
+
+The empty-directory keeping is unaffected inside the kept subtrees: the
+pruning runs before the empty-directory scan, so only directories of the
+kept subtrees get a placeholder file and a `keep` that removed a subtree
+keeps its directories from coming back.
+
 ### Hermeticity
 
 - The generated toolchains run only binaries from the declared archives —
@@ -447,9 +483,11 @@ The full API reference with examples lives in [`README.md`](../../README.md)
 (§ The `cc` module extension, § Families, § Toolchain features,
 § `platform_binary`). In short:
 
-- `cc.archive(name, host, urls, sha256, strip_prefix, type)` — one archive
+- `cc.archive(name, host, urls, sha256, strip_prefix, type, keep)` — one archive
   download per `(name, host)`; `host` ∈ `linux-x86_64`, `linux-aarch64`,
-  `macos-x86_64`, `macos-aarch64`, or `""` (any host).
+  `macos-x86_64`, `macos-aarch64`, or `""` (any host). `keep` prunes the
+  extracted archive to the listed archive-relative path prefixes (§
+  File names with glob characters, and pruning an archive).
 - `cc.compiler(name, archive, family, tools, env)` — a compiler over an
   archive; `family` sets the default tools and flags (`zig`, `clang`,
   `gcc`). A `tools` override for a prefixed family (`gcc`) may carry a

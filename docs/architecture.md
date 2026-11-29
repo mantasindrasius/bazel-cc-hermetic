@@ -38,6 +38,13 @@ One `cc_archive` repository per `(archive, host)`:
   exports every distinct tool path its targets resolve to — role → the
   list of paths), `:compiler_files` and `:toolchain_root`/`:root` (the
   archive root, used for include/library allowlists and sysroots);
+- prunes the extracted tree before anything below reads it: when `keep`
+  lists archive-relative path prefixes, everything outside them is
+  deleted, and files whose paths hold a character no Bazel target name or
+  glob pattern can carry (`"` `:` `\`, the wildcards `*` `?` — Bazel globs
+  have no escape syntax) are removed as well. `[` and `]` are matched
+  literally by globs and their names stay. The deleted files are man
+  pages, systemd units and the like, nothing compilation reads;
 - writes a placeholder file into every empty directory of the extracted
   archive. Bazel materializes only files into action sandboxes, and the
   `directory()` targets the generated BUILD globs list files only, so an
