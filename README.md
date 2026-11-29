@@ -109,6 +109,13 @@ used from one pinned archive twice: RadioLib 8.0.0 wrapped with
 `arduino_library` and linked into an ESP32 + SX1276 sketch, and built as a
 plain `cc_library` for the host, where a `cc_test` runs its SX1276 driver
 against an emulated radio;
+[`examples/arduino_stm32`](examples/arduino_stm32) — the same generator on
+a non-ESP platform: the STM32duino 3.1.0 core for the Nucleo-F411RE
+generated from its recipe-driven `platform.txt` (the defines and include
+directories live in the compile recipe, the linker scripts and libraries in
+the combine recipe, the board part number in the `pnum` menu), the sketch
+linked with the xPack ARM gcc, and the ELF run on USART2 in QEMU
+(`netduinoplus2`) and Renode (`stm32f412`);
 [`examples/multi_toolchain`](examples/multi_toolchain) — zig, clang
 and wasi-sdk in one workspace, each binary naming its toolchain with
 `cc_target_binary`/`cc_target_test`, one `cc_library` built by three of
