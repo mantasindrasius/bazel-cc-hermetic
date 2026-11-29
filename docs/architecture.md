@@ -176,6 +176,10 @@ puts into the tools' data.
 
 The zig family runs `zig cc` / `zig c++` / `zig ar` through a generated POSIX
 `sh` launcher per tool (written by `cc_archive` into the archive repository).
+Family default args add `-Wno-builtin-macro-redefined` and date redaction
+(`-D__DATE__="redacted"`, `-D__TIME__`, `-D__TIMESTAMP__`), the same redaction
+the clang and gcc families carry — zig's clang frontend accepts the flags, and
+its driver promotes `-Wdate-time` to an error at `-O2` without the redaction.
 The launcher:
 
 - sets `ZIG_LOCAL_CACHE_DIR`/`ZIG_GLOBAL_CACHE_DIR` to
