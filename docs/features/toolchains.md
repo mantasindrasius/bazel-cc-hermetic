@@ -454,6 +454,15 @@ pruning runs before the empty-directory scan, so only directories of the
 kept subtrees get a placeholder file and a `keep` that removed a subtree
 keeps its directories from coming back.
 
+Each entry is validated before anything is pruned. An entry holding a
+glob character (`*`, `?`, `[`) fails the fetch — `keep` takes path
+prefixes, and the error names the plain prefix to use instead
+(`keep entry 'include/**' is a glob; keep takes path prefixes — use 'include'`).
+A prefix that matches no path of the extracted archive (after
+`strip_prefix`) fails too (`keep prefix 'nope' matches nothing in the
+archive`). A wrong `keep` is therefore a fetch-time error naming the
+entry, not a silently emptied archive discovered later in a distant link.
+
 ### Hermeticity
 
 - The generated toolchains run only binaries from the declared archives —
@@ -561,7 +570,8 @@ The full API reference with examples lives in [`README.md`](../../README.md)
 - `cc.archive(name, host, urls, sha256, strip_prefix, type, keep)` — one archive
   download per `(name, host)`; `host` ∈ `linux-x86_64`, `linux-aarch64`,
   `macos-x86_64`, `macos-aarch64`, or `""` (any host). `keep` prunes the
-  extracted archive to the listed archive-relative path prefixes (§
+  extracted archive to the listed archive-relative path prefixes, and
+  fails the fetch when an entry is a glob or matches nothing (§
   File names with glob characters, and pruning an archive).
 - `cc.compiler(name, archive, family, tools, env)` — a compiler over an
   archive; `family` sets the default tools and flags (`zig`, `clang`,

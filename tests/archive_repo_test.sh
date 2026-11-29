@@ -7,6 +7,9 @@
 #          reaches an exclude pattern) and `man/s*:t` — loads; include/ok.h and man/[.1 are files
 #          of the repository, the two unnameable files are not.
 #   keep:  cc.archive(keep = ["include"]) gives a repository with include/ok.h and no man/ files.
+#   keep_glob:      cc.archive(keep = ["include/**"]) fails, naming the entry and the plain prefix
+#                   (issue #46: a glob entry used to match nothing and prune the whole archive).
+#   keep_unmatched: cc.archive(keep = ["nope"]) fails: the prefix matches nothing in the archive.
 #
 # Usage: tests/archive_repo_test.sh
 # Env:   BAZEL (default: bazel), BAZEL_STARTUP_OPTS (e.g. --nohome_rc).
@@ -41,6 +44,8 @@ local_path_override(module_name = "bazel_cc_hermetic", path = "$root")
 cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
 cc.archive(name = "fx", sha256 = "$sha", strip_prefix = "fx", urls = ["file://$work/fx.tar.gz"])
 cc.archive(name = "fx_kept", keep = ["include"], sha256 = "$sha", strip_prefix = "fx", urls = ["file://$work/fx.tar.gz"])
+cc.archive(name = "fx_glob", keep = ["include/**"], sha256 = "$sha", strip_prefix = "fx", urls = ["file://$work/fx.tar.gz"])
+cc.archive(name = "fx_unmatched", keep = ["nope"], sha256 = "$sha", strip_prefix = "fx", urls = ["file://$work/fx.tar.gz"])
 use_repo(cc, "cc_toolchains")
 MOD
 : > "$work/ws/BUILD.bazel"
@@ -71,6 +76,23 @@ if out=$(files cc_archive_fx_kept_any); then
 else
   echo "FAIL keep: the kept archive does not load:"; printf '%s\n' "$out" | grep -E 'ERROR|Error' | head -3; failed="$failed keep"
 fi
+
+expect_failure() { # <case> <repo> <text>... — loading the repo must fail, and the output must hold every text
+  case_name=$1; repo=$2; shift 2
+  if out=$(files "$repo"); then
+    echo "FAIL $case_name: expected a failure, but the repository loads"; failed="$failed $case_name"; return
+  fi
+  for text in "$@"; do
+    if ! printf '%s\n' "$out" | grep -q -F -- "$text"; then
+      echo "FAIL $case_name: the failure does not say '$text':"; printf '%s\n' "$out" | grep -E 'ERROR|Error' | head -3
+      failed="$failed $case_name"; return
+    fi
+  done
+  echo "ok   $case_name: fails with '$*'"
+}
+
+expect_failure keep_glob cc_archive_fx_glob_any "keep entry 'include/**' is a glob" "use 'include'"
+expect_failure keep_unmatched cc_archive_fx_unmatched_any "keep prefix 'nope' matches nothing in the archive"
 
 [ -z "$failed" ] || { echo "archive repo cases failed:$failed"; exit 1; }
 echo "all archive repo cases pass"
