@@ -17,12 +17,12 @@
 - [wf 2] ✅ 2026-11-29 `/plan-pr-stack` Red — acceptance and failing tests, committed · both examples fail at loading on the `image_format` stub
   - [x] Failing tests written and failing for the right reason — `arduino_project: image_format = "bin"/"hex" is not implemented yet` (tmp logs)
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: `image_format` and the objcopy image rule
-  - [ ] Milestone 2: arduino_stm32 and arduino_nrf52 use the macro; todo record deleted
-  - [ ] Acceptance: `//:sketch_bin_test` (arduino_stm32)
-  - [ ] Acceptance: `//:sketch_hex_test` (arduino_nrf52)
-  - [ ] Acceptance: ESP examples unchanged
+- [wf 3] ✅ 2026-11-29 `/green #glm` Green — implement until every red test passes · 2/2 acceptance green @ 77c3f2b
+  - [x] Milestone 1: `image_format` and the objcopy image rule — `arduino_objcopy_image` + the hub's `objcopy_<target>` aliases (`77c3f2b`); `//arduino/...` 14/14
+  - [x] Milestone 2: arduino_stm32 and arduino_nrf52 use the macro (the Red commit switched them); todo record deleted
+  - [x] Acceptance: `//:sketch_bin_test` (arduino_stm32) — PASSED; `sketch.bin` word 0 = the initial SP (0x20020000), word 1 = the Thumb reset handler (0x08019ef1)
+  - [x] Acceptance: `//:sketch_hex_test` (arduino_nrf52) — PASSED; first data record at 0x00026000
+  - [x] Acceptance: ESP examples unchanged — arduino_esp32 8/8, arduino_esp32_2x 4/4, arduino_esp8266 5/5, arduino_lora 5/5, multi_toolchain pass; full `run_examples.sh` suites (test, test -c opt, build --force_pic) for both switched examples
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/arduino.md` — `image_format`
@@ -86,13 +86,13 @@ Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or a
 
 Cross-check (`/add-to-pr-stack` Step 2b) of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on `pr-8-arduino` (the stack tail) and `main`:
 
-| Record | Verdict |
-|---|---|
-| `docs/todo/2026-11-28-arduino-project-esp-image-only.md` (on `pr-7-arduino`) | **closed by this node** |
-| `docs/code-issues/2026-11-28-zig-family-no-date-redaction.md` (on `main`, from #23) | **not related — n10** |
-| `docs/code-issues/2026-11-28-stm32-renode-uart-timeout-under-load.md` (on `pr-8-arduino`) | **not related — n11** |
-| `docs/todo/2026-11-28-clang-static-cxx-runtime-untested.md` | not related — closed by #bzlmod n13 (#22) |
-| `docs/deferred-answers/*` (Awaiting review / supervisor) | not related — no open answer touches this node's files |
+| Record | Verdict | Outcome |
+|---|---|---|
+| `docs/todo/2026-11-28-arduino-project-esp-image-only.md` (on `pr-7-arduino`) | **closed by this node** | ✅ **Resolved** — `arduino_project(image_format = "bin"/"hex"/"none")` and `arduino_objcopy_image` in `77c3f2b`; both examples on the macro; record deleted with this row's commit |
+| `docs/code-issues/2026-11-28-zig-family-no-date-redaction.md` (on `main`, from #23) | **not related — n10** | ➖ **Unchanged** — this change touched no compiler family code |
+| `docs/code-issues/2026-11-28-stm32-renode-uart-timeout-under-load.md` (on `pr-8-arduino`) | **not related — n11** | ➖ **Unchanged** — untouched |
+| `docs/todo/2026-11-28-clang-static-cxx-runtime-untested.md` | not related — closed by #bzlmod n13 (#22) | ➖ **Unchanged** — untouched |
+| `docs/deferred-answers/*` (Awaiting review / supervisor) | not related — no open answer touches this node's files | ➖ **Unchanged** — untouched |
 
 The developer chose **continue** for these three records at the `#arduino` open-records gate (2026-11-29); each closes in its own node. No restructure prerequisite.
 
