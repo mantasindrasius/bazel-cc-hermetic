@@ -17,9 +17,9 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · red commit
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: board_gen generates the Adafruit core (`feather52840`); submodules wired; n2 goldens unchanged
-  - [ ] Milestone 2: the sketch links (SoftDevice S140 linker script)
+- [wf 3] ⏳ `/green #glm` Green — implement until every red test passes ·
+  - [x] Milestone 1: board_gen generates the Adafruit core (`feather52840`); submodules wired; n2 goldens unchanged
+  - [x] Milestone 2: the sketch links (SoftDevice S140 linker script)
   - [ ] Milestone 3: Renode run green with the SoftDevice image
   - [ ] Acceptance: `//:generated_core_up_to_date_test`
   - [ ] Acceptance: `//:sketch_renode_uart_test`
@@ -148,7 +148,13 @@ In: the core and its two submodules, the generator changes, the sketch, ELF and 
 
 `bazel --nohome_rc test //...` in `examples/arduino_nrf52` on linux-x86_64: the package fails at loading with `Error in fail: not implemented` from n3's `arduino_project` stub (`TODO(pr-3)`), the right reason on this base; `core.BUILD` is a placeholder (exports `boards.txt`, `platform.txt` and the bootloader + SoftDevice hex). Archive sha256 taken by streaming and top directories checked (`Adafruit_nRF52_Arduino-1.7.0/`, `Adafruit_TinyUSB_Arduino-9806375c…/`, `Adafruit_nRFCrypto-2be11062…/`, `CMSIS_6-6.3.0/`).
 
+### Red evidence (2026-11-28, pass 2)
+
+`bazel --nohome_rc test //...` in `examples/arduino_nrf52` on linux-x86_64: the package fails at loading with `Error in fail: not implemented` from n3's `arduino_project` stub (`TODO(pr-3)`), the right reason on this base; `core.BUILD` is a placeholder (exports `boards.txt`, `platform.txt` and the bootloader + SoftDevice hex). Archive sha256 taken by streaming and top directories checked (`Adafruit_nRF52_Arduino-1.7.0/`, `Adafruit_TinyUSB_Arduino-9806375c…/`, `Adafruit_nRFCrypto-2be11062…/`, `CMSIS_6-6.3.0/`).
+
 Planning facts for green: the Feather's app region starts at **0x26000** (`cores/nRF5/linker/nrf52840_s140_v6.ld`: FLASH 0x26000, RAM 0x20006000); `Serial1` is UARTE0 on pins 0/1; the Renode runner takes a sixth argument, a hex loaded before the ELF (`sysbus LoadHEX`), for the SoftDevice. From `#cortexm` n1/n2: not `freestanding`; Renode's `nrf52840.repl` boots an nRF52840 ELF (n2 red: PC 0x2C5, SP 0x20040000).
+
+Green facts as they landed (2026-11-28): the generated core is recipe-driven like STM32duino's (`build.flags.nrf` carries the defines/includes; the combine recipe wraps the link group); the `{compiler.arm.cmsis.*}` tool is the platform's `CMSIS-5.7.0` name mapped onto the CMSIS_6 pin; the TinyUSB submodule maps with a new `--submodule <dir>=<label>` whose mapped library compiles against the generated `:core_headers` (the core's sources call into it), the legacy bundled libraries (SPI, Wire, …) are emitted for it, and the `-larm_cortexM4lf_math` the recipe carries but the core never references is provided by the mapped tool's label instead of a broken `-l`; the -T linker script's `INCLUDE "nrf52_common.ld"` resolves through the generated `:ld_dir` tree artifact (ld searches INCLUDE files in the CWD and the -L directories only). The board's recipe always compiles at `-Ofast`, and the target's copts carry it: at -O0 the out-of-line base constructor of `HardwareSerial` (whose virtuals are declared but defined nowhere in the core) survives and references its never-emitted vtable, which the -Ofast build inlines away. The sketch's `setup`/`loop` have C linkage (`Arduino.h:23-44` wraps the declarations in `extern "C"`), recorded in `docs/deferred-answers/2026-11-28-arduino-n8-sketch-symbols-unmangled.md` like n7's.
 
 ## Testing Plan
 
@@ -160,7 +166,7 @@ Planning facts for green: the Feather's app region starts at **0x26000** (`cores
 
 - **sh_test**: `//:generated_core_up_to_date_test`
 - **sh_test**: `//:sketch_elf_machine_test` (40), `//:sketch_vectors_test` (0x00026000)
-- **sh_test**: `//:sketch_elf_test` — `_Z5setupv`, `_Z4loopv`
+- **sh_test**: `//:sketch_elf_test` — `setup`, `loop` (C-linkage names; deferred answer `docs/deferred-answers/2026-11-28-arduino-n8-sketch-symbols-unmangled.md`)
 - **sh_test**: `//:sketch_renode_uart_test` (Linux) — Renode prints the line on `uart0` (SoftDevice hex loaded first)
 
 ## Technical Debt & Production Readiness

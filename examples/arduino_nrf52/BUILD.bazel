@@ -45,8 +45,12 @@ sh_test(
     srcs = ["tests/elf_symbols.sh"],
     args = [
         "$(rootpath :sketch_elf)",
-        "_Z5setupv",
-        "_Z4loopv",
+        # C-linkage names: the Adafruit core's Arduino.h declares setup/loop inside
+        # its extern "C" block (cores/nRF5/Arduino.h:23-44) — the same shape the
+        # STM32duino node recorded in
+        # docs/deferred-answers/2026-11-28-arduino-n8-sketch-symbols-unmangled.md.
+        "setup",
+        "loop",
     ],
     data = [":sketch_elf"],
 )
@@ -61,9 +65,24 @@ sh_test(
         "$(rootpath @adafruit_nrf52//:platform.txt)",
         "--board",
         "feather52840",
+        "--arch",
+        "nRF52",
+        "--tool",
+        "CMSIS-5.7.0=@cmsis_6//:cmsis",
+        "--submodule",
+        "libraries/Adafruit_TinyUSB_Arduino=@adafruit_tinyusb//:tinyusb",
+        "--menu",
+        "softdevice=s140v6",
+        "--menu",
+        "debug=l0",
+        "--menu",
+        "debug_output=serial",
     ],
     data = [
         ":core.BUILD",
+        # The whole extracted core: the generator reads its tree (the bundled
+        # libraries' src/ directories, the linker scripts) when it re-runs.
+        "@adafruit_nrf52//:core_dir",
         "@adafruit_nrf52//:boards.txt",
         "@adafruit_nrf52//:platform.txt",
         "@bazel_cc_hermetic//arduino:board_gen",

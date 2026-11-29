@@ -57,16 +57,40 @@ CORTEX_M4F = [
 cc.target(
     name = "nrf52840",
     compiler = "arm_gcc",
-    # The core's own flags come from platform.txt through the generated core.BUILD (board_gen).
-    copts = CORTEX_M4F,
+    # The core's own compile flags come from platform.txt through board_gen's target
+    # snippet (compiler.c.flags/compiler.cpp.flags; the C-only -std=gnu11 has no
+    # cc.target attribute and the compile defaults to gnu11's behaviour for the
+    # core's C sources).
+    copts = CORTEX_M4F + [
+        # The core's own build compiles at -Ofast (platform.txt's
+        # compiler.optimization_flag) and never at -O0: at -O0 the out-of-line
+        # base-object constructor of HardwareSerial survives and references the
+        # vtable of a class whose virtuals are declared but defined nowhere —
+        # the -Ofast build inlines the constructor away and --gc-sections drops
+        # the section. board_gen leaves the -O flags of compiler.c.flags to
+        # Bazel's compilation mode; this one is the core's own and is carried
+        # here.
+        "-Ofast",
+        "-Werror=return-type",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-nostdlib",
+        "--param",
+        "max-inline-insns-single=500",
+    ],
+    cxxopts = [
+        "-std=gnu++11",
+        "-fno-threadsafe-statics",
+        "-fno-rtti",
+        "-fno-exceptions",
+    ],
     # Not freestanding: that renders -nostdlib, but the startup needs gcc's crti/crtn and the
     # archive's own newlib-nano (nano/nosys specs). Nothing comes from the host.
     freestanding = False,
-    linkopts = CORTEX_M4F + [
-        "-Wl,--gc-sections",
-        "--specs=nano.specs",
-        "--specs=nosys.specs",
-    ],
+    # The core's linkopts (the generated core.BUILD) already carry the arch flags,
+    # -Wl,--gc-sections and the nano/nosys specs — a second --specs makes gcc's spec
+    # renaming fail.
+    linkopts = [],
     static_cxx_runtime = False,
     target_compatible_with = [
         "@platforms//cpu:armv7e-mf",
@@ -98,9 +122,36 @@ filegroup(name = "files", srcs = glob(["**"], exclude = ["**/* *"]), visibility 
 exports_files(glob(["**"], exclude = ["**/* *"]))
 """
 
+# The TinyUSB stack the core's USE_TINYUSB paths call into (main.cpp's TinyUSB_Device_Init,
+# delay.c's and rtos.cpp's TinyUSB_Device_FlushCDC): compiled as arduino-cli compiles the
+# library — every source under src/ (the per-MCU portable drivers are guarded by
+# CFG_TUSB_MCU) — with the include directories of the 1.5 layout (src, plus src/arduino,
+# the directory the core's build.flags.nrf names). Its sources include the core's headers
+# (Arduino.h, Stream.h) and the core's :core depends on this library, so it compiles
+# against :core_headers — the generated core.BUILD's headers-only view of the core.
+_TINYUSB_BUILD = """
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "tinyusb",
+    srcs = glob([
+        "src/**/*.c",
+        "src/**/*.cpp",
+    ]),
+    hdrs = glob(["src/**/*.h"]),
+    includes = [
+        "src",
+        "src/arduino",
+    ],
+    deps = ["@adafruit_nrf52//:core_headers"],
+)
+"""
+
 http_archive(
     name = "adafruit_tinyusb",
-    build_file_content = _LIB_BUILD,
+    build_file_content = _TINYUSB_BUILD,
     sha256 = "aabb70bb91d735849fdd415b422ddeb04bd62f6936eacf84e11a2d1eb9380a52",
     strip_prefix = "Adafruit_TinyUSB_Arduino-9806375c607413b5efcd4fcceef03480e47ce442",
     urls = ["https://github.com/adafruit/Adafruit_TinyUSB_Arduino/archive/9806375c607413b5efcd4fcceef03480e47ce442.tar.gz"],
@@ -114,10 +165,28 @@ http_archive(
     urls = ["https://github.com/adafruit/Adafruit_nRFCrypto/archive/2be11062ac56cf75a9a8b8ed087ad495421403f4.tar.gz"],
 )
 
-# CMSIS 6 (the core's {compiler.arm.cmsis.*} headers).
+# CMSIS 6 (the core's {compiler.arm.cmsis.*} headers): the CMSIS/Core/Include the
+# recipes name. The platform's property names the CMSIS-5.7.0 pack; the mapping in the
+# core.BUILD's recorded arguments maps that name onto this archive. The DSP include
+# directory and the prebuilt math library the recipes name live in the separate
+# CMSIS-DSP pack — the core compiles and links without them (no source includes the DSP
+# headers, and the -l the recipes pass is provided by the mapped tool's label; the
+# sketch's link pulls nothing from it).
+_CMSIS_BUILD = """
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+cc_library(
+    name = "cmsis",
+    hdrs = glob(["CMSIS/Core/Include/**/*.h"]),
+    includes = ["CMSIS/Core/Include"],
+)
+"""
+
 http_archive(
     name = "cmsis_6",
-    build_file_content = _LIB_BUILD,
+    build_file_content = _CMSIS_BUILD,
     sha256 = "331df74000876b8fb07933658cbf402c4d9f831b429258792d2c34ab5a6c5bf7",
     strip_prefix = "CMSIS_6-6.3.0",
     urls = ["https://github.com/ARM-software/CMSIS_6/archive/refs/tags/v6.3.0.tar.gz"],
