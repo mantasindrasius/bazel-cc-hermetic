@@ -257,14 +257,23 @@ the examples whose archives exist there:
 - **`discover macOS examples`** — lists every `examples/*/MODULE.bazel`
   workspace minus the Linux-only ones (`gcc`, `arduino_esp32`, `esp_idf`,
   `conformance`, `cross_host`, `multi_toolchain` — their compiler archives
-  have no macOS variant) and feeds the matrix of the next
-  job, so a new example workspace becomes its own check with no workflow
-  edit.
+  have no macOS variant; `nrf52_zephyr`, whose build runs a Linux x86_64
+  CPython) and the Arduino examples (`arduino_*`, run by the `arduino` job),
+  and feeds the matrix of the next job, so a new non-Arduino example
+  workspace becomes its own check with no workflow edit.
 - **`example (<name>, <runner>)`** — one check per remaining example per
   runner (a two-entry `runner` matrix: `macos-latest`, `macos-15-intel`),
   each running `tests/run_examples.sh <name>`; targets whose toolchain has
   no macOS variant are skipped as incompatible by their
   `target_compatible_with`.
+- **`example (arduino, macos-latest)`** — one check for every
+  `examples/arduino_*` workspace except the Linux-only `arduino_esp32`: they
+  run one after another on a single arm64 runner, each followed by
+  `bazel clean --expunge` to free the runner's disk, and the check fails
+  listing every example that failed. macOS runners are few and queue; five
+  Arduino examples on two runners were ten jobs per PR. A new
+  `examples/arduino_*` workspace joins this check with no workflow edit. The
+  x86_64 macOS host stays proven by the other examples on `macos-15-intel`.
 
 It carries the same least-privilege permissions and
 `ci-macos-<PR-or-ref>` cancel-in-progress concurrency group, and caches the

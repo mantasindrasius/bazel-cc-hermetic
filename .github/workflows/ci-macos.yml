@@ -1,5 +1,9 @@
 # The example workspaces on macOS hosts (arm64 on macos-latest, x86_64 on
 # macos-15-intel), one check per example per runner. Linux runs them in ci.yml.
+# The Arduino examples (examples/arduino_*) share ONE check, `example (arduino, macos-latest)`,
+# which runs them one after another on a single arm64 runner: macOS runners are few and queue, and
+# five Arduino examples on two runners were ten jobs per PR. The x86_64 macOS host is still proven
+# by the other examples on macos-15-intel.
 # gcc, arduino_esp32, esp_idf, conformance, cross_host and multi_toolchain have Linux-only compiler
 # archives (all of their targets' toolchains are linux-x86_64 hosts) and are not run here.
 # nrf52_zephyr's build itself is Linux x86_64 only: linking the app regenerates the ISR table from
@@ -36,7 +40,8 @@ jobs:
           persist-credentials: false
       - id: list
         run: |
-          examples=$(ls examples/*/MODULE.bazel | cut -d/ -f2 | grep -v -x -e gcc -e arduino_esp32 -e esp_idf -e conformance -e cross_host -e multi_toolchain -e nrf52_zephyr | jq -R -s -c 'split("\n")[:-1]')
+          # arduino_* run together in the `arduino` job below.
+          examples=$(ls examples/*/MODULE.bazel | cut -d/ -f2 | grep -v -x -e gcc -e arduino_esp32 -e esp_idf -e conformance -e cross_host -e multi_toolchain -e nrf52_zephyr | grep -v '^arduino_' | jq -R -s -c 'split("\n")[:-1]')
           echo "examples=$examples" >> "$GITHUB_OUTPUT"
 
   example:
@@ -62,3 +67,42 @@ jobs:
 
       - name: Run the example
         run: tests/run_examples.sh ${{ matrix.example }}
+
+  arduino:
+    name: example (arduino, macos-latest)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/bazel/_bazel_runner/cache/repos
+          key: bazel-repos-macos-latest-arduino-${{ hashFiles('examples/arduino_*/MODULE.bazel') }}
+          restore-keys: bazel-repos-macos-latest-arduino-
+
+      - name: Run the Arduino examples
+        run: |
+          # arduino_esp32 is Linux-only (its 1.0.6 toolchain has no macOS archive).
+          failed=""
+          for dir in examples/arduino_*/; do
+            name=$(basename "$dir")
+            [ "$name" = arduino_esp32 ] && continue
+            echo "::group::$name"
+            if tests/run_examples.sh "$name"; then
+              echo "$name: passed"
+            else
+              echo "::error title=example ($name, macos-latest)::$name failed"
+              failed="$failed $name"
+            fi
+            # Free the runner's disk before the next example (macOS runners have little space).
+            (cd "$dir" && bazel clean --expunge >/dev/null 2>&1) || true
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then
+            echo "failed:$failed" >&2
+            exit 1
+          fi
