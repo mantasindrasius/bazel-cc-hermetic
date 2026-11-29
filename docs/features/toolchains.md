@@ -151,7 +151,9 @@ and produces registered toolchains for any number of target platforms.
   never a host install: xPack QEMU (`netduinoplus2` — QEMU has no F411
   model; F405 shares USART1 at `0x40011000`) on every host, and Renode
   (`stm32f412`, Linux hosts only) where it passes when the printed line
-  appears on USART1.
+  appears on USART1. Both run the shared
+  `@bazel_cc_hermetic//tests/checks:uart_run.sh` runner (see
+  [Emulator UART tests](#emulator-uart-tests) below).
 - An nRF52 example: [`examples/nrf52_nrfx`](../../examples/nrf52_nrfx) —
   an nRF52840 firmware built from Nordic's nrfx v4.7.1 drivers and their
   MDK (the GCC startup, the system file and the linker scripts) with the
@@ -228,6 +230,27 @@ and produces registered toolchains for any number of target platforms.
   every build prints the same line; the host and WASI runs are tests, and
   CI builds and runs the aarch64 binary on GitHub's arm64 runner
   (`.github/workflows/multi-toolchain.yml`).
+
+### Emulator UART tests
+
+The Cortex-M examples' UART tests all boot their firmware through one
+shared runner, `tests/checks/uart_run.sh`, consumed from the module as
+`@bazel_cc_hermetic//tests/checks:uart_run.sh` — QEMU (`-serial file:`)
+and Renode (`CreateFileBackend`) write the UART to a file, and the runner
+polls it, passing as soon as the expected line appears. The runner reports
+how long the line took, in the log on success and on timeout:
+
+```
+ok: renode printed 'stm32_cube: hello from STM32F411 (CMSIS + LL)' after 3 s (limit 20 s)
+FAIL: renode did not print '…' after 22 s (limit 20 s). UART output: …
+```
+
+The limit is the `UART_RUN_TIMEOUT` environment variable, in seconds
+(default 20), so a slow host can raise it without editing a test. The
+runner's Renode mode can also load a hex image before the ELF (a sixth
+argument — the Arduino nRF52 examples load the softdevice this way). The
+runner itself is exercised by `//tests/checks:uart_run_test` against a
+fake emulator, no QEMU or Renode needed.
 
 ### Cross-host builds
 
