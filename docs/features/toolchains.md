@@ -306,15 +306,31 @@ multi-toolchain example has zig and clang both targeting linux aarch64.
 such toolchains apart. The `cc` extension therefore also generates, per
 `cc.target`:
 
-- a `platform()` named after the target (`@cc_toolchains//:<target>`,
-  the target's `target_compatible_with`), so a consumer can transition to
-  a target's platform without declaring constraints of its own; and
+- a constraint value `@cc_toolchains//:target_<name>` on the hub's
+  `target` constraint setting, carried by a `platform()` named after the
+  target (`@cc_toolchains//:<target>`, the target's
+  `target_compatible_with` plus its constraint value), so a consumer can
+  transition to a target's platform without declaring constraints of its
+  own; and
 - selection state on the string flag
   `@bazel_cc_hermetic//cc:toolchain` (default empty): every generated
   `toolchain()` carries `target_settings` that match when the flag is
   empty — resolution is exactly as before — or equals that target's name,
-  so a named target excludes every other toolchain, including ones that
-  match the same platform.
+  or when the target platform carries that target's constraint value, so a
+  named target excludes every other toolchain, including ones that match
+  the same platform.
+
+The `--platforms` transition alone therefore picks a target's toolchain:
+`--platforms=@cc_toolchains//:esp8266` resolves the esp8266 toolchain even
+when a second target (esp32) shares its cpu and os. A custom `platform()`
+of only cpu and os still matches every hub toolchain of its platform, as
+before (the setting's `target_any` default applies to platforms that name
+no target value); to select **one** of several same-cpu/os targets, the
+custom platform adds the target's constraint value
+`@cc_toolchains//:target_<name>` to its `constraint_values`. The target
+name `any` is reserved — `cc.target(name = "any")` fails at module
+resolution, because it would collide with the setting's `target_any`
+default value.
 
 Two thin wrapper rules use the pair and build with exactly the named
 target's toolchain:
@@ -526,6 +542,15 @@ indifferent to stripping.
   still be cross-built on every host through `platform_binary` —
   `examples/clang` builds its linux x86_64 binary on macOS and checks its
   ELF machine type.
+- **A module that uses a generated Arduino core must register a host
+  toolchain to skip core-dependent libraries on the host.** Bazel resolves a
+  target's toolchains before it checks its dependencies' compatibility, so a
+  library depending on a core generated with `--cc-target <name>` (which
+  carries `@cc_toolchains//:target_<name>`) can only be skipped as
+  incompatible on the host if some registered toolchain matches the host;
+  without one, `bazel build //...` fails analysis with
+  `No matching toolchains found` instead of skipping the library (see
+  [Generated cores and target compatibility](arduino.md#generated-cores-and-target-compatibility)).
 
 ## API
 

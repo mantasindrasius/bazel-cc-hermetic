@@ -4,8 +4,12 @@
 **Source:** `docs/1-WIP/2026-11-29-cc-target-constraint.md` (PR #43, an independent PR)
 **Asked by:** `/green` row 3, GLM · flash
 **Touches:** `cc/private/hub_repo.bzl`
-**Status:** Awaiting supervisor
+**Status:** Answered
 **Decision:** b) constraint values + platforms per plan; the `toolchain()`s discriminate through `target_settings` instead of `target_compatible_with`
+
+## Supervisor review
+**Decision:** Answered → b). **Reviewed by:** /yolo-pr-stack orchestrator, 2026-11-29.
+A hard `target_<name>` constraint on each toolchain() can never match `@platforms//host` (cpu/os only), so every plain host build would fail — unshippable. `target_settings` with a `config_setting` on the constraint value (default `target_any`) keeps cpu/os matching for plain and custom platforms and still makes a per-target platform pick its toolchain: the behaviour issue #34 asks for. Document the mechanism in docs/architecture.md, and that a target named `any` is rejected.
 
 ## Question
 

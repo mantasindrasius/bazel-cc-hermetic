@@ -4,8 +4,12 @@
 **Source:** `docs/1-WIP/2026-11-29-cc-target-constraint.md` (PR #43, an independent PR)
 **Asked by:** `/green` row 3, GLM · flash
 **Touches:** `examples/arduino_esp8266/MODULE.bazel`
-**Status:** Awaiting supervisor
+**Status:** Answered
 **Decision:** b) reuse the already-pinned zig archives and declare the host targets arduino_lora declares
+
+## Supervisor review
+**Decision:** Answered → b). **Reviewed by:** /yolo-pr-stack orchestrator, 2026-11-29.
+Bazel resolves a target's toolchains before it checks its dependencies' compatibility, so a target can be skipped as incompatible only if some registered toolchain matches the host. Reusing the zig pins already in the repo adds no new upstream artifact. This is a consumer-facing requirement: document it in docs/features/arduino.md (and toolchains.md) — "a module that uses a generated core and runs `bazel build //...` on the host must register a host toolchain, or core-dependent libraries fail analysis instead of being skipped".
 
 ## Question
 
