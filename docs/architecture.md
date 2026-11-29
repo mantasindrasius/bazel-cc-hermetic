@@ -115,9 +115,22 @@ rule-based API, all targets in sorted order for a stable generated file:
   `toolchain()` carrying its target's group as its `target_settings` — so
   a named target excludes every other toolchain, and the empty flag keeps
   resolution exactly as before;
+- a `config_setting` per host key (the host table's exec constraints), and
+  a per-target `objcopy_<target>` alias for every target whose family's
+  tool table carries an `objcopy` role: the alias `select`s the family's
+  `cc_tool` for that role on the host the build runs on (an any-host
+  archive variant becomes the select's default), so a rule that runs the
+  target toolchain's own objcopy (the Arduino image formats) names
+  `@cc_toolchains//:objcopy_<target>` without spelling the
+  host- and prefix-dependent tool label. A family without the role (zig)
+  gets no alias — its consumer fails with a message that names the family;
 - a `targets.bzl` exporting the known `cc.target` names, which
   `cc/defs.bzl` loads to validate a wrapper's `target` at analysis time
-  without building anything.
+  without building anything, plus `TARGET_FAMILIES` (target name →
+  compiler family) and `FAMILIES_WITH_OBJCOPY` (the families with an
+  `objcopy` role, rendered from the family tables) — the image-format
+  macros read both to fail with a named-family message instead of a
+  missing label.
 
 The toolchain enables the
 `experimental_replace_legacy_action_config_features` flag, so the rule-based

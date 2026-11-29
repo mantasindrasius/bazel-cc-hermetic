@@ -119,14 +119,18 @@ a non-ESP platform: the STM32duino 3.1.0 core for the Nucleo-F411RE
 generated from its recipe-driven `platform.txt` (the defines and include
 directories live in the compile recipe, the linker scripts and libraries in
 the combine recipe, the board part number in the `pnum` menu), the sketch
-linked with the xPack ARM gcc, and the ELF run on USART2 in QEMU
+as one `arduino_project` call (`image_format = "bin"`: the raw flash image
+the target's own objcopy writes) linked with the xPack ARM gcc, and the
+ELF run on USART2 in QEMU
 (`netduinoplus2`) and Renode (`stm32f412`);
 [`examples/arduino_nrf52`](examples/arduino_nrf52) — the same generator on
 the Adafruit nRF52 core 1.7.0 for the Feather nRF52840 Express: a generated
 core BUILD with the TinyUSB git submodule mapped onto its pinned label
 (`--submodule`, with the generated `:core_headers` view and the core's
 legacy-layout bundled libraries), the INCLUDE'd SoftDevice linker scripts in
-one flat `ld_dir` tree the link `-L`s, and the sketch — built with the xPack
+one flat `ld_dir` tree the link `-L`s, and the sketch — one `arduino_project`
+call (`image_format = "hex"`: the Intel HEX image the target's own objcopy
+writes) built with the xPack
 ARM gcc above the SoftDevice S140 (vectors at 0x26000) — printing on
 `Serial1` in Renode (`nrf52840`) with the bootloader+SoftDevice hex loaded
 first;

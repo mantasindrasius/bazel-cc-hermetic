@@ -15,8 +15,16 @@ failed=""
 for fixture in "$@"; do
   dir="$root/tests/fixtures/$fixture"
   expected=$(cat "$dir/expected_error.txt")
+  # A fixture whose failure happens later than the hub repo's evaluation (a rule macro's
+  # loading-time fail, say) names the query that reaches it in query.txt; the default asks
+  # the hub itself.
+  if [ -f "$dir/query.txt" ]; then
+    query=$(cat "$dir/query.txt")
+  else
+    query="@cc_toolchains//:all"
+  fi
   # shellcheck disable=SC2086
-  if output=$(cd "$dir" && $bazel $startup query @cc_toolchains//:all 2>&1); then
+  if output=$(cd "$dir" && $bazel $startup query "$query" 2>&1); then
     echo "FAIL $fixture: expected an error, but the query succeeded"; failed="$failed $fixture"
   elif printf '%s' "$output" | grep -q -F -- "$expected"; then
     echo "ok   $fixture: fails with '$expected'"
