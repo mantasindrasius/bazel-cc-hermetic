@@ -17,13 +17,13 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · red commit
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⏳ `/green #glm` Green — implement until every red test passes ·
-  - [x] Milestone 1: board_gen generates the Adafruit core (`feather52840`); submodules wired; n2 goldens unchanged
-  - [x] Milestone 2: the sketch links (SoftDevice S140 linker script)
-  - [ ] Milestone 3: Renode run green with the SoftDevice image
-  - [ ] Acceptance: `//:generated_core_up_to_date_test`
-  - [ ] Acceptance: `//:sketch_renode_uart_test`
-  - [ ] Acceptance: ELF tests
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 5/5 green @ 66650b0
+  - [x] Milestone 1: board_gen generates the Adafruit core (`feather52840`); submodules wired; n2 goldens unchanged — commit `74acc8b` (`--submodule` mapping, `:core_headers`, the legacy bundled libraries, the tool-resolved `-l`, the `:ld_dir` INCLUDE resolution; `//arduino/...` 13/13, the n2/n4/n5/n7 goldens byte-identical; nRFCrypto stays pinned-only, see `docs/deferred-answers/2026-11-28-arduino-n8-nrfcrypto-pinned-only.md`)
+  - [x] Milestone 2: the sketch links (SoftDevice S140 linker script) — `-Ofast` carried in the target's copts (see Green facts); the INCLUDE'd `nrf52_common.ld` resolves
+  - [x] Milestone 3: Renode run green with the SoftDevice image — the S140 6.1.1 hex loads before the app ELF and `uart0` prints the line (no Renode blocker: no deferred answer needed)
+  - [x] Acceptance: `//:generated_core_up_to_date_test`
+  - [x] Acceptance: `//:sketch_renode_uart_test`
+  - [x] Acceptance: ELF tests (machine 40, vectors 0x00026000, symbols — `setup`/`loop` with C linkage, see `docs/deferred-answers/2026-11-28-arduino-n8-sketch-symbols-unmangled.md`)
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/arduino.md` — Adafruit nRF52
