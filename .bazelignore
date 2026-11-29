@@ -2,3 +2,4 @@
 # or tests/extension_errors_test.sh, never as part of the root module's //...
 examples
 tests/fixtures
+.worktrees
