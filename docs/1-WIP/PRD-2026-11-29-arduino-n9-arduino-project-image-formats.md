@@ -43,7 +43,7 @@ Non-ESP boards use the macro
 ## Acceptance Criteria
 
 - [ ] `examples/arduino_stm32` `//:sketch_bin_test` — `sketch.bin` exists, is non-empty, and its first 4 bytes equal the ELF's initial stack pointer (the vector table at 0x08000000)
-- [ ] `examples/arduino_nrf52` `//:sketch_hex_test` — `sketch.hex` is Intel HEX whose first data record addresses the application start (0x00027000)
+- [ ] `examples/arduino_nrf52` `//:sketch_hex_test` — `sketch.hex` is Intel HEX whose first data record addresses the application start (0x00026000)
 - [ ] the ESP examples' tests pass unchanged
 
 ## References

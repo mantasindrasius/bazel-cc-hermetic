@@ -368,6 +368,7 @@ def arduino_project(
         flash_mode = "dio",
         flash_freq = "40m",
         flash_size = "4MB",
+        image_format = "esp",
         **kwargs):
     """A sketch as one thin target: expands to plain, individually usable targets.
 
@@ -381,9 +382,13 @@ def arduino_project(
     The other keyword arguments go to the sketch's cc_binary (`tags` and `visibility` excepted:
     the sketch is tagged `manual` so a plain `//...` build never links it in the host
     configuration). `ld_scripts` defaults to the core's own `ld_scripts` filegroup — see
-    `_core_ld_scripts`. `eboot` is the esp8266 bootloader (the core's
+    `_core_ld_scripts`. `image_format` picks the image targets: `esp` (the esptool images
+    above, the default), `bin` / `hex` (`<name>` is objcopy output from the target's own
+    toolchain; no upload/OTA targets), or `none` (only `_sketch` and `_elf`). `eboot` is the esp8266 bootloader (the core's
     bootloaders/eboot/eboot.elf), the esp32 rules ignore it.
     """
+    if image_format != "esp":
+        fail("arduino_project: image_format = %r is not implemented yet (#arduino n9)" % image_format)
     tags = ["manual"] + list(kwargs.pop("tags", []))
     visibility = kwargs.pop("visibility", None)
     if ld_scripts == None:

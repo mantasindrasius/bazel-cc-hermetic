@@ -13,10 +13,10 @@
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — base pr-8-arduino: #28/#29 CI green (41/41, 44/44)
+- [wf 2] ✅ 2026-11-29 `/plan-pr-stack` Red — acceptance and failing tests, committed · both examples fail at loading on the `image_format` stub
+  - [x] Failing tests written and failing for the right reason — `arduino_project: image_format = "bin"/"hex" is not implemented yet` (tmp logs)
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: `image_format` and the objcopy image rule
   - [ ] Milestone 2: arduino_stm32 and arduino_nrf52 use the macro; todo record deleted
@@ -159,7 +159,7 @@ In: the macro, the objcopy image rule, the two examples. Out: upload for non-ESP
 ## Acceptance Tests
 
 - **sh_test**: `examples/arduino_stm32` `//:sketch_bin_test` — `sketch.bin` exists, is non-empty, and its first 4 bytes equal the ELF's initial stack pointer (the vector table at 0x08000000)
-- **sh_test**: `examples/arduino_nrf52` `//:sketch_hex_test` — `sketch.hex` is Intel HEX whose first data record addresses the application start (0x00027000)
+- **sh_test**: `examples/arduino_nrf52` `//:sketch_hex_test` — `sketch.hex` is Intel HEX whose first data record addresses the application start (0x00026000)
 - **existing**: the ESP examples' tests pass unchanged
 
 ## Technical Debt & Production Readiness
