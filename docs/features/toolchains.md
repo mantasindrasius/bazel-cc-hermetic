@@ -310,6 +310,24 @@ is visible: a module that runs the extension `use_repo`s its own hub
 (`use_repo(cc, "cc_toolchains")`), which is what `cc/defs.bzl` itself
 loads `@cc_toolchains//:targets.bzl` through.
 
+The hub also generates, per `cc.target`, an `objcopy_<target>` alias —
+`@cc_toolchains//:objcopy_<target>` — that resolves to the objcopy of the
+**target's own toolchain** (the `cc_tool` the target's compiler family
+declares for the `objcopy` role), selected per host by the exec
+constraints of the host the build runs on. A rule that runs a
+target-architecture binary tool (the Arduino image formats: `objcopy -O
+binary`/`-O ihex` over an ARM ELF) names the alias instead of spelling the
+host- and prefix-dependent `cc_tool` label, and never falls back to a host
+objcopy. A family without the role (zig strips through its own driver)
+generates no alias, so a consumer fails with a message that names the
+family rather than with a missing label.
+
+`targets.bzl` additionally exports `TARGET_FAMILIES` (target name →
+compiler family) and `FAMILIES_WITH_OBJCOPY` (the families whose tool
+table carries the `objcopy` role, rendered from the family tables so the
+two cannot drift) — the checks a macro makes before it names an
+`objcopy_<target>` alias.
+
 ### A static C++ runtime from a gcc install
 
 `static_cxx_runtime = True` on a clang target links `-static-libstdc++`,
