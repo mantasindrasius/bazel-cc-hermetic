@@ -274,7 +274,7 @@ alias(
 # Renode's nrf52840 platform: Zephyr's console is uart0 on nrf52840dk. Linux hosts only.
 sh_test(
     name = "app_renode_uart_test",
-    srcs = ["tests/uart_run.sh"],
+    srcs = [CHECKS + ":uart_run.sh"],
     args = [
         "renode",
         "$(rootpath :renode)",

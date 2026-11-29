@@ -15,11 +15,19 @@
   - [x] Milestones and Testing Plan
   - [x] Verification rung chosen and the V3 before-output recorded — V1; before: the four copies print `ok: <mode> printed: <line>` with no timing; `//tests/checks:uart_run_test` fails on the stub (`not implemented yet`); a probe runner with timing makes it pass
   - [x] Rows and their TODOs written
-- [wf 2] ⬜ `/green #glm` Implement — the recorded command produces the planned after-state ·
-  - [ ] Milestone 1: shared `tests/checks/uart_run.sh` with timing and `UART_RUN_TIMEOUT`; `uart_run_test` green
-  - [ ] Milestone 2: the four examples use it, copies deleted, code-issue record deleted
-  - [ ] Acceptance: `//tests/checks:uart_run_test`
-  - [ ] Acceptance: four emulator examples green with timing in the log
+- [wf 2] ⛔ `/green #glm` Implement — halted at the ancestor-functionality gate (0b): the arduino
+  examples' `arduino_project(image_format = "bin"/"hex")` is **n9's symbol and still a stub in this
+  branch's ancestry** — `origin/pr-10-arduino` (25db8fe) was cut from n9's red commit 5925333 and
+  does not contain n9's green (77c3f2b, on `origin/pr-9-arduino`), so `examples/arduino_stm32` and
+  `examples/arduino_nrf52` fail package load and their tests cannot run. Not implemented here —
+  n9 owns it. Options: a) wait for n10's worktree to rebase `pr-10-arduino` onto n9's green and
+  push, then re-invoke `/green` (step 0 pulls it in); b) the developer updates this branch's base
+  explicitly; c) drop the two arduino examples from this node's verification (not recommended —
+  two of the four runner call sites would ship unwired). ·
+  - [x] Milestone 1: shared `tests/checks/uart_run.sh` with timing and `UART_RUN_TIMEOUT`; `uart_run_test` green (bf6909c)
+  - [ ] Milestone 2: the five examples (incl. `nrf52_zephyr`, now in main) use it, copies deleted, code-issue record deleted — edits done in this commit; **unverified for arduino_stm32 and arduino_nrf52** (package load fails on the n9 stub above); stm32_cube, nrf52_nrfx, nrf52_zephyr green with timing in the log
+  - [x] Acceptance: `//tests/checks:uart_run_test` — PASSED (34.1 s)
+  - [ ] Acceptance: four emulator examples green with timing in the log — 3 of 5 verified; the two arduino examples blocked by the n9 stub
 - [wf 3] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — emulator tests: timing in the log, `UART_RUN_TIMEOUT`
@@ -56,8 +64,12 @@ Why the boundary falls here: The code issue names the runner's fixed wait; fixin
 
 Real dependency edges, as opposed to the branch line:
 
-    n7 (#28) → n8 (#29), n9      n8 (#29) → n9, n11      n10 → (none; needs only main)
+    n7 (#28) → n8 (#29), n9      n8 (#29) → n9, n11      n9 → n11 (via BUILD)      n10 → (none; needs only main)
     (n1–n6 merged into main)
+
+The n9 → n11 edge was **found by the tree at green, not planned**: n9's red commit 5925333 put
+`arduino_stm32`/`arduino_nrf52` on `arduino_project(image_format = "bin"/"hex")`, and this node
+verifies those examples — so n11 needs n9's real `image_format`, not the stub.
 
 ### Greenable independently?
 
@@ -74,6 +86,7 @@ Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or a
 | Symbol / module | Owned by | State during this PR's green | What this PR does |
 |---|---|---|---|
 | the runner copies | #cortexm n1/n2 (merged), n7 (#28), n8 (#29) | finished | replaces them with the shared script |
+| `arduino_project` `image_format = "bin"/"hex"` (`cc/arduino/firmware.bzl`) | n9 (#31) | **stub in this branch's ancestry** — `origin/pr-10-arduino` was cut from n9's red (5925333), n9's green (77c3f2b) is on `origin/pr-9-arduino` | nothing — the two arduino examples cannot be verified until n9's green is in the ancestry; never implemented here |
 
 **Greenable independently?** **no — blocked by n8 (#29)**: two of the four runner copies arrive with n7 and n8.
 
@@ -81,13 +94,13 @@ Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or a
 
 Cross-check (`/add-to-pr-stack` Step 2b) of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on `pr-8-arduino` (the stack tail) and `main`:
 
-| Record | Verdict |
-|---|---|
-| `docs/todo/2026-11-28-arduino-project-esp-image-only.md` (on `pr-7-arduino`) | **not related — n9** |
-| `docs/code-issues/2026-11-28-zig-family-no-date-redaction.md` (on `main`, from #23) | **not related — n10** |
-| `docs/code-issues/2026-11-28-stm32-renode-uart-timeout-under-load.md` (on `pr-8-arduino`) | **closed by this node** |
-| `docs/todo/2026-11-28-clang-static-cxx-runtime-untested.md` | not related — closed by #bzlmod n13 (#22) |
-| `docs/deferred-answers/*` (Awaiting review / supervisor) | not related — no open answer touches this node's files |
+| Record | Verdict | Outcome |
+|---|---|---|
+| `docs/todo/2026-11-28-arduino-project-esp-image-only.md` (on `pr-7-arduino`) | **not related — n9** | ➖ **Unchanged** — closed by n9, not this node |
+| `docs/code-issues/2026-11-28-zig-family-no-date-redaction.md` (on `main`, from #23) | **not related — n10** | ➖ **Unchanged** — closed by n10, not this node |
+| `docs/code-issues/2026-11-28-stm32-renode-uart-timeout-under-load.md` (on `pr-8-arduino`) | **closed by this node** | ✅ **Resolved** — the shared runner prints `after <t> s (limit <L> s)` on success and on timeout and reads `UART_RUN_TIMEOUT`; record `git rm`-ed in this commit |
+| `docs/todo/2026-11-28-clang-static-cxx-runtime-untested.md` | not related — closed by #bzlmod n13 (#22) | ➖ **Unchanged** |
+| `docs/deferred-answers/*` (Awaiting review / supervisor) | not related — no open answer touches this node's files | ➖ **Unchanged** |
 
 The developer chose **continue** for these three records at the `#arduino` open-records gate (2026-11-29); each closes in its own node. No restructure prerequisite.
 
