@@ -4,7 +4,8 @@
 zig, an Arduino/ESP32 gcc, wasi-sdk, …) into hermetic, registered C++ toolchains. Other Bazel
 modules consume it. Example workspaces under `examples/` test the rules against real compilers.
 
-Assistant guidance (skills, commands) lives in [`.agents/`](.agents/README.md).
+Assistant guidance (skills, commands) lives in [`.agents/`](.agents/README.md), installed from
+[mantasindrasius/skills](https://github.com/mantasindrasius/skills) — change shared skills there.
 
 ## Toolchain
 
