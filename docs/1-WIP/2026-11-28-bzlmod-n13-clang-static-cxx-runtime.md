@@ -36,7 +36,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 ## Stack Context
 
 **Stack**: Bazel 9 + bzlmod generic hermetic C++ toolchains · slug **`#bzlmod`** — this PR is **13 of 13** · #pending
-**Branch**: `pr-13-bzlmod` · **Base**: `pr-12-bzlmod` (restacked after #11 and #12 landed)
+**Branch**: `pr-13-bzlmod` · **Base**: `main` (repointed after #21 squash-merged; the orchestrator's cascade restacked this branch — recorded 2026-11-28 during green)
 **Successor**: `none — top of stack`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
 **Workflow**: preset `feature` · planned by `/plan-pr-stack` (run by `/yolo-pr-stack #glm`) · pass-2 = stubs + failing acceptance tests (`/plan-red` steps 7–9) — the rows themselves are this changeset's `## Workflow`
