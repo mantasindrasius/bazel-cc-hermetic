@@ -17,12 +17,12 @@
 - [wf 2] ✅ 2026-11-29 `/plan-pr-stack` Red — acceptance and failing tests, committed · 3 red (`compile`: 'Foo/foo.h' file not found; `link_flag`: no -F; fixture: query succeeds) — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: `sysroot_framework_dirs` rendered by `_dir_args_lines` — compile `-iframework <dir>` (with `data` and `allowlist_include_directories`), link `-F<dir>`; wired into the toolchain args list
-  - [ ] Milestone 2: the no-sysroot check names `sysroot_framework_dirs`
-  - [ ] Acceptance: `tests/sysroot_framework_dirs_test.sh` — `compile`, `link_flag` cases `ok`
-  - [ ] Acceptance: `tests/extension_errors_test.sh sysroot_framework_dirs_without_sysroot` `ok`
-  - [ ] `tests/run_examples.sh zig` and `tests/run_examples.sh clang` still green (the sysroot-dirs path)
+- [wf 3] ✅ 2026-11-29 `/green #glm` Green — implement until every red test passes · 3/3 green — commit 3
+  - [x] Milestone 1: `sysroot_framework_dirs` rendered by `_dir_args_lines` — compile `-iframework <dir>` (with `data` and `allowlist_include_directories`), link `-F<dir>`; wired into the toolchain args list
+  - [x] Milestone 2: the no-sysroot check names `sysroot_framework_dirs`
+  - [x] Acceptance: `tests/sysroot_framework_dirs_test.sh` — `compile`, `link_flag` cases `ok`
+  - [x] Acceptance: `tests/extension_errors_test.sh sysroot_framework_dirs_without_sysroot` `ok`
+  - [x] `tests/run_examples.sh zig` and `tests/run_examples.sh clang` still green (the sysroot-dirs path)
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — `sysroot_framework_dirs` in the `cc.target` attribute list and a macOS SDK sysroot snippet
@@ -83,12 +83,12 @@ Real dependency edges, as opposed to the branch line:
 
 Cross-check of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on `main` @ `af5580e`:
 
-| Record | Verdict |
-|---|---|
-| `docs/todo/2026-11-29-macos-host-sysroot-recipe.md` | **related — updated by this node, not closed**: `sysroot_framework_dirs` gives the `-F` half of the recipe; the documented recipe still needs a macOS-host verification |
-| `docs/todo/2026-11-29-boardgen-bundled-library-hpp-headers.md` | not related |
-| `docs/code-issues/` | empty |
-| `docs/deferred-answers/*` (Awaiting review / supervisor) | not related — none touches `hub_repo.bzl`'s dir args |
+| Record | Verdict | Outcome |
+|---|---|---|
+| `docs/todo/2026-11-29-macos-host-sysroot-recipe.md` | **related — updated by this node, not closed**: `sysroot_framework_dirs` gives the `-F` half of the recipe; the documented recipe still needs a macOS-host verification | ◐ **Partly** — `sysroot_framework_dirs` now covers the framework half (rendered in `cc/private/hub_repo.bzl`, `-iframework` compile / `-F` link); the record itself is updated at wrap per `[wf 4]` and stays open — the recipe still needs a macOS host |
+| `docs/todo/2026-11-29-boardgen-bundled-library-hpp-headers.md` | not related | ➖ **Unchanged** — record untouched |
+| `docs/code-issues/` | empty | ➖ nothing to reconcile |
+| `docs/deferred-answers/*` (Awaiting review / supervisor) | not related — none touches `hub_repo.bzl`'s dir args | ➖ **Unchanged** — records untouched |
 
 ## Affected Files and Docs
 
@@ -185,6 +185,7 @@ macOS-host recipe (TODO stays open).
 - **Explicit attribute** (interview): no symlinks invented in the archive, no hidden macOS default.
 - **`-iframework` on compile** (system search, like `-isystem`), **`-F` on link** (the linker has no `-iframework`).
 - **Synthetic fixture, not a real SDK** (interview): no new external dependency; runs on Linux CI.
+- **`-iframework` accepted**: zig 0.17.1 (clang driver) accepts `-iframework` — the pre-decided `-F` fallback on compile was not needed.
 
 ## References
 

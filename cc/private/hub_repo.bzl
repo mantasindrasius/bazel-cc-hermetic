@@ -271,8 +271,9 @@ def _dir_args_lines(tname, hostsuffix, repo, t, sysroot_repo):
     """Renders the per-(target, host) `cc_args` that point into a host's archive.
 
     `include_dirs` and `lib_dirs` resolve against the compiler's archive;
-    `sysroot_include_dirs` and `sysroot_lib_dirs` against the target's
-    sysroot archive (`sysroot_repo`, rendered by `_sysroot_repo_label`).
+    `sysroot_include_dirs`, `sysroot_lib_dirs` and `sysroot_framework_dirs`
+    against the target's sysroot archive (`sysroot_repo`, rendered by
+    `_sysroot_repo_label`).
     """
     lines = []
 
@@ -346,6 +347,34 @@ def _dir_args_lines(tname, hostsuffix, repo, t, sysroot_repo):
                 [_LINK],
                 [
                     "    args = [\"-L{dir}\"],",
+                    "    format = {\"dir\": \":%s\"}," % sub,
+                    "    data = [\":%s\"]," % sub,
+                ],
+            ))
+
+        for i, d in enumerate(t.sysroot_framework_dirs):
+            sub = "sysroot_framework_%s%s_%d" % (tname, hostsuffix, i)
+            lines.append("subdirectory(")
+            lines.append("    name = \"%s\"," % sub)
+            lines.append("    parent = \"@%s//:root\"," % sysroot_repo)
+            lines.append("    path = \"%s\"," % d)
+            lines.append(")")
+            lines.append("")
+            lines.extend(_cc_args_lines(
+                "sysroot_framework_include_args_%s%s_%d" % (tname, hostsuffix, i),
+                [_COMPILE],
+                [
+                    "    args = [\"-iframework\", \"{dir}\"],",
+                    "    format = {\"dir\": \":%s\"}," % sub,
+                    "    data = [\":%s\"]," % sub,
+                    "    allowlist_include_directories = [\":%s\"]," % sub,
+                ],
+            ))
+            lines.extend(_cc_args_lines(
+                "sysroot_framework_link_args_%s%s_%d" % (tname, hostsuffix, i),
+                [_LINK],
+                [
+                    "    args = [\"-F{dir}\"],",
                     "    format = {\"dir\": \":%s\"}," % sub,
                     "    data = [\":%s\"]," % sub,
                 ],
@@ -441,6 +470,9 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner
         args.append(":sysroot_include_args_%s%s_%d" % (tname, hostsuffix, i))
     for i in range(len(t.sysroot_lib_dirs)):
         args.append(":sysroot_lib_dir_args_%s%s_%d" % (tname, hostsuffix, i))
+    for i in range(len(t.sysroot_framework_dirs)):
+        args.append(":sysroot_framework_include_args_%s%s_%d" % (tname, hostsuffix, i))
+        args.append(":sysroot_framework_link_args_%s%s_%d" % (tname, hostsuffix, i))
     if t.gcc_install_dir:
         args.append(":gcc_install_args_%s%s" % (tname, hostsuffix))
     if t.copts:
