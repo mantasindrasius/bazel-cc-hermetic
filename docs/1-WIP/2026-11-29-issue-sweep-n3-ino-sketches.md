@@ -8,18 +8,18 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-11-29 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1)
+- [wf 1] ✅ 2026-11-29 `/plan-pr-stack` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1 `74c7e9e`)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-  - [ ] Build and baseline healthy (Step 7)
-- [wf 2] ⬜ `/plan-pr-stack` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+  - [x] Build and baseline healthy (Step 7) — `bazel build //...` ok; `//arduino/...` ok; `tests/run_examples.sh arduino_stm32` 7/7
+- [wf 2] ✅ 2026-11-29 `/plan-pr-stack` Red — acceptance and failing tests, committed · 7 red (5 Go: `sketch.Merge: not implemented`; `ino_qemu_uart_test`: `arduino_sketch: not implemented`; `sketch_ino_elf_machine_test`: `.ino` misplaced in cc_binary) — commit 2
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: `//arduino/sketch` `Merge` — order, `#include <Arduino.h>`, `#line`; goldens `merge_*` pass
-  - [ ] Milestone 2: prototypes — goldens `proto_*` pass
+  - [ ] Milestone 1: `//arduino/sketch` `Merge` — order, `#include <Arduino.h>`, `#line`; `TestMergeOrdersTabs`, `TestMergeErrors` pass
+  - [ ] Milestone 2: prototypes — `TestPrototypeForForwardCall`, `TestNoPrototypeForDeclaredFunction`, `TestPrototypeKeepsQualifiers`, `TestNoPrototypeWhereTheBuilderGivesNone` pass
   - [ ] Milestone 3: `cmd/ino_to_cpp` + `arduino_sketch` rule (`//arduino:defs.bzl`) + `arduino_project` `.ino` split
   - [ ] Acceptance: `bazel test //arduino/...`
   - [ ] Acceptance: `tests/run_examples.sh arduino_stm32` — `ino_qemu_uart_test` and `sketch_ino_elf_machine_test` pass, existing tests unchanged
@@ -38,7 +38,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 ## Stack Context
 
-**Stack**: GitHub issue sweep — #46, #45, #13 req 6 · slug **`#issue-sweep`** — this PR is **3 of 3** · #pending
+**Stack**: GitHub issue sweep — #46, #45, #13 req 6 · slug **`#issue-sweep`** — this PR is **3 of 3** · [#50](https://github.com/mantasindrasius/bazel-cc-hermetic/pull/50)
 **Branch**: `pr-3-issue-sweep` · **Base**: `pr-2-issue-sweep`
 **Successor**: none — top of stack.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -97,7 +97,7 @@ Cross-check of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on
 
 | File | Change |
 |---|---|
-| `arduino/sketch/{BUILD.bazel,sketch.go,sketch_test.go,testdata/}` | new Go package + goldens |
+| `arduino/sketch/{BUILD.bazel,sketch.go,sketch_test.go}` | new Go package + its tests |
 | `arduino/sketch/cmd/ino_to_cpp/{BUILD.bazel,main.go}` | new tool |
 | `arduino/sketch.bzl` | `arduino_sketch` rule |
 | `arduino/defs.bzl` | re-export `arduino_sketch` |
@@ -152,7 +152,7 @@ Out: `.pde` files; preprocessing of non-`.ino` sources; library auto-detection f
 ### Delta (What's Changing)
 
 #### `arduino/sketch/`, `arduino/sketch/cmd/ino_to_cpp/`
-- new package, tool, goldens (`testdata/<case>/{*.ino,want.cpp}`).
+- new package, tool, tests (line assertions on the merged output, not whole-file goldens: the spec is the order, the prototypes and the `#line` lines, not every blank line).
 
 #### `arduino/sketch.bzl`, `arduino/defs.bzl`, `arduino/firmware.bzl`
 - rule, re-export, split.
@@ -164,7 +164,7 @@ Out: `.pde` files; preprocessing of non-`.ino` sources; library auto-detection f
 
 **Method:** V1-fail→pass
 **Command:** `bazel test //arduino/...` and `tests/run_examples.sh arduino_stm32`
-**Before:** red commit: `Merge` stub returns `not implemented` → every golden FAIL; the `arduino_sketch` stub fails at analysis → `ino_qemu_uart_test`, `sketch_ino_elf_machine_test` FAIL; existing STM32 tests pass.
+**Before:** red commit (recorded 2026-11-29): `Merge` stub returns `sketch.Merge: not implemented` → 5 of 6 Go tests FAIL (`TestMergeErrors` passes on the stub's error); `ino_qemu_uart_test` fails at analysis (`Error in fail: arduino_sketch: not implemented`), `sketch_ino_elf_machine_test` fails at analysis (`source file '@@//:src/ino_sketch/blink.ino' is misplaced here` — `arduino_project` does not split `.ino` yet); `sketch_qemu_uart_test`, `sketch_elf_machine_test` pass. While red, `bazel test //...` in `examples/arduino_stm32` stops at analysis; run the other tests by name.
 **After:** all pass; `tests/run_examples.sh arduino_esp32_2x` still green.
 
 ## Testing Plan
@@ -175,14 +175,13 @@ Out: `.pde` files; preprocessing of non-`.ino` sources; library auto-detection f
 
 ## Acceptance Tests
 
-- **go_test** `//arduino/sketch:sketch_test`:
-  - `merge_two_tabs` — main first, the other tab after it, `#include <Arduino.h>` first, `#line 1` before each file
-  - `merge_order` — three tabs: main, then `a.ino`, `b.ino` whatever the input order
-  - `proto_forward_call` — `void report();` (and `#line` back) before the first definition when `setup()` calls `report()` defined below
-  - `proto_already_declared` — no duplicate prototype for a function declared by hand
-  - `proto_static_inline` — `static int f(int a);` keeps its qualifiers
-  - `proto_skipped` — no prototype for a default-argument function, a template function, a method or a function inside a namespace; none for a name in a comment or a string
-  - `errors` — `main` not in files, a non-`.ino` input
+- **go_test** `//arduino/sketch:sketch_test` (`arduino/sketch/sketch_test.go`):
+  - `TestMergeOrdersTabs` — `#include <Arduino.h>` first; main first, then `a.ino`, `b.ino` whatever the input order, each after its `#line 1 "<file>"`
+  - `TestPrototypeForForwardCall` — `void report();`, `void setup();`, `void loop();` after the sketch's own `#include <Wire.h>` and before the first definition, which is preceded by `#line 4 "main.ino"`
+  - `TestNoPrototypeForDeclaredFunction` — a hand-written `int add(int a, int b);` is not duplicated
+  - `TestPrototypeKeepsQualifiers` — `static inline int twice(int a);`
+  - `TestNoPrototypeWhereTheBuilderGivesNone` — none for a name in a comment or string, a default-argument function, a template, a method, a function in a namespace
+  - `TestMergeErrors` — `main` not among the files; a non-`.ino` input (passes against the stub already, because the stub returns an error; it guards the implementation)
 - **sh** `examples/arduino_stm32:ino_qemu_uart_test` — QEMU prints `arduino_stm32: hello from an .ino sketch`
 - **sh** `examples/arduino_stm32:sketch_ino_elf_machine_test` — `arduino_project` with `.ino` `srcs` links an ARM ELF (machine 40)
 

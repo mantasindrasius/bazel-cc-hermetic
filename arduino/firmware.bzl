@@ -439,6 +439,7 @@ def arduino_project(
     `_upload` or `_ota` targets), or `none` (only `_sketch` and `_elf`). `eboot` is the esp8266 bootloader (the core's
     bootloaders/eboot/eboot.elf), the esp32 rules ignore it.
     """
+    # TODO(pr-3): implement — route the .ino entries of srcs through arduino_sketch.
     if image_format not in ("esp", "bin", "hex", "none"):
         fail("arduino_project: unknown image_format %r; expected one of \"esp\", \"bin\", \"hex\", \"none\"" % image_format)
     tags = ["manual"] + list(kwargs.pop("tags", []))
