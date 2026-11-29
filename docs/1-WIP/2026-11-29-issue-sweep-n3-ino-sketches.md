@@ -17,13 +17,13 @@
 - [wf 2] ✅ 2026-11-29 `/plan-pr-stack` Red — acceptance and failing tests, committed · 7 red (5 Go: `sketch.Merge: not implemented`; `ino_qemu_uart_test`: `arduino_sketch: not implemented`; `sketch_ino_elf_machine_test`: `.ino` misplaced in cc_binary) — commit 2
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: `//arduino/sketch` `Merge` — order, `#include <Arduino.h>`, `#line`; `TestMergeOrdersTabs`, `TestMergeErrors` pass
-  - [ ] Milestone 2: prototypes — `TestPrototypeForForwardCall`, `TestNoPrototypeForDeclaredFunction`, `TestPrototypeKeepsQualifiers`, `TestNoPrototypeWhereTheBuilderGivesNone` pass
-  - [ ] Milestone 3: `cmd/ino_to_cpp` + `arduino_sketch` rule (`//arduino:defs.bzl`) + `arduino_project` `.ino` split
-  - [ ] Acceptance: `bazel test //arduino/...`
-  - [ ] Acceptance: `tests/run_examples.sh arduino_stm32` — `ino_qemu_uart_test` and `sketch_ino_elf_machine_test` pass, existing tests unchanged
-  - [ ] `tests/run_examples.sh arduino_esp32_2x` still green (`arduino_project`'s ESP path)
+- [wf 3] ✅ 2026-11-29 `/green #glm` Green — implement until every red test passes · 7/7 green @ `8997f79`
+  - [x] Milestone 1: `//arduino/sketch` `Merge` — order, `#include <Arduino.h>`, `#line`; `TestMergeOrdersTabs`, `TestMergeErrors` pass (commit `9ffd950`)
+  - [x] Milestone 2: prototypes — `TestPrototypeForForwardCall`, `TestNoPrototypeForDeclaredFunction`, `TestPrototypeKeepsQualifiers`, `TestNoPrototypeWhereTheBuilderGivesNone` pass (commit `9ffd950`)
+  - [x] Milestone 3: `cmd/ino_to_cpp` + `arduino_sketch` rule (`//arduino:defs.bzl`) + `arduino_project` `.ino` split (commit `8997f79`)
+  - [x] Acceptance: `bazel test //arduino/...` — 15/15
+  - [x] Acceptance: `tests/run_examples.sh arduino_stm32` — `ino_qemu_uart_test` and `sketch_ino_elf_machine_test` pass, existing tests unchanged (9/9)
+  - [x] `tests/run_examples.sh arduino_esp32_2x` still green (`arduino_project`'s ESP path) — 4/4
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/arduino.md` — `.ino` sketches: `arduino_sketch`, `.ino` in `arduino_project.srcs`, the conversion rules and their limits
@@ -85,13 +85,13 @@ Real dependency edges, as opposed to the branch line:
 
 Cross-check of `docs/todo/`, `docs/code-issues/` and `docs/deferred-answers/` on `main` @ `af5580e`:
 
-| Record | Verdict |
-|---|---|
-| `docs/todo/2026-11-29-boardgen-bundled-library-hpp-headers.md` | not related — bundled-library globs, not sketches |
-| `docs/todo/2026-11-29-macos-host-sysroot-recipe.md` | not related — n2 |
-| `docs/code-issues/` | empty |
-| `docs/deferred-answers/2026-11-28-arduino-n8-sketch-symbols-unmangled.md`, `…-esp8266-sketch-symbols-unmangled.md` | not related — Answered; about ELF symbol names, which the merged `.cpp` keeps (`setup`/`loop` stay C++ symbols as from a `.cpp` sketch) |
-| other `docs/deferred-answers/*` (Awaiting review / supervisor) | not related |
+| Record | Verdict | Outcome |
+|---|---|---|
+| `docs/todo/2026-11-29-boardgen-bundled-library-hpp-headers.md` | not related — bundled-library globs, not sketches | ➖ **Unchanged** — record untouched |
+| `docs/todo/2026-11-29-macos-host-sysroot-recipe.md` | not related — n2 | ➖ **Unchanged** — record untouched |
+| `docs/code-issues/` | empty | ➖ **Unchanged** — still empty |
+| `docs/deferred-answers/2026-11-28-arduino-n8-sketch-symbols-unmangled.md`, `…-esp8266-sketch-symbols-unmangled.md` | not related — Answered; about ELF symbol names, which the merged `.cpp` keeps (`setup`/`loop` stay C++ symbols as from a `.cpp` sketch) | ➖ **Unchanged** — records untouched |
+| other `docs/deferred-answers/*` (Awaiting review / supervisor) | not related | ➖ **Unchanged** — records untouched |
 
 ## Affected Files and Docs
 
