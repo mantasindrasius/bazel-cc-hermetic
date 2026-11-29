@@ -17,11 +17,11 @@
 - [wf 2] ✅ 2026-11-28 `/plan-pr-stack` Red — acceptance and failing tests, committed · static target + 2 failing tests (commit 2)
   - [x] Failing tests written and failing for the right reason
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: the gcc 14 archive and the `linux_x86_64_static` target resolve
-  - [ ] Milestone 2: `hello_static` links statically against libstdc++; tests green; todo record deleted
-  - [ ] Acceptance: `//:static_cxx_runtime_test`
-  - [ ] Acceptance: `//:hello_static_test`
+- [wf 3] ✅ 2026-11-28 `/green #glm` Green — implement until every red test passes · 2/2 green @ HEAD of pr-13-bzlmod
+  - [x] Milestone 1: the gcc 14 archive and the `linux_x86_64_static` target resolve
+  - [x] Milestone 2: `hello_static` links statically against libstdc++; tests green; todo record deleted
+  - [x] Acceptance: `//:static_cxx_runtime_test`
+  - [x] Acceptance: `//:hello_static_test`
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — clang with a static C++ runtime from a gcc install
@@ -82,9 +82,12 @@ Symbols this PR builds on that a **predecessor owns**. They arrive as stubs or a
 
 | File | Change |
 |---|---|
-| `examples/clang/MODULE.bazel` | `gcc14_x86_64` archive, `linux_x86_64_static` target |
-| `examples/clang/BUILD.bazel` | constraint, platform, `hello_static`, `static_cxx_runtime_test` |
-| `cc/private/*` | only if the rendering needs a fix |
+| `examples/clang/MODULE.bazel` | `gcc14_sysroot` archive (whole toolchain tree), `linux_x86_64_static` target with `sysroot_dir`, `gcc_install_dir`, `sysroot_include_dirs` |
+| `examples/clang/BUILD.bazel` | constraint, platform, `hello_static`, `static_cxx_runtime_test` (red commit) |
+| `cc/extensions.bzl` | `sysroot_dir` and `gcc_install_dir` target attributes, validated (`gcc_install_dir` needs a sysroot and a family that knows the flag) |
+| `cc/private/families.bzl` | clang family declares `gcc_install_dir = True` |
+| `cc/private/hub_repo.bzl` | renders `--sysroot` into a sysroot-archive subdirectory and `--gcc-install-dir` as a `cc_args` with the install directory as data |
+| `tests/fixtures/gcc_install_dir_without_sysroot`, `tests/fixtures/gcc_install_dir_not_clang` | the new validations, as error fixtures |
 | `docs/todo/2026-11-28-clang-static-cxx-runtime-untested.md` | deleted (closed) |
 
 ## Related Feature Documentation
@@ -154,6 +157,16 @@ Layout facts for green (the archive as `examples/gcc` extracts it, `x-tools/x86_
 - **Reuse the gcc 14 archive** pinned by `examples/gcc` (same URL + sha256): no new upstream dependency; it carries a glibc sysroot and `libstdc++.a`.
 - **Route is green's choice** — `--gcc-install-dir` and/or n11's sysroot-relative dirs — with no host fallback (`AGENTS.md`).
 - **A local constraint selects the toolchain**, as `examples/cross_host` does, since two clang toolchains match linux x86_64.
+
+### Green route (decided 2026-11-28, `#yolo`)
+
+`--gcc-install-dir` carries it; a no-`cc/`-change route does not exist:
+
+- clang passes `crtbeginS.o`/`crtendS.o` as bare names and lld does not search `-L` for them (verified empirically), so the gcc install must be resolvable by the driver — `--gcc-install-dir` is the supported mechanism.
+- The install (`lib/gcc/<triple>/<version>`) and the libstdc++ headers (`<triple>/include/c++/14.4.0`) sit next to the glibc sysroot inside the archive, so `sysroot_include_dirs`/`sysroot_lib_dirs` alone (relative to the sysroot archive) cannot name them — until the sysroot archive is declared as the whole toolchain tree and `--sysroot` points at the sysroot subdirectory.
+- Hence two target attributes, both relative to the sysroot archive root: `sysroot_dir` (what `--sysroot` points at) and `gcc_install_dir` (clang family only). The libstdc++ headers still go through `sysroot_include_dirs`, which also puts them into the compile action's inputs — the include paths clang derives from the install dir climb out of the install subdirectory.
+
+The target keeps `triple = "x86_64-linux-gnu"`; `--gcc-install-dir` needs no triple matching.
 
 ## References
 
