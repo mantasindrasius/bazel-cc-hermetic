@@ -422,6 +422,15 @@ keeps its directories from coming back.
   `--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1` so Bazel never detects a
   host toolchain.
 - Compiler include/library paths point only into the downloaded archive.
+- Builds are reproducible across days: every compiler family redacts
+  `__DATE__`, `__TIME__` and `__TIMESTAMP__` to the literal `redacted`
+  through its default args (`-Wno-builtin-macro-redefined` plus the three
+  `-D` overrides), so a binary built today and one built next week are
+  byte-identical, and sources that expand the macros still compile in
+  `-c opt` (zig's driver promotes `-Wdate-time` to an error there without
+  the redaction). [`examples/zig`](../../examples/zig) pins it with
+  `//:date_redacted_test`, which fails unless all three macros expand to
+  `redacted`.
 
 ### Conformance
 

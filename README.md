@@ -249,7 +249,7 @@ A family is a small table of default tool paths and flags
 
 | Family | c / c++ | link | ar | strip / objcopy | Notes |
 |---|---|---|---|---|---|
-| `zig` | `zig cc`, `zig c++` | `zig c++` | `zig ar` | not supported | a POSIX `sh` launcher per tool sets `ZIG_LOCAL_CACHE_DIR`/`ZIG_GLOBAL_CACHE_DIR` (under `${TMPDIR:-/tmp}/zig-cache`) and adds the subcommand |
+| `zig` | `zig cc`, `zig c++` | `zig c++` | `zig ar` | not supported | a POSIX `sh` launcher per tool sets `ZIG_LOCAL_CACHE_DIR`/`ZIG_GLOBAL_CACHE_DIR` (under `${TMPDIR:-/tmp}/zig-cache`) and adds the subcommand; default args add `-Wno-builtin-macro-redefined` and date redaction (zig's driver rejects the macros' expansion at `-O2` without it) |
 | `clang` | `bin/clang`, `bin/clang++` | `clang++ -fuse-ld=lld` | `bin/llvm-ar` | `bin/llvm-strip` / `bin/llvm-objcopy` | direct archive binaries, no launcher; default args add `-no-canonical-prefixes`, `-Wno-builtin-macro-redefined` and date redaction; the linker (`ld.lld` on ELF, `wasm-ld` on wasm) resolves from the archive's `bin/` |
 | `gcc` | `bin/{prefix}gcc`, `bin/{prefix}g++` | `bin/{prefix}g++` | `bin/{prefix}ar` | `bin/{prefix}strip` / `bin/{prefix}objcopy` | direct archive binaries, no launcher; `{prefix}` is the target's `tool_prefix` (empty means the triple); default args add `-no-canonical-prefixes`, `-fno-canonical-system-headers` and date redaction; static runtime links `-static-libstdc++ -static-libgcc` |
 
