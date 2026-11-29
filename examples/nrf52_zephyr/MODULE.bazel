@@ -1,0 +1,240 @@
+module(name = "example_nrf52_zephyr")
+
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_cc_hermetic",
+    path = "../..",
+)
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.28")
+bazel_dep(name = "rules_shell", version = "0.10.0")
+
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+
+# The xPack rebuild of the Arm GNU Toolchain (arm-none-eabi gcc 15.2.1, newlib/newlib-nano).
+# developer.arm.com was unreachable when this was planned; xPack is hosted on GitHub with digests.
+cc.archive(
+    name = "arm_gcc",
+    host = "linux-x86_64",
+    sha256 = "da6a49ad4003944b823c6c93702a8787c922ab34bd7e918ec0eaf6933a9b1ff6",
+    strip_prefix = "xpack-arm-none-eabi-gcc-15.2.1-1.1",
+    urls = ["https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/v15.2.1-1.1/xpack-arm-none-eabi-gcc-15.2.1-1.1-linux-x64.tar.gz"],
+)
+
+cc.archive(
+    name = "arm_gcc",
+    host = "macos-aarch64",
+    sha256 = "574082d35e49a2bcbdc355836b2a3ae5e5bb3b9456c9f5e37177db2ab4aad870",
+    strip_prefix = "xpack-arm-none-eabi-gcc-15.2.1-1.1",
+    urls = ["https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/v15.2.1-1.1/xpack-arm-none-eabi-gcc-15.2.1-1.1-darwin-arm64.tar.gz"],
+)
+
+cc.archive(
+    name = "arm_gcc",
+    host = "macos-x86_64",
+    sha256 = "5be906a5194c3173e145a58048e5607ffff947773237802b93e55e23c415f1b6",
+    strip_prefix = "xpack-arm-none-eabi-gcc-15.2.1-1.1",
+    urls = ["https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/v15.2.1-1.1/xpack-arm-none-eabi-gcc-15.2.1-1.1-darwin-x64.tar.gz"],
+)
+
+cc.compiler(
+    name = "arm_gcc",
+    archive = "arm_gcc",
+    family = "gcc",
+    # docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md: a relocated gcc 15
+    # may resolve its prefix absolutely; a relative GCC_EXEC_PREFIX keeps every path in the sandbox.
+    env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"},
+)
+
+CORTEX_M4F = [
+    "-mcpu=cortex-m4",
+    "-mthumb",
+    "-mfpu=fpv4-sp-d16",
+    "-mfloat-abi=hard",
+]
+
+cc.target(
+    name = "nrf52840",
+    compiler = "arm_gcc",
+    # Zephyr compiles with -nostdinc: the compiler's own internal headers
+    # (stdarg.h, stddef.h, ...) must come from the archive explicitly, the way
+    # the toolchain's other archive-relative paths do.
+    include_dirs = ["lib/gcc/arm-none-eabi/15.2.1/include"],
+    copts = CORTEX_M4F + [
+        "-ffunction-sections",
+        "-fdata-sections",
+    ],
+    # Not freestanding: the MDK startup calls newlib's _start (crt0), and newlib needs crti/crtn.
+    freestanding = False,
+    linkopts = CORTEX_M4F + [
+        "-Wl,--gc-sections",
+        "--specs=nano.specs",
+        "--specs=nosys.specs",
+    ],
+    static_cxx_runtime = False,
+    target_compatible_with = [
+        "@platforms//cpu:armv7e-mf",
+        "@platforms//os:none",
+    ],
+    tool_prefix = "arm-none-eabi-",
+    triple = "arm-none-eabi",
+)
+
+use_repo(cc, "cc_toolchains", "cc_archive_arm_gcc_linux_x86_64")
+
+register_toolchains("@cc_toolchains//:all")
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+# The generator's hermetic tools (`bazel run //:zephyr_gen`), pinned per host:
+# CMake 3.31.12 (Kitware's official Linux builds, released 2026-04-20) and
+# ninja 1.13.2 (released 2025-11-20) run Zephyr's own CMake; the pinned CPython
+# and its wheels come from the `python_env` repositories below (see
+# tools/python_lock.json). No host cmake, ninja or Python is ever executed.
+_CMAKE_BUILD = """
+package(default_visibility = ["//visibility:public"])
+
+exports_files(glob(["bin/*"]))
+filegroup(name = "all", srcs = glob(["**"], allow_empty = True))
+"""
+
+
+
+http_archive(
+    name = "cmake_linux_x86_64",
+    build_file_content = _CMAKE_BUILD,
+    sha256 = "0dc2e9a6860f06bf10bd8fadc03e35d9eeb4df46e33763a7e480e987758f385c",
+    strip_prefix = "cmake-3.31.12-linux-x86_64",
+    urls = ["https://github.com/Kitware/CMake/releases/download/v3.31.12/cmake-3.31.12-linux-x86_64.tar.gz"],
+)
+
+_NINJA_BUILD = """
+package(default_visibility = ["//visibility:public"])
+
+exports_files(["ninja"])
+filegroup(name = "all", srcs = ["ninja"])
+"""
+
+http_archive(
+    name = "ninja_linux_x86_64",
+    build_file_content = _NINJA_BUILD,
+    sha256 = "5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6",
+    type = "zip",
+    urls = ["https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip"],
+)
+
+# The pinned CPython 3.12.16 (python-build-standalone release 20261110,
+# published 2026-11-11) with the wheels Zephyr's configure-time scripts need,
+# one environment per host — see tools/python_lock.json for every pin. The
+# generator runs on Linux x86_64 only: that is the only host a linux build of
+# the Arm GCC archive exists for here (see the Testing Plan note).
+python_env = use_repo_rule("//tools:python_env.bzl", "python_env")
+
+python_env(
+    name = "zephyr_python_linux_x86_64",
+    host = "linux-x86_64",
+    lock = "//tools:python_lock.json",
+)
+
+# Zephyr v4.4.2 and the modules its west.yml pins for an nRF52840 app. The generator
+# (`bazel run //:zephyr_gen`) configures Zephyr from these and writes zephyr.generated.BUILD and
+# generated/; the build itself compiles what that file lists.
+http_archive(
+    name = "zephyr",
+    build_file = "//:zephyr.generated.BUILD",
+    sha256 = "f7dc23a6b848755f32ec9ef018b4b3d0665ff369494b0c69abe00b70ebd81d54",
+    strip_prefix = "zephyr-4.4.2",
+    urls = ["https://github.com/zephyrproject-rtos/zephyr/archive/refs/tags/v4.4.2.tar.gz"],
+)
+
+_MODULE_BUILD_PREFIX = """
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+
+package(default_visibility = ["//visibility:public"])
+
+exports_files(glob(["**"], allow_empty = True))
+filegroup(name = "all", srcs = glob(["**"], allow_empty = True))
+"""
+
+# The include directories Zephyr's CMake put on each module's compile commands
+# (see the generated zephyr.generated.BUILD, which depends on the `includes`
+# target of each module tree). They are properties of the pinned commit, not
+# of the configuration.
+_HAL_NORDIC_BUILD = _MODULE_BUILD_PREFIX + """
+
+cc_library(
+    name = "includes",
+    hdrs = glob(["nrfx/**"]),
+    includes = [
+        "nrfx",
+        "nrfx/drivers/include",
+        "nrfx/bsp/stable",
+        "nrfx/bsp/stable/templates",
+    ],
+)
+"""
+
+_CMSIS_6_BUILD = _MODULE_BUILD_PREFIX + """
+
+cc_library(
+    name = "includes",
+    hdrs = glob(["CMSIS/**"]),
+    includes = ["CMSIS/Core/Include"],
+)
+"""
+
+_CMSIS_BUILD = _MODULE_BUILD_PREFIX + """
+
+cc_library(
+    name = "includes",
+    hdrs = glob(["CMSIS/**"]),
+    includes = ["CMSIS/Include", "CMSIS/Core/Include"],
+)
+"""
+
+http_archive(
+    name = "zephyr_hal_nordic",
+    build_file_content = _HAL_NORDIC_BUILD,
+    sha256 = "c703178d22574273f4341d731d0656933238db95a19efff6f9004d33c3f9b0d4",
+    strip_prefix = "hal_nordic-44fd3d44b15cb75f80a25b4679f91d2787e28664",
+    urls = ["https://github.com/zephyrproject-rtos/hal_nordic/archive/44fd3d44b15cb75f80a25b4679f91d2787e28664.tar.gz"],
+)
+
+http_archive(
+    name = "zephyr_cmsis_6",
+    build_file_content = _CMSIS_6_BUILD,
+    sha256 = "2abdac3b892f0c9786bd15fc18728aa05463d919df726f9a837ed51457975bd3",
+    strip_prefix = "CMSIS_6-30a859f44ef8ab4dc8f84b03ed586fd16ccf9d74",
+    urls = ["https://github.com/zephyrproject-rtos/CMSIS_6/archive/30a859f44ef8ab4dc8f84b03ed586fd16ccf9d74.tar.gz"],
+)
+
+http_archive(
+    name = "zephyr_cmsis",
+    build_file_content = _CMSIS_BUILD,
+    sha256 = "425f802d1a4e7c962738572cd193fb41dfa1e83e1b75469f8f3f2158a7168e2b",
+    strip_prefix = "cmsis-512cc7e895e8491696b61f7ba8066b4a182569b8",
+    urls = ["https://github.com/zephyrproject-rtos/cmsis/archive/512cc7e895e8491696b61f7ba8066b4a182569b8.tar.gz"],
+)
+
+# Renode — a test tool; publishes portable builds for Linux only. (QEMU has no nRF52 machine.)
+_EMULATOR_BUILD = """
+filegroup(name = "files", srcs = glob(["**"], exclude = ["**/* *"]), visibility = ["//visibility:public"])
+exports_files(glob(["bin/*", "renode"], allow_empty = True))
+"""
+
+http_archive(
+    name = "renode_linux_x86_64",
+    build_file_content = _EMULATOR_BUILD,
+    sha256 = "4ba7c68b59e2447f188ef4b4b112fcccd2802582c460beedceb63b84e5605a5f",
+    strip_prefix = "renode_1.17.0-portable",
+    urls = ["https://github.com/renode/renode/releases/download/v1.17.0/renode-1.17.0.linux-portable.tar.gz"],
+)
+
+http_archive(
+    name = "renode_linux_aarch64",
+    build_file_content = _EMULATOR_BUILD,
+    sha256 = "e9051578411441bfb47b77de0381cfba3badce03663367fab561472fd7807f1f",
+    strip_prefix = "renode_1.17.0-portable",
+    urls = ["https://github.com/renode/renode/releases/download/v1.17.0/renode-1.17.0.linux-arm64-portable.tar.gz"],
+)

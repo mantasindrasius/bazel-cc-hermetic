@@ -1,0 +1,295 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "platform_binary")
+load(":generated/app_flags.bzl", "APP_COPTS", "ISR_COPTS", "ISR_GEN_ARGS")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+NRF52840 = [
+    "@platforms//cpu:armv7e-mf",
+    "@platforms//os:none",
+]
+
+LINE = "Hello World! nrf52840dk/nrf52840"
+
+exports_files(["zephyr.generated.BUILD"])
+
+# The export's generated files, referenced from the generated @zephyr BUILD.
+exports_files(
+    glob(
+        ["generated/**"],
+        allow_empty = True,
+        exclude = ["generated/app_flags.bzl"],
+    ),
+)
+
+platform(
+    name = "nrf52840",
+    constraint_values = NRF52840,
+)
+
+# The emulators and the generator's tools are host tools: the test is built for
+# the host, so these selects read the host.
+config_setting(
+    name = "host_linux_x86_64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+config_setting(
+    name = "host_linux_aarch64",
+    constraint_values = [
+        "@platforms//os:linux",
+        "@platforms//cpu:aarch64",
+    ],
+)
+
+# The generator's pinned CPython, by alias for $(location) expansions.
+alias(
+    name = "generator_python",
+    actual = "@zephyr_python_linux_x86_64//:bin/python3.12",
+)
+
+# The generator's data: the whole pinned tool trees (CMake, Ninja, the CPython
+# with its wheels, the Arm GCC with everything its driver needs) and the Zephyr
+# trees CMake configures from. The generator runs on Linux x86_64 only: that is
+# the only host a linux build of the Arm GCC archive exists for here.
+_TOOLS_LINUX_X86_64 = [
+    "@cmake_linux_x86_64//:all",
+    "@ninja_linux_x86_64//:all",
+    "@zephyr_python_linux_x86_64//:all",
+    "@cc_archive_arm_gcc_linux_x86_64//:compiler_files",
+]
+
+_ZEPHYR_TREES = [
+    "@zephyr//:sources",
+    "@zephyr_hal_nordic//:all",
+    "@zephyr_cmsis_6//:all",
+    "@zephyr_cmsis//:all",
+    "app/prj.conf",
+    "app/src/main.c",
+    "//tools:zephyr_export.py",
+]
+
+# The anchors the env/args name as runfiles keys (`repo/path`, resolved with
+# the runfiles library): the tool binaries, the west modules' `zephyr/
+# module.yml` (the module root is its parent), the Zephyr CMakeLists.txt and
+# the application's files.
+
+# `bazel run //:zephyr_gen` configures Zephyr v4.4.2 for nrf52840dk/nrf52840 with
+# app/prj.conf, and writes zephyr.generated.BUILD (sources, defines, flags) and
+# generated/ (autoconf.h, devicetree_generated.h, syscall headers, offsets.h,
+# isr_tables.c, linker.cmd). Both are checked in. The anchors arrive as env
+# values — runfiles keys (`repo/path`) resolved through the runfiles library;
+# the flags repeat them for the --check mode the sh_test drives.
+sh_binary(
+    name = "zephyr_gen",
+    srcs = ["//tools:zephyr_gen.sh"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    data = _TOOLS_LINUX_X86_64 + _ZEPHYR_TREES + [
+        "@rules_shell//shell/runfiles",
+    ],
+    env = {
+        "ZEPHYR_GEN_APP_CONF": "example_nrf52_zephyr/app/prj.conf",
+        "ZEPHYR_GEN_APP_SRC": "example_nrf52_zephyr/app/src/main.c",
+        "ZEPHYR_GEN_BOARD": "nrf52840dk/nrf52840",
+        "ZEPHYR_GEN_CMAKE": "cmake_linux_x86_64/bin/cmake",
+        "ZEPHYR_GEN_CMSIS": "zephyr_cmsis/zephyr/module.yml",
+        "ZEPHYR_GEN_CMSIS6": "zephyr_cmsis_6/zephyr/module.yml",
+        "ZEPHYR_GEN_GCC": "cc_archive_arm_gcc_linux_x86_64/bin/arm-none-eabi-gcc",
+        "ZEPHYR_GEN_HAL_NORDIC": "zephyr_hal_nordic/zephyr/module.yml",
+        "ZEPHYR_GEN_NINJA": "ninja_linux_x86_64/ninja",
+        "ZEPHYR_GEN_PYTHON": "zephyr_python_linux_x86_64/bin/python3.12",
+        "ZEPHYR_GEN_ZEPHYR": "zephyr/CMakeLists.txt",
+    },
+)
+
+# --check regenerates into a temporary directory and diffs with the checked-in
+# files: the checked-in output of the generator is up to date.
+sh_test(
+    name = "generated_up_to_date_test",
+    srcs = ["//tools:zephyr_gen.sh"],
+    # The check re-runs the whole hermetic configure and build; it is allowed
+    # the time that takes.
+    timeout = "long",
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+    args = [
+        "--check",
+        "example_nrf52_zephyr/zephyr.generated.BUILD",
+        "example_nrf52_zephyr/generated/app_flags.bzl",
+        "--cmake", "cmake_linux_x86_64/bin/cmake",
+        "--ninja", "ninja_linux_x86_64/ninja",
+        "--python", "zephyr_python_linux_x86_64/bin/python3.12",
+        "--gcc", "cc_archive_arm_gcc_linux_x86_64/bin/arm-none-eabi-gcc",
+        "--zephyr", "zephyr/CMakeLists.txt",
+        "--hal-nordic", "zephyr_hal_nordic/zephyr/module.yml",
+        "--cmsis6", "zephyr_cmsis_6/zephyr/module.yml",
+        "--cmsis", "zephyr_cmsis/zephyr/module.yml",
+        "--app-conf", "example_nrf52_zephyr/app/prj.conf",
+        "--app-src", "example_nrf52_zephyr/app/src/main.c",
+        "--board", "nrf52840dk/nrf52840",
+    ],
+    data = _TOOLS_LINUX_X86_64 + _ZEPHYR_TREES + [
+        "@rules_shell//shell/runfiles",
+        "zephyr.generated.BUILD",
+    ] + glob(["generated/**"], allow_empty = True),
+)
+
+# The generated headers (Kconfig autoconf.h, devicetree_generated.h, the
+# syscall headers, offsets.h) that the exporter checks in: the include path and
+# the inputs of every compile, Zephyr's kernel and the application's alike.
+cc_library(
+    name = "zephyr_generated",
+    hdrs = glob(
+        ["generated/**"],
+        allow_empty = True,
+        exclude = ["generated/app_flags.bzl"],
+    ),
+    includes = ["generated", "generated/zephyr"],
+    target_compatible_with = NRF52840,
+    visibility = ["//visibility:public"],
+)
+
+# The Zephyr link is two-stage, as Zephyr's own build is: the preliminary
+# link (app_pre0) produces the image the ISR table is generated FROM, the
+# gen_isr_tables genrule runs Zephyr's own generator over it with the pinned
+# Python, and the final link links the table in. The export's baked ISR
+# addresses would be meaningless here: the preliminary link of THIS build is
+# what the table must describe.
+cc_binary(
+    name = "app_pre0",
+    srcs = ["app/src/main.c"],
+    copts = APP_COPTS,
+    additional_linker_inputs = ["generated/zephyr/linker_pre0.cmd"],
+    linkopts = ["-T$(execpath generated/zephyr/linker_pre0.cmd)"],
+    target_compatible_with = NRF52840,
+    deps = ["@zephyr//:zephyr_pre0"],
+)
+
+platform_binary(
+    name = "app_pre0_nrf52840",
+    binary = ":app_pre0",
+    platform = ":nrf52840",
+)
+
+genrule(
+    name = "gen_isr_tables",
+    srcs = [
+        ":app_pre0_nrf52840",
+        "@zephyr//:scripts/build/gen_isr_tables.py",
+    ],
+    outs = [
+        "isr_tables.c",
+        "isr_tables_vt.ld",
+        "isr_tables_swi.ld",
+    ],
+    cmd = " ".join([
+        "$(location //tools:isr_gen.sh)",
+        "$(location //:generator_python)",
+        "$(location @zephyr//:scripts/build/gen_isr_tables.py)",
+        "$(location :app_pre0_nrf52840)",
+        "$(location isr_tables.c)",
+        "$(location isr_tables_vt.ld)",
+        "$(location isr_tables_swi.ld)",
+    ] + ISR_GEN_ARGS),
+    tools = [
+        "//tools:isr_gen.sh",
+        "//:generator_python",
+        "@zephyr_python_linux_x86_64//:all",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+# The app: Zephyr's hello_world on the kernel the generated BUILD file
+# describes. Its compile flags are the export's (APP_COPTS, regenerated with
+# it); its link is the export's final link over the checked-in linker script,
+# with the ISR table this build generated from its own preliminary link.
+cc_binary(
+    name = "app",
+    srcs = ["app/src/main.c"],
+    copts = APP_COPTS,
+    additional_linker_inputs = ["generated/zephyr/linker.cmd"],
+    linkopts = ["-T$(execpath generated/zephyr/linker.cmd)"],
+    target_compatible_with = NRF52840,
+    deps = [
+        "@zephyr//:zephyr",
+        ":zephyr_generated",
+    ],
+)
+
+platform_binary(
+    name = "app_nrf52840",
+    binary = ":app",
+    platform = ":nrf52840",
+)
+
+sh_test(
+    name = "app_elf_machine_test",
+    srcs = [CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :app_nrf52840)",
+        "40",
+    ],
+    data = [":app_nrf52840"],
+)
+
+sh_test(
+    name = "app_vectors_test",
+    srcs = [CHECKS + ":elf_cortexm_vectors.sh"],
+    args = [
+        "$(rootpath :app_nrf52840)",
+        "0x00000000",
+        "0x20000000",
+        "0x20040000",
+    ],
+    data = [":app_nrf52840"],
+)
+
+alias(
+    name = "renode",
+    actual = select({
+        ":host_linux_x86_64": "@renode_linux_x86_64//:renode",
+        ":host_linux_aarch64": "@renode_linux_aarch64//:renode",
+    }),
+)
+
+alias(
+    name = "renode_files",
+    actual = select({
+        ":host_linux_x86_64": "@renode_linux_x86_64//:files",
+        ":host_linux_aarch64": "@renode_linux_aarch64//:files",
+    }),
+)
+
+# Renode's nrf52840 platform: Zephyr's console is uart0 on nrf52840dk. Linux hosts only.
+sh_test(
+    name = "app_renode_uart_test",
+    srcs = ["tests/uart_run.sh"],
+    args = [
+        "renode",
+        "$(rootpath :renode)",
+        "$(rootpath :app_nrf52840)",
+        "platforms/cpus/nrf52840.repl:sysbus.uart0",
+        "'%s'" % LINE,
+    ],
+    data = [
+        ":app_nrf52840",
+        ":renode",
+        ":renode_files",
+    ],
+    target_compatible_with = select({
+        ":host_linux_x86_64": [],
+        ":host_linux_aarch64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)

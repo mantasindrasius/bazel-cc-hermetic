@@ -1,0 +1,12 @@
+exports_files([
+    "python_env.bzl",
+    "python_lock.json",
+    "zephyr_export.py",
+    "zephyr_gen.sh",
+    "isr_gen.sh",
+])
+
+filegroup(
+    name = "all",
+    srcs = glob(["*"]),
+)
