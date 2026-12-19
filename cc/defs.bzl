@@ -99,6 +99,7 @@ platform_binary = rule(
 
 def _cc_target_binary_impl(ctx):
     _check_target(ctx.attr.target, "cc_target_binary")
+
     # An attribute with a transition holds a list of the transitioned targets.
     return _symlinked_executable(ctx, ctx.attr.binary[0], "cc_target_binary")
 
@@ -110,13 +111,14 @@ cc_target_binary = rule(
             mandatory = True,
             cfg = _target_transition,
         ),
-        "target": attr.string(mandatory = True, doc = "The name of a cc.target in the root module."),
+        "target": attr.string(mandatory = True, doc = "A cc.target name; `<module>__<target>` for a non-root module's target."),
     },
     executable = True,
 )
 
 def _cc_target_test_impl(ctx):
     _check_target(ctx.attr.target, "cc_target_test")
+
     # An attribute with a transition holds a list of the transitioned targets.
     return _symlinked_executable(ctx, ctx.attr.test[0], "cc_target_test")
 
@@ -124,7 +126,7 @@ cc_target_test = rule(
     implementation = _cc_target_test_impl,
     doc = "Runs `test` built with the toolchain of the cc.target named `target`.",
     attrs = {
-        "target": attr.string(mandatory = True, doc = "The name of a cc.target in the root module."),
+        "target": attr.string(mandatory = True, doc = "A cc.target name; `<module>__<target>` for a non-root module's target."),
         "test": attr.label(
             mandatory = True,
             cfg = _target_transition,
