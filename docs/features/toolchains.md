@@ -50,9 +50,13 @@ and produces registered toolchains for any number of target platforms.
   `cc_target_binary`/`cc_target_test` and the `//cc:toolchain` flag —
   including two toolchains that target the same platform (see
   [Selecting a toolchain by name](#selecting-a-toolchain-by-name)).
-- Invalid declarations (non-root use, unknown archive/compiler/sysroot,
-  duplicate names, unpinned archives) fail at module resolution with a
-  message naming the problem.
+- Invalid declarations (an unknown archive/compiler/sysroot, duplicate
+  names, a name containing `__`, unpinned archives) fail at module
+  resolution with a message naming the problem.
+- A library module declares and registers its own toolchains — its names
+  are scoped `<module>__<name>`, and the root can drop them with
+  `cc.exclude_module` (see
+  [Toolchains from library modules](#toolchains-from-library-modules)).
 
 ### Developer Experience
 
@@ -365,6 +369,64 @@ table carries the `objcopy` role, rendered from the family tables so the
 two cannot drift) — the checks a macro makes before it names an
 `objcopy_<target>` alias.
 
+### Toolchains from library modules
+
+Any module may declare `cc` tags, not only the root. A library module that
+needs a specific compiler declares its own archives, compilers and targets,
+so its consumers write none of them.
+
+**Naming.** The root module's names stay bare. A non-root module's names
+are scoped `<module>__<name>` in everything the extension generates: the
+archive repositories (`cc_archive_<module>__<archive>_<host>`), the hub's
+toolchains and `objcopy_<…>` alias, the platform
+`@cc_toolchains//:<module>__<target>`, the constraint value
+`@cc_toolchains//:target_<module>__<target>`, the
+`@bazel_cc_hermetic//cc:toolchain` flag value and the
+`cc_target_binary`/`cc_target_test` `target` argument. Two modules may
+declare the same name — each gets its own scoped key, so collisions are
+impossible by construction.
+
+**References stay inside the module.** A non-root module's
+`cc.compiler(archive = …)`, `cc.target(compiler = …)` and
+`cc.target(sysroot = …)` name that module's own archives and compilers, by
+their unscoped names. Cross-module references are not supported (the root
+that wants a library's compiler declares the same archive; the download is
+shared through the `sha256`).
+
+**`__` is reserved.** No archive, compiler or target name of any module may
+contain `__` — a declaration that does fails at module resolution with
+`has '__' in its name, which is reserved for module-scoped names`.
+
+**Registration from the library.** `@cc_toolchains//:all` holds the
+toolchains of the root and of every non-excluded module. A library may
+`use_repo(cc, "cc_toolchains")` and
+`register_toolchains("@cc_toolchains//:all")` in its own `MODULE.bazel`,
+so a consumer that registers nothing still gets the library's toolchains.
+
+**Exclusion.** The root module can drop a library's toolchains with
+
+```starlark
+cc.exclude_module(name = "my_lib")
+```
+
+The named module's `cc` tags are skipped as if it declared none — no
+archive repository, no toolchain, no `TARGETS` entry. The tag is
+root-only (a non-root module using it fails), and naming a module that is
+not a non-root module declaring `cc` tags fails with the sorted list of
+the modules that do.
+
+**Constraints.** A target's `target_compatible_with` labels resolve in the
+hub's repository mapping — bazel_cc_hermetic's dependencies — so a library
+can name constraints of this module's dependencies (use
+`@platforms//cpu:…`/`@platforms//os:…`), but not a label in its own
+repository by its apparent name.
+
+[`examples/library_module`](../../examples/library_module) exercises the
+whole feature: the root and two library modules each declare an archive
+`zig`, a compiler `zig` and a target `linux_aarch64`; a third library is
+excluded; only the libraries register toolchains, and every binary proves
+with a compile-time owner string which module's toolchain built it.
+
 ### A static C++ runtime from a gcc install
 
 `static_cxx_runtime = True` on a clang target links `-static-libstdc++`,
@@ -648,8 +710,22 @@ register_toolchains("@cc_toolchains//:all")
   (`tests/run_examples.sh zig`: host `cc_test`s, cross builds for linux
   aarch64 and macOS aarch64 through `platform_binary`, freestanding wasm32,
   compilation modes, static C++ runtime).
-- ✅ **Completed**: a non-root module using `cc` tags fails with a message
-  containing `only the root module` (fixture `tests/fixtures/non_root_module`).
+- ✅ **Completed**: a library module declares its own toolchains —
+  `tests/run_examples.sh library_module` passes: the root and two library
+  modules each declare an archive `zig`, a compiler `zig` and a target
+  `linux_aarch64`; every module's binary is an aarch64 ELF built by its
+  own module's toolchain (a compile-time owner string per binary),
+  `TARGETS` is exactly `linux_aarch64`, `toolchains_a__linux_aarch64`,
+  `toolchains_b__linux_aarch64`, and the root registers nothing.
+- ✅ **Completed**: `cc.exclude_module` in a non-root module fails with
+  `only the root module may use cc.exclude_module`
+  (fixture `tests/fixtures/exclude_module_non_root`).
+- ✅ **Completed**: `cc.exclude_module` naming an unknown module fails and
+  lists the modules that declare `cc` tags
+  (fixture `tests/fixtures/exclude_module_unknown`).
+- ✅ **Completed**: a name containing `__` fails with
+  `has '__' in its name, which is reserved for module-scoped names`
+  (fixture `tests/fixtures/reserved_name_separator`).
 - ✅ **Completed**: a compiler naming a missing archive fails with a message
   naming the archive (fixture `tests/fixtures/unknown_archive`).
 - ✅ **Completed**: the clang example `examples/clang/` builds and all its
