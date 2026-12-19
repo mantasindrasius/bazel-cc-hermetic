@@ -1,7 +1,9 @@
 """The hub repository `@cc_toolchains`: rule-based toolchains for every (target, host).
 
 `hub_build_file` renders the whole `BUILD` file of the hub from the validated
-tag model of the `cc` extension:
+tag model of the `cc` extension. Target and compiler names arrive already
+module-scoped (`<module>__<name>` for a non-root module's tags, bare for the
+root's), so the hub needs no knowledge of modules:
 
 - one `cc_tool` per (compiler, host, tool role) — per (target, host, tool
   role) for a family whose tool paths carry a `{prefix}` placeholder (the

@@ -109,8 +109,19 @@ built on this module's toolchains.
 
 ## The `cc` module extension
 
-Tags are declared in the **root module only**; a non-root module using any
-`cc` tag fails with a clear message.
+Tags are declared in **any module**. The root module's names stay bare; a
+non-root module's names are scoped `<module>__<name>` — its target
+`esp32` of module `my_lib` is `@cc_toolchains//:my_lib__esp32` everywhere
+(platform, constraint value `target_my_lib__esp32`, `//cc:toolchain` flag
+value, `cc_target_binary(target = "my_lib__esp32")`, alias
+`objcopy_my_lib__esp32`). `__` is reserved for that scoping: no declared
+archive, compiler or target name may contain it, and a module's references
+(`compiler.archive`, `target.compiler`, `target.sysroot`) resolve inside its
+own module, by the unscoped names of its own tags. A library module may
+`use_repo(cc, "cc_toolchains")` and `register_toolchains("@cc_toolchains//:all")`
+itself, so its consumer needs neither; the root module can drop a library's
+toolchains with `cc.exclude_module(name = "<module>")` (root only — the
+named module's tags are skipped as if it declared none).
 
 ### `cc.archive(name, host, urls, sha256, strip_prefix, type, keep)`
 
@@ -207,7 +218,8 @@ One registered toolchain per `(target, host of its compiler)`:
 
 Invalid names fail at module resolution with a message that names the
 problem: an unknown archive, compiler, sysroot or family, a duplicate
-`(name, host)`, or an archive without a pinned checksum.
+`(name, host)`, a name containing `__`, or an archive without a pinned
+checksum.
 
 ## Families
 

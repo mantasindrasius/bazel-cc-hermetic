@@ -1,0 +1,1 @@
+has '__' in its name, which is reserved for module-scoped names

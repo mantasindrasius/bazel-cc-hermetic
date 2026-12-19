@@ -7,16 +7,24 @@ hermeticity design. The consumer-facing API is documented in
 
 ## The `cc` module extension
 
-`cc/extensions.bzl` defines the `cc` module extension with three tag classes:
-`archive`, `compiler` and `target`. Its implementation:
+`cc/extensions.bzl` defines the `cc` module extension with four tag classes:
+`archive`, `compiler`, `target` and `exclude_module`. Its implementation:
 
-1. Rejects tags from any non-root module (`mod.is_root` check) — toolchain
-   declarations belong to the consuming workspace, not to a dependency.
+1. Drops the tags of every module the root names in `cc.exclude_module`
+   (root only — a non-root module using the tag fails): the named module's
+   tags are skipped before validation, as if it declared none. A name that
+   is not a non-root module declaring `cc` tags fails with the sorted list
+   of the modules that do.
 2. Collects and validates the tags (`_collect_archives`,
-   `_collect_compilers`, `_collect_targets`): every archive must carry a
+   `_collect_compilers`, `_collect_targets`): a non-root module's archive,
+   compiler and target names are keyed `<module>__<name>` (the root's stay
+   bare) and its references (compiler → archive, target → compiler,
+   sysroot → archive) resolve inside the declaring module; `__` in a
+   declared name fails — so every generated repository and hub name is
+   unique by construction and the hub and archive rules need no knowledge
+   of modules. Beyond naming, every archive must carry a
    `sha256`, names must be unique per `(name, host)` / per compiler / per
-   target, references must resolve (compiler → archive, target → compiler,
-   sysroot → archive), sysroot-relative directories require a `sysroot`,
+   target, references must resolve, sysroot-relative directories require a `sysroot`,
    tool-role overrides must exist in the family table,
    and every `fail()` message names the offending tag.
 3. Generates one repository per `(archive, host)` variant via the

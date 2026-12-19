@@ -1,11 +1,16 @@
 """The `cc` module extension: compiler archives and targets in, registered C++ toolchains out.
 
-Declare archives, compilers and targets in the root module's `MODULE.bazel`,
+Declare archives, compilers and targets in any module's `MODULE.bazel`,
 then `use_repo(cc, "cc_toolchains")` and
 `register_toolchains("@cc_toolchains//:all")`. One repository is generated per
 `(archive, host)` and one hub repository `@cc_toolchains` per extension, with
 one registered toolchain per `(target, host of its compiler)`; see
-`cc/private/hub_repo.bzl`. Only the root module may declare tags.
+`cc/private/hub_repo.bzl`. The root module's names stay bare; a non-root
+module's names are scoped `<module>__<name>`, and its references
+(`compiler.archive`, `target.compiler`, `target.sysroot`) resolve inside its
+own module. `__` is reserved for that scoping: no declared name may contain
+it. The root module may drop a non-root module's tags with
+`cc.exclude_module`.
 """
 
 load("//cc/private:archive_repo.bzl", "cc_archive")
@@ -85,18 +90,59 @@ _target = tag_class(
     },
 )
 
+_exclude_module = tag_class(
+    doc = "Root only: drops every `cc` tag of the named non-root module, as if it declared none.",
+    attrs = {
+        "name": attr.string(mandatory = True),
+    },
+)
+
 def _declared_archives(archives):
     return ", ".join(sorted(archives.keys()))
+
+def _qualifier(mod):
+    """The name prefix of a module's tags: a non-root module scopes its names `<module>__<name>`."""
+    return "" if mod.is_root else mod.name + "__"
+
+def _check_name(kind, tag_name):
+    """`__` separates a module from its tag's name, so a declared name may not contain it."""
+    if "__" in tag_name:
+        fail("cc: {} '{}' has '__' in its name, which is reserved for module-scoped names".format(kind, tag_name))
+
+def _collect_excluded(modules):
+    """Validates the `cc.exclude_module` tags and returns the set of module names to drop."""
+    excluded = {}
+    for mod in modules:
+        for tag in mod.tags.exclude_module:
+            if not mod.is_root:
+                fail("cc: module '{}' uses cc.exclude_module; only the root module may use cc.exclude_module".format(mod.name))
+            excluded[tag.name] = True
+    if excluded:
+        declarers = sorted([
+            mod.name
+            for mod in modules
+            if not mod.is_root and (mod.tags.archive or mod.tags.compiler or mod.tags.target)
+        ])
+        for name in excluded.keys():
+            if name not in declarers:
+                fail("cc: cc.exclude_module names unknown module '{}'; modules that declare cc tags: {}".format(
+                    name,
+                    ", ".join(declarers) or "none",
+                ))
+    return excluded
 
 def _collect_archives(modules):
     archives = {}
     for mod in modules:
+        prefix = _qualifier(mod)
         for tag in mod.tags.archive:
+            _check_name("archive", tag.name)
+            name = prefix + tag.name
             if not tag.sha256:
-                fail("cc: archive '{}' must be pinned with sha256".format(tag.name))
-            variants = archives.setdefault(tag.name, {})
+                fail("cc: archive '{}' must be pinned with sha256".format(name))
+            variants = archives.setdefault(name, {})
             if tag.host in variants:
-                fail("cc: archive '{}' is declared twice for host '{}'".format(tag.name, host_label(tag.host)))
+                fail("cc: archive '{}' is declared twice for host '{}'".format(name, host_label(tag.host)))
             variants[tag.host] = struct(
                 urls = tag.urls,
                 sha256 = tag.sha256,
@@ -109,26 +155,30 @@ def _collect_archives(modules):
 def _collect_compilers(modules, archives):
     compilers = {}
     for mod in modules:
+        prefix = _qualifier(mod)
         for tag in mod.tags.compiler:
-            if tag.name in compilers:
-                fail("cc: compiler '{}' is declared twice".format(tag.name))
-            if tag.archive not in archives:
+            _check_name("compiler", tag.name)
+            name = prefix + tag.name
+            if name in compilers:
+                fail("cc: compiler '{}' is declared twice".format(name))
+            archive = prefix + tag.archive
+            if archive not in archives:
                 fail("cc: compiler '{}' references unknown archive '{}'; declared archives: {}".format(
-                    tag.name,
-                    tag.archive,
+                    name,
+                    archive,
                     ", ".join(sorted(archives.keys())) or "none",
                 ))
-            fam = family(tag.family, tag.name)
+            fam = family(tag.family, name)
             for role in tag.tools.keys():
                 if role not in fam.tools:
                     fail("cc: compiler '{}' sets unknown tool '{}'; the '{}' family knows: {}".format(
-                        tag.name,
+                        name,
                         role,
                         tag.family,
                         ", ".join(sorted(fam.tools.keys())),
                     ))
-            compilers[tag.name] = struct(
-                archive = tag.archive,
+            compilers[name] = struct(
+                archive = archive,
                 family = tag.family,
                 tools = tag.tools,
                 env = tag.env,
@@ -138,32 +188,37 @@ def _collect_compilers(modules, archives):
 def _collect_targets(modules, archives, compilers):
     targets = {}
     for mod in modules:
+        prefix = _qualifier(mod)
         for tag in mod.tags.target:
-            if tag.name in targets:
-                fail("cc: target '{}' is declared twice".format(tag.name))
-            if tag.name == "any":
+            _check_name("target", tag.name)
+            name = prefix + tag.name
+            if name in targets:
+                fail("cc: target '{}' is declared twice".format(name))
+            if name == "any":
                 fail("cc: target 'any' would collide with the hub's default target constraint value '@cc_toolchains//:target_any'; name it differently")
-            if tag.compiler not in compilers:
+            compiler = prefix + tag.compiler
+            if compiler not in compilers:
                 fail("cc: target '{}' references unknown compiler '{}'; declared compilers: {}".format(
-                    tag.name,
-                    tag.compiler,
+                    name,
+                    compiler,
                     ", ".join(sorted(compilers.keys())) or "none",
                 ))
-            if tag.sysroot and tag.sysroot not in archives:
+            sysroot = prefix + tag.sysroot if tag.sysroot else ""
+            if sysroot and sysroot not in archives:
                 fail("cc: target '{}' has unknown sysroot '{}'; declared archives: {}".format(
-                    tag.name,
-                    tag.sysroot,
+                    name,
+                    sysroot,
                     _declared_archives(archives),
                 ))
-            fam = FAMILIES[compilers[tag.compiler].family]
+            fam = FAMILIES[compilers[compiler].family]
             if family_needs_prefix(fam):
                 # A prefixed family names its tools after the target; the
                 # triple is the prefix when none is declared explicitly.
                 tool_prefix = tag.tool_prefix or tag.triple + "-"
             elif tag.tool_prefix:
                 fail("cc: target '{}' sets tool_prefix but the family '{}' of its compiler does not name its tools with a prefix".format(
-                    tag.name,
-                    compilers[tag.compiler].family,
+                    name,
+                    compilers[compiler].family,
                 ))
             else:
                 tool_prefix = ""
@@ -189,15 +244,15 @@ def _collect_targets(modules, archives, compilers):
                 ))
             if tag.gcc_install_dir and not getattr(fam, "gcc_install_dir", False):
                 fail("cc: target '{}' sets gcc_install_dir but the family '{}' of its compiler has no --gcc-install-dir flag".format(
-                    tag.name,
-                    compilers[tag.compiler].family,
+                    name,
+                    compilers[compiler].family,
                 ))
-            targets[tag.name] = struct(
-                compiler = tag.compiler,
-                compiler_family = compilers[tag.compiler].family,
+            targets[name] = struct(
+                compiler = compiler,
+                compiler_family = compilers[compiler].family,
                 triple = tag.triple,
                 target_compatible_with = tag.target_compatible_with,
-                sysroot = tag.sysroot,
+                sysroot = sysroot,
                 sysroot_dir = tag.sysroot_dir,
                 gcc_install_dir = tag.gcc_install_dir,
                 copts = tag.copts,
@@ -265,11 +320,10 @@ def _archive_tool_attrs(archive_name, compilers, targets):
 
 def _cc_impl(module_ctx):
     modules = module_ctx.modules
-    for mod in modules:
-        if mod.is_root:
-            continue
-        if mod.tags.archive or mod.tags.compiler or mod.tags.target:
-            fail("cc: module '{}' is not the root module; only the root module may declare toolchains with cc tags".format(mod.name))
+
+    # An excluded module's tags are skipped before validation, as if it declared none.
+    excluded = _collect_excluded(modules)
+    modules = [mod for mod in modules if mod.name not in excluded]
 
     archives = _collect_archives(modules)
     compilers = _collect_compilers(modules, archives)
@@ -306,7 +360,8 @@ cc = module_extension(
     tag_classes = {
         "archive": _archive,
         "compiler": _compiler,
+        "exclude_module": _exclude_module,
         "target": _target,
     },
-    doc = "Declare compiler archives and targets; use_repo(cc, \"cc_toolchains\") and register_toolchains(\"@cc_toolchains//:all\").",
+    doc = "Declare compiler archives and targets — from the root module or any non-root module (a non-root module's names are scoped `<module>__<name>`, and the root may drop a module's tags with `cc.exclude_module`); use_repo(cc, \"cc_toolchains\") and register_toolchains(\"@cc_toolchains//:all\").",
 )

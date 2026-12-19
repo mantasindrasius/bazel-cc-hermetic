@@ -1,0 +1,11 @@
+module(
+    name = "fixture_lib",
+    version = "0.0.0",
+)
+
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+
+# A library module may declare toolchains, but only the root module decides which modules' toolchains
+# are dropped.
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+cc.exclude_module(name = "fixture_exclude_module_non_root")

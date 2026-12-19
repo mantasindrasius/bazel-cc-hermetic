@@ -1,0 +1,87 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "cc_target_binary")
+load("@cc_toolchains//:targets.bzl", "TARGETS")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+# Built only through the cc.target wrappers below; the host has no toolchain in this workspace.
+cc_binary(
+    name = "owner",
+    srcs = ["src/owner.c"],
+    target_compatible_with = [
+        "@platforms//cpu:aarch64",
+        "@platforms//os:linux",
+    ],
+)
+
+# One binary per toolchain: the root's bare target and each library module's scoped target. All
+# three are named `linux_aarch64` in their own MODULE.bazel.
+[
+    cc_target_binary(
+        name = "owner_" + owner,
+        binary = ":owner",
+        target = target,
+    )
+    for owner, target in [
+        ("root", "linux_aarch64"),
+        ("toolchains_a", "toolchains_a__linux_aarch64"),
+        ("toolchains_b", "toolchains_b__linux_aarch64"),
+    ]
+]
+
+[
+    sh_test(
+        name = owner + "_elf_test",
+        srcs = [CHECKS + ":elf_machine.sh"],
+        args = [
+            "$(rootpath :owner_%s)" % owner,
+            "183",
+        ],
+        data = [":owner_" + owner],
+    )
+    for owner in [
+        "root",
+        "toolchains_a",
+        "toolchains_b",
+    ]
+]
+
+# The named target's toolchain compiled the binary, not another module's with the same names.
+[
+    sh_test(
+        name = owner + "_owner_test",
+        srcs = ["tests/contains_string.sh"],
+        args = [
+            "$(rootpath :owner_%s)" % owner,
+            "toolchain-owner-" + owner,
+        ],
+        data = [":owner_" + owner],
+    )
+    for owner in [
+        "root",
+        "toolchains_a",
+        "toolchains_b",
+    ]
+]
+
+# The hub's TARGETS: the root's bare name and the library modules' scoped names; the excluded
+# module's target is not there.
+genrule(
+    name = "targets",
+    outs = ["targets.txt"],
+    cmd = "printf '%s\\n' " + " ".join(TARGETS) + " > $@",
+)
+
+sh_test(
+    name = "targets_test",
+    srcs = ["tests/same_lines.sh"],
+    args = [
+        "$(rootpath :targets)",
+        "$(rootpath :targets.expected)",
+    ],
+    data = [
+        ":targets",
+        ":targets.expected",
+    ],
+)
