@@ -5,7 +5,6 @@ module(
 
 bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
 
-# A library module must not declare toolchains: only the root module may.
 cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
 cc.archive(
     name = "zig",

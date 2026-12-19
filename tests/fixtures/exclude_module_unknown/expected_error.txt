@@ -1,0 +1,1 @@
+cc.exclude_module names unknown module 'no_such_module'; modules that declare cc tags: fixture_lib

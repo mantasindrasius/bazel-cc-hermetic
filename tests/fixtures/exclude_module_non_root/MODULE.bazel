@@ -1,4 +1,4 @@
-module(name = "fixture_non_root_module")
+module(name = "fixture_exclude_module_non_root")
 
 bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
 local_path_override(

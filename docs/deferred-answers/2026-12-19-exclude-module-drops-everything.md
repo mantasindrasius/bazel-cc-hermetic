@@ -1,7 +1,7 @@
 # 2026-12-19 — What does `cc.exclude_module` drop, and which modules may it name?
 
 **Kind:** Product
-**Source:** `docs/1-WIP/2026-12-19-cc-non-root-module-tags.md` (PR H1 of the bazel_esp_idf plan, an independent PR)
+**Source:** `docs/1-WIP/2026-12-19-cc-non-root-module-tags.md` (PR #53, an independent PR — node H1 of the bazel_esp_idf plan)
 **Asked by:** `/plan-red #yolo` row 1 (Plan), opus
 **Touches:** `cc/extensions.bzl`, `examples/library_module/`, `tests/fixtures/exclude_module_unknown/`, `docs/features/toolchains.md`, `README.md`
 **Status:** Awaiting review

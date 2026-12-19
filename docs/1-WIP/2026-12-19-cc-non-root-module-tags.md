@@ -8,15 +8,15 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-12-19 `/plan-red #yolo` Plan — PRD, changeset, initial discovery · PRD + this file
+- [wf 1] ✅ 2026-12-19 `/plan-red #yolo` Plan — PRD, changeset, initial discovery · PRD + this file (commit 1 `3ec4758`), PR #53 (draft)
   - [x] Record initial discovery (`2026-12-19-cc-non-root-module-tags-initial-discovery.md`)
   - [x] Cross-check docs/todo/ and docs/code-issues/ (and docs/deferred-answers/)
   - [x] Create/update PRD documentation (`PRD-2026-12-19-cc-non-root-module-tags.md`)
   - [x] Create changeset (this document)
   - [x] Build and baseline healthy (Step 7) — see `## Validation Results` › Baseline
-- [wf 2] ⏳ `/plan-red #yolo` Red — acceptance and failing tests, committed ·
-  - [ ] Failing tests written and failing for the right reason
-  - [ ] Tests committed with the changeset
+- [wf 2] ✅ 2026-12-19 `/plan-red #yolo` Red — acceptance and failing tests, committed · 4 red (`library_module` — 7 tests — and 3 fixtures) @ commit 2, on top of `3ec4758`
+  - [x] Failing tests written and failing for the right reason
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: `cc/extensions.bzl` — the non-root guard is gone; `_collect_archives`, `_collect_compilers`, `_collect_targets` key a non-root module's names as `<module>__<name>` (root: bare) and resolve `compiler.archive`, `target.compiler`, `target.sysroot` inside the declaring module; every `fail()` names the module of a non-root tag
   - [ ] Milestone 2: `cc/extensions.bzl` — a name with `__` fails (archive, compiler, target) with `cc: <kind> '<name>' has '__' in its name, which is reserved for module-scoped names`
@@ -312,6 +312,9 @@ target `linux_aarch64` with `copts = ["-DTOOLCHAIN_OWNER=<module>"]` (`root` for
 
 ### From the Red step
 
+- No structural finding: every test reaches the behaviour through the public extension API
+  (`MODULE.bazel` tags, `@cc_toolchains//:targets.bzl`, `cc_target_binary`), with no seam added.
+
 ### From /validate-changes
 
 ### Completed refactorings
@@ -329,6 +332,16 @@ All local commands with `bazel --nohome_rc` (`BAZEL_STARTUP_OPTS=--nohome_rc` fo
 | `bazel test //cc/...` | ⚠️ exit 4 — `No test targets were found` (pre-existing: `//cc/...` holds only `bzl_library` targets and the `toolchain` flag; not caused by this change) |
 | `tests/extension_errors_test.sh` | ✅ 6/6 fixtures fail as expected (`non_root_module` among them) |
 | `tests/run_examples.sh multi_toolchain` | ✅ `test //...` 11/11, `test -c opt //...` 11/11, `build --force_pic //...` ok |
+
+### Red (`3ec4758` + the red commit)
+
+| Test | Result | Why it fails (the right reason) |
+|---|---|---|
+| `tests/run_examples.sh library_module` (7 tests) | ❌ the workspace does not load | `does not have a tag class named exclude_module` (the root's `cc.exclude_module`). A probe copy without that line fails one step later on the guard: `cc: module 'toolchains_a' is not the root module; only the root module may declare toolchains with cc tags` |
+| fixture `exclude_module_non_root` | ❌ wrong error | Bazel's `does not have a tag class named exclude_module`, not `only the root module may use cc.exclude_module` |
+| fixture `exclude_module_unknown` | ❌ wrong error | the same missing tag class, not the unknown-module list |
+| fixture `reserved_name_separator` | ❌ the query succeeds | nothing rejects `__` in an archive name |
+| the 5 other fixtures | ✅ fail as expected | unchanged |
 
 ## References
 

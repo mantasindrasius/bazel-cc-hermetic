@@ -1,0 +1,18 @@
+module(name = "fixture_exclude_module_unknown")
+
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_cc_hermetic",
+    path = "../../..",
+)
+
+bazel_dep(name = "fixture_lib", version = "0.0.0")
+local_path_override(
+    module_name = "fixture_lib",
+    path = "lib",
+)
+
+# No module named no_such_module declares cc tags; fixture_lib does.
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+cc.exclude_module(name = "no_such_module")
+use_repo(cc, "cc_toolchains")

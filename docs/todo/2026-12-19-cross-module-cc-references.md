@@ -1,7 +1,7 @@
 # 2026-12-19 — A `cc` tag that names another module's archive or compiler
 
 **Category:** Future enhancement
-**Source:** `docs/1-WIP/2026-12-19-cc-non-root-module-tags.md` (the PR that lets non-root modules declare `cc` tags)
+**Source:** `docs/1-WIP/2026-12-19-cc-non-root-module-tags.md` (PR #53)
 **Touches:** `cc/extensions.bzl` (`_collect_compilers`, `_collect_targets`)
 **Status:** Open
 
