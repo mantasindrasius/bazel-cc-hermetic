@@ -1,0 +1,110 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "cc_target_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+WINDOWS = ["@platforms//os:windows"]
+
+# cc.target -> the PE header's machine number.
+MACHINES = {
+    "cl_aarch64": "43620",
+    "cl_x86_64": "34404",
+    "cl_x86_64_dynamic": "34404",
+}
+
+# Program -> what it prints; {cpu} is the CPU it was built for.
+PROGRAMS = {
+    "dates": "redacted redacted redacted",
+    "hello": "Hello, Windows!",
+    "long_link": "Hello, Windows!",
+    "selftest": "cl selftest ok: {cpu}",
+}
+
+cc_library(
+    name = "compiler",
+    hdrs = ["src/compiler.h"],
+    target_compatible_with = WINDOWS,
+)
+
+cc_library(
+    name = "greeting",
+    srcs = ["src/greeting.cc"],
+    hdrs = ["src/greeting.h"],
+    target_compatible_with = WINDOWS,
+    deps = [":compiler"],
+)
+
+cc_binary(
+    name = "dates",
+    srcs = ["src/dates.c"],
+    target_compatible_with = WINDOWS,
+)
+
+cc_binary(
+    name = "hello",
+    srcs = ["src/hello.c"],
+    target_compatible_with = WINDOWS,
+    deps = [":compiler"],
+)
+
+cc_binary(
+    name = "selftest",
+    srcs = ["src/selftest.cc"],
+    target_compatible_with = WINDOWS,
+    deps = [
+        ":compiler",
+        ":greeting",
+    ],
+)
+
+# A link command too long for Windows (32,767 characters), so Bazel passes it in a file.
+cc_binary(
+    name = "long_link",
+    srcs = ["src/hello.c"],
+    linkopts = ["/LIBPATH:unused_%d_" % i + "x" * 200 for i in range(200)],
+    target_compatible_with = WINDOWS,
+    deps = [":compiler"],
+)
+
+# <program>_<cc.target>. The compiler runs on Windows only, so on other hosts everything here is skipped.
+[cc_target_binary(
+    name = program + "_" + target,
+    binary = ":" + program,
+    target = target,
+    target_compatible_with = WINDOWS,
+) for program in PROGRAMS for target in MACHINES]
+
+[sh_test(
+    name = program + "_" + target + "_pe_test",
+    srcs = [CHECKS + ":pe_machine.sh"],
+    args = [
+        "$(rootpath :" + program + "_" + target + ")",
+        machine,
+    ],
+    data = [":" + program + "_" + target],
+) for program in PROGRAMS for target, machine in MACHINES.items()]
+
+# The programs for the machine's own CPU also run.
+[sh_test(
+    name = program + "_" + target + "_run_test",
+    srcs = ["tests/run.sh"],
+    args = [
+        "$(rootpath :" + program + "_" + target + ")",
+        "'" + output.format(cpu = "aarch64" if "aarch64" in target else "x86_64") + "'",
+    ],
+    data = [":" + program + "_" + target],
+    target_compatible_with = WINDOWS + ["@platforms//cpu:" + ("aarch64" if "aarch64" in target else "x86_64")],
+) for program, output in PROGRAMS.items() for target in MACHINES]
+
+# The static runtime needs no Visual C++ DLL; the dynamic one names it in the import table.
+[sh_test(
+    name = "selftest_" + target + "_crt_test",
+    srcs = ["tests/crt.sh"],
+    args = [
+        "$(rootpath :selftest_" + target + ")",
+        "dynamic" if target.endswith("_dynamic") else "static",
+    ],
+    data = [":selftest_" + target],
+) for target in MACHINES]

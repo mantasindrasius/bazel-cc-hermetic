@@ -66,6 +66,9 @@ jobs:
       - name: Microsoft license opt-ins
         run: tests/msvc_license_test.sh
 
+      - name: Microsoft's compiler on another host
+        run: tests/msvc_compiler_test.sh
+
   root:
     name: root (build + test)
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
@@ -112,9 +115,11 @@ jobs:
         id: discover
         run: |
           # one example per examples/*/MODULE.bazel — a new example workspace
-          # becomes its own check with no workflow edit
+          # becomes its own check with no workflow edit. windows_msvc_cl's compiler
+          # runs on Windows only (the windows-examples job).
           echo "examples=$(ls -d examples/*/MODULE.bazel \
             | cut -d/ -f2 \
+            | grep -v -x windows_msvc_cl \
             | jq -R -s -c 'split("\n")[:-1]')" >> "$GITHUB_OUTPUT"
 
   example:
@@ -169,11 +174,13 @@ jobs:
           - runner: windows-latest
             arch: amd64
             sha256: 19ec714cfaae7bffbf9379c4f19cf7f7b22fce7f2573950f6815cb0da977e398
-            examples: windows_gnu windows_msvc zig wasi stm32_cube
+            examples: windows_gnu windows_msvc windows_msvc_cl zig wasi stm32_cube
+            cl_target: cl_x86_64
           - runner: windows-11-arm
             arch: arm64
             sha256: 4fb1de3f6e66c88a33d7eb119350d32c229f058f6e50580891670781359d0e93
-            examples: windows_gnu windows_msvc zig wasi
+            examples: windows_gnu windows_msvc windows_msvc_cl zig wasi
+            cl_target: cl_aarch64
     defaults:
       run:
         shell: bash
@@ -202,6 +209,15 @@ jobs:
           echo "common --enable_runfiles" >> "$HOME/.bazelrc"
           # The Microsoft licenses, accepted for this CI only; see cross-host.yml.
           printf 'common --repo_env=%s=1\n' BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA BAZEL_WINDOWS_SDK_EULA >> "$HOME/.bazelrc"
+
+      # The runner has Visual Studio and a Windows SDK. Out of their usual place, no toolchain can use them.
+      - name: Hide the installed Visual Studio
+        run: |
+          mv "/c/Program Files/Microsoft Visual Studio" "/c/hidden-vs"
+          mv "/c/Program Files (x86)/Windows Kits" "/c/hidden-kits"
+
+      - name: Editing a header rebuilds what cl.exe compiled from it
+        run: tests/header_change_test.sh ${{ matrix.cl_target }}
 
       - name: Run the examples
         env:

@@ -1,0 +1,1 @@
+cc: compiler 'zig' names no archive; the 'zig' family needs one

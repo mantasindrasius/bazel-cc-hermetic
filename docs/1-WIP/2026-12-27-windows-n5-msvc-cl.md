@@ -13,12 +13,12 @@
   - [x] Cross-check docs/todo/, docs/code-issues/ and docs/deferred-answers/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-- [wf 2] ⬜ `/plan-red` Red — acceptance and failing tests, committed ·
-  - [ ] Resolve the package names, versions and sha256 values from Microsoft's package list (needs a machine that reaches `aka.ms`)
+- [wf 2] ✅ 2026-12-27 `/plan-red` Red — acceptance and failing tests, committed · 3 unit tests, 2 error fixtures and 3 cases of tests/msvc_compiler_test.sh failing — commit 2
+  - [x] Resolve the package names, versions and sha256 values from Microsoft's package list (in CI)
   - [x] Record the developer's answer on the compiler's license for this repo's CI
-  - [ ] Create failing acceptance tests
-  - [ ] Run acceptance tests (verify they fail)
-  - [ ] TDD Red — write failing unit/integration tests
+  - [x] Create failing acceptance tests
+  - [x] Run acceptance tests (verify they fail)
+  - [x] TDD Red — write failing unit/integration tests
 - [wf 3] ⬜ `/green` Green — implement until every red test passes ·
   - [ ] Milestone 1: the pinned compiler repository, with the license opt-in
   - [ ] Milestone 2: C and C++ programs build and run on `windows-latest`
@@ -131,9 +131,12 @@ Safe alone: the family is opt-in, and nothing is downloaded from Microsoft unles
 - **A pinned download, not an installed Visual Studio.** The repo forbids host compilers. An installed one also differs per machine.
 - **A separate family from `clang-cl`.** They share a flag dialect but not a compiler, a linker or hosts, and a build must never swap one for the other.
 - **The developer accepted the Visual Studio license for the compiler packages in this repo's CI** (2026-12-27), separately from the runtime and SDK. The opt-in is set only in the CI steps that need it, never in a committed `.bazelrc`, so every user still opts in themselves.
-- **⚠️ Unverified inputs:** the package names, checksums, and whether an arm64-native compiler is published. The Red row resolves them first; without a native one, arm64 hosts would run the x64 compiler under emulation.
+- **Packages, resolved in CI from the package list `windows_support` pins:** one compiler and one English message package for each pair of host and target CPU, all of toolset 14.50.35717, the pinned runtime's. A native arm64 compiler exists, so nothing runs under emulation.
+- **Measured with the real compiler on both Windows runners:** it runs without an installed Visual Studio. `/Brepro` alone turns `__DATE__` into `1` and ignores `/D__DATE__=…`; with `/d1nodatetime` the redaction works. The flag is undocumented, which is acceptable because the compiler's version is pinned. Linked files are then identical in two directories. Object files still name their own absolute path.
+- **`vctip.exe` is deleted from the download.** `cl.exe` starts it in the background; it is Microsoft's telemetry program. Compiling works without it.
+- **No `cc.archive`.** Microsoft splits the compiler into packages that only fit together in one version, so the module pins them itself and `cc.compiler(family = "msvc")` names no archive.
 - **Compiler and runtime versions must match.** Microsoft's C++ library may reject an older `cl.exe`, so both come from the same release.
-- **Header tracking** needs `/showIncludes` output instead of a `.d` file. How rules_cc 0.2.28 rule-based toolchains support that is the first thing to test.
+- **Header tracking** uses Bazel's `parse_showincludes` feature, which reads the headers from `/showIncludes` instead of a `.d` file.
 
 ## Testing Plan
 
