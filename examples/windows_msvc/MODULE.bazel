@@ -23,7 +23,6 @@ cc.archive(
     strip_prefix = "llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64",
     urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz"],
 )
-
 cc.archive(
     name = "llvm_mingw",
     host = "linux-aarch64",
@@ -54,7 +53,6 @@ cc.archive(
     strip_prefix = "llvm-mingw-20261215-ucrt-x86_64",
     urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-x86_64.zip"],
 )
-
 cc.archive(
     name = "llvm_mingw",
     host = "windows-aarch64",
@@ -62,7 +60,6 @@ cc.archive(
     strip_prefix = "llvm-mingw-20261215-ucrt-aarch64",
     urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-aarch64.zip"],
 )
-
 cc.compiler(
     name = "clang_cl",
     archive = "llvm_mingw",
@@ -96,7 +93,6 @@ cc.target(
     ],
     triple = "x86_64-pc-windows-msvc",
 )
-
 use_repo(cc, "cc_toolchains")
 
 register_toolchains("@cc_toolchains//:all")
