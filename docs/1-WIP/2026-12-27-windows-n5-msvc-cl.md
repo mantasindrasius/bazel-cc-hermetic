@@ -15,7 +15,7 @@
   - [x] Create changeset
 - [wf 2] ⬜ `/plan-red` Red — acceptance and failing tests, committed ·
   - [ ] Resolve the package names, versions and sha256 values from Microsoft's package list (needs a machine that reaches `aka.ms`)
-  - [ ] Record the developer's answer on the compiler's license for this repo's CI
+  - [x] Record the developer's answer on the compiler's license for this repo's CI
   - [ ] Create failing acceptance tests
   - [ ] Run acceptance tests (verify they fail)
   - [ ] TDD Red — write failing unit/integration tests
@@ -65,7 +65,7 @@ The developer asked on 2026-12-27 for the native Windows compiler in addition to
 ## Stack Context
 
 - **Stack:** `#windows` — Windows as a target and a host. Position **5 of 5**, node **n5**
-- **PR:** #pending
+- **PR:** #59 — https://github.com/mantasindrasius/bazel-cc-hermetic/pull/59
 - **Kind:** Feature · **Workflow:** feature preset; the Red row is a separate, later commit
 - **Branch:** `pr-5-windows-msvc-cl` · **Base:** `pr-4-windows-msvc`
 - **Successor branch:** none — top of stack
@@ -130,7 +130,7 @@ Safe alone: the family is opt-in, and nothing is downloaded from Microsoft unles
 
 - **A pinned download, not an installed Visual Studio.** The repo forbids host compilers. An installed one also differs per machine.
 - **A separate family from `clang-cl`.** They share a flag dialect but not a compiler, a linker or hosts, and a build must never swap one for the other.
-- **⚠️ License not settled for the compiler.** The developer accepted the Visual Studio and Windows SDK licenses for this repo's CI when the question was about the runtime and the SDK. The compiler needs its own answer before any job downloads it.
+- **The developer accepted the Visual Studio license for the compiler packages in this repo's CI** (2026-12-27), separately from the runtime and SDK. The opt-in is set only in the CI steps that need it, never in a committed `.bazelrc`, so every user still opts in themselves.
 - **⚠️ Unverified inputs:** the package names, checksums, and whether an arm64-native compiler is published. The Red row resolves them first; without a native one, arm64 hosts would run the x64 compiler under emulation.
 - **Compiler and runtime versions must match.** Microsoft's C++ library may reject an older `cl.exe`, so both come from the same release.
 - **Header tracking** needs `/showIncludes` output instead of a `.d` file. How rules_cc 0.2.28 rule-based toolchains support that is the first thing to test.
