@@ -29,7 +29,7 @@ jobs:
           MSYS2_ARG_CONV_EXCL: "*"
           VSLANG: "1033"
         run: |
-          i=0; for u in $URLS; do i=$((i+1)); curl -fsSL --retry 3 -o $i.zip "$u"; unzip -qo $i.zip -d pk; done
+          i=0; for u in $URLS; do i=$((i+1)); curl -fsSL --retry 3 -o $i.zip "$u"; mkdir -p pk; /c/Windows/System32/tar.exe -xf $i.zip -C pk; done; set +e
           mkdir -p bin && cp -r pk/Contents/VC/Tools/MSVC/*/bin/*/*/. bin/; du -sh bin; ls bin | head -80
           mkdir -p src; printf '#pragma once\n#define V 3\n' > src/v.h
           printf '#include "src/v.h"\nconst char* s = __DATE__ __TIME__ __TIMESTAMP__;\nconst char* f = __FILE__;\nint add(int a) { return a + V; }\n' > src/a.cc
