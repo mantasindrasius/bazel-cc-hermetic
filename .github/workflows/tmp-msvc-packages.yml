@@ -1,4 +1,4 @@
-# Temporary (PR #59): lists Microsoft's compiler packages so they can be pinned. Removed before review.
+# Temporary (PR #59): tries Microsoft's compiler outside Bazel. Removed before review.
 # The repository owner accepted the Visual Studio license for the compiler in this CI (2026-12-27).
 name: tmp msvc packages
 on:
@@ -8,32 +8,43 @@ on:
 permissions:
   contents: read
 jobs:
-  list:
-    runs-on: ubuntu-latest
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            urls: "https://download.visualstudio.microsoft.com/download/pr/1ba1a05a-b180-4eff-ab21-8828f249aba7/03f56d24dd23314467144060c8ee70ca0fdd79a901b60e7d2f92f9cbe8d042cf/Microsoft.VC.14.50.18.0.Tools.HostX64.TargetX64.base.vsix https://download.visualstudio.microsoft.com/download/pr/1ba1a05a-b180-4eff-ab21-8828f249aba7/40bc5dd011e16ee46698a8e36e71f4c85ee34dbe938368b295ed27690c569860/Microsoft.VC.14.50.18.0.Tools.HostX64.TargetX64.Res.base.enu.vsix"
+          - runner: windows-11-arm
+            urls: "https://download.visualstudio.microsoft.com/download/pr/1ba1a05a-b180-4eff-ab21-8828f249aba7/3e2e3525c6d02c05f55266bbcc24a0866a282a88eb05d9c3bee93f5c215b2890/Microsoft.VC.14.50.18.0.Tools.HostARM64.TargetARM64.base.vsix https://download.visualstudio.microsoft.com/download/pr/1ba1a05a-b180-4eff-ab21-8828f249aba7/e4073050944e91e93198772cd982d25d549ddb39f9871e2996d294ea1477b802/Microsoft.VC.14.50.18.0.Tools.HostARM64.TargetARM64.Res.base.enu.vsix"
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: List the packages
+      - name: Try cl.exe
+        env:
+          URLS: ${{ matrix.urls }}
+          MSYS2_ARG_CONV_EXCL: "*"
+          VSLANG: "1033"
         run: |
-          curl -fsSL --retry 3 -o vs.json https://download.visualstudio.microsoft.com/download/pr/fdc37f6e-59f6-4054-838a-b476eeaa6ec3/1d82370739911457e0a2f6be15d8b5f569531b352b2eabb961429eea1e99e356/VisualStudio.vsman
-          echo "a8e854fa9f3fbaeac27d7304e297f1660d7137401389deb57cf7983f33c16fef  vs.json" | sha256sum -c -
-          cat > list.py <<'P'
-          import hashlib, json, re, urllib.request, zipfile
-          packages = json.load(open("vs.json", encoding="utf-8-sig"))["packages"]
-          tools = [p for p in packages if re.match(r"microsoft\.vc\.14\.50\..*tools\.host", p["id"], re.I)]
-          for p in sorted(tools, key=lambda p: (p["id"].lower(), p.get("language") or "")):
-              print("PKG", p["id"], p["version"], p.get("chip"), p.get("language"), p.get("machineArch"), "deps=" + ",".join(p.get("dependencies", {})))
-              for f in p.get("payloads", []):
-                  print("   ", f["fileName"], f["size"], f["sha256"], f["url"])
-          want = re.compile(r"tools\.host(x64\.targetx64|x64\.targetarm64|arm64\.targetarm64|arm64\.targetx64)(\.res)?\.base$", re.I)
-          for p in tools:
-              if not want.search(p["id"]) or (p.get("language") or "en-US").lower() not in ("en-us", "neutral"):
-                  continue
-              for i, f in enumerate(p["payloads"]):
-                  data = urllib.request.urlopen(f["url"]).read()
-                  digest = hashlib.sha256(data).hexdigest()
-                  print("FILES", p["id"], digest, "listed-ok" if digest == f["sha256"].lower() else "DIFFERS from " + f["sha256"])
-                  open("p.zip", "wb").write(data)
-                  for z in zipfile.ZipFile("p.zip").infolist():
-                      print("    ", z.file_size, z.filename)
-          P
-          python3 list.py
+          i=0; for u in $URLS; do i=$((i+1)); curl -fsSL --retry 3 -o $i.zip "$u"; unzip -qo $i.zip -d pk; done
+          mkdir -p bin && cp -r pk/Contents/VC/Tools/MSVC/*/bin/*/*/. bin/; du -sh bin; ls bin | head -80
+          mkdir -p src; printf '#pragma once\n#define V 3\n' > src/v.h
+          printf '#include "src/v.h"\nconst char* s = __DATE__ __TIME__ __TIMESTAMP__;\nconst char* f = __FILE__;\nint add(int a) { return a + V; }\n' > src/a.cc
+          tasklist > before.txt || true
+          echo "--- compile"; ./bin/cl.exe /nologo /X /c /EHsc /MT /Brepro /showIncludes /wd4117 '/D__DATE__="redacted"' '/D__TIME__="redacted"' '/D__TIMESTAMP__="redacted"' /I. /Foa1.obj src/a.cc; echo "exit $?"
+          echo "--- redacted:"; grep -a -o 'redacted' a1.obj | wc -l
+          echo "--- vctip running?"; tasklist | grep -i -E 'vctip|mspdb' || echo none
+          sleep 3; rm -f bin/vctip.exe bin/vctip.exe.config
+          echo "--- without vctip"; ./bin/cl.exe /nologo /X /c /EHsc /MT /Brepro /wd4117 '/D__DATE__="redacted"' '/D__TIME__="redacted"' '/D__TIMESTAMP__="redacted"' /I. /Foa2.obj src/a.cc; echo "exit $?"
+          sha256sum a1.obj a2.obj
+          mkdir -p other/src && cp src/* other/src/ && cd other && ../bin/cl.exe /nologo /X /c /EHsc /MT /Brepro /wd4117 '/D__DATE__="redacted"' '/D__TIME__="redacted"' '/D__TIMESTAMP__="redacted"' /I. /Foa3.obj src/a.cc; cd ..; sha256sum other/a3.obj
+          echo "--- absolute paths in the object:"; grep -a -o -i 'bazel-cc-hermetic[^[:cntrl:]]*' a1.obj | head -5 || true
+          echo "--- dbg"; ./bin/cl.exe /nologo /X /c /EHsc /MT /Brepro /Z7 /Od /I. /Foa4.obj src/a.cc; grep -a -o -i 'D:.a.[^[:cntrl:]]*' a4.obj | head -5 || true
+          echo "--- pathmap"; ./bin/cl.exe /nologo /X /c /EHsc /MT /Brepro /Z7 /Od "/pathmap:$(cygpath -w "$PWD")=." /I. /Foa5.obj src/a.cc; grep -a -o -i 'D:.a.[^[:cntrl:]]*' a5.obj | head -5 || true
+          echo "--- assembly and preprocessed"; ./bin/cl.exe /nologo /X /c /EHsc /MT /I. /FA /Faa.asm /Foa6.obj src/a.cc; ./bin/cl.exe /nologo /X /P /Fia.i /I. src/a.cc; ls -l a.asm a.i || true
+          echo "--- external headers"; ./bin/cl.exe /nologo /X /c /external:W0 /external:Isrc /W4 /I. /Foa7.obj src/a.cc; echo "exit $?"
+          echo "--- lib with a response file"; echo '/OUT:a.lib a1.obj' > p.txt; ./bin/lib.exe /nologo @p.txt; echo "exit $?"
+          echo "--- link"; ./bin/link.exe /nologo /Brepro /DLL /NOENTRY /NODEFAULTLIB /OUT:a.dll a1.obj; echo "exit $?"; ls -l a.*
