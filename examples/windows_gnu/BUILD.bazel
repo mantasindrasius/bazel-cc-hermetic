@@ -1,0 +1,94 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "platform_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc:cc_shared_library.bzl", "cc_shared_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load(":defs.bzl", "platform_files")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+WINDOWS = ["@platforms//os:windows"]
+
+# cpu -> the PE header's machine number.
+MACHINES = {
+    "aarch64": "43620",
+    "x86_64": "34404",
+}
+
+PROGRAMS = [
+    "hello",
+    "selftest",
+]
+
+[platform(
+    name = "windows_" + cpu,
+    constraint_values = ["@platforms//cpu:" + cpu] + WINDOWS,
+) for cpu in MACHINES]
+
+cc_library(
+    name = "greeting",
+    srcs = ["src/greeting.cc"],
+    hdrs = ["src/greeting.h"],
+    target_compatible_with = WINDOWS,
+)
+
+cc_binary(
+    name = "hello",
+    srcs = ["src/hello.c"],
+    target_compatible_with = WINDOWS,
+)
+
+cc_binary(
+    name = "selftest",
+    srcs = ["src/selftest.cc"],
+    target_compatible_with = WINDOWS,
+    deps = [":greeting"],
+)
+
+cc_shared_library(
+    name = "greeting_shared",
+    target_compatible_with = WINDOWS,
+    deps = [":greeting"],
+)
+
+# The programs the Windows CI jobs run: <program>_windows_<cpu>.
+[platform_binary(
+    name = program + "_windows_" + cpu,
+    binary = ":" + program,
+    platform = ":windows_" + cpu,
+) for program in PROGRAMS for cpu in MACHINES]
+
+[sh_test(
+    name = program + "_" + cpu + "_pe_test",
+    srcs = [CHECKS + ":pe_machine.sh"],
+    args = [
+        "$(rootpath :" + program + "_windows_" + cpu + ")",
+        machine,
+    ],
+    data = [":" + program + "_windows_" + cpu],
+) for program in PROGRAMS for cpu, machine in MACHINES.items()]
+
+# Windows only starts a file that is named .exe: the linked program and platform_binary's own output.
+[sh_test(
+    name = program + "_" + cpu + "_name_test",
+    srcs = ["tests/exe_names.sh"],
+    args = [
+        "$(rootpath :" + program + "_windows_" + cpu + ")",
+        program,
+        program + "_windows_" + cpu,
+    ],
+    data = [":" + program + "_windows_" + cpu],
+) for program in PROGRAMS for cpu in MACHINES]
+
+platform_files(
+    name = "greeting_shared_windows_x86_64",
+    src = ":greeting_shared",
+    platform = ":windows_x86_64",
+)
+
+sh_test(
+    name = "shared_library_name_test",
+    srcs = ["tests/dll_name.sh"],
+    args = ["$(rootpaths :greeting_shared_windows_x86_64)"],
+    data = [":greeting_shared_windows_x86_64"],
+)

@@ -7,6 +7,12 @@ package(default_visibility = ["//visibility:public"])
 bzl_library(
     name = "archive_repo",
     srcs = ["archive_repo.bzl"],
+    deps = [":mingw"],
+)
+
+bzl_library(
+    name = "artifacts",
+    srcs = ["artifacts.bzl"],
 )
 
 bzl_library(
@@ -23,7 +29,14 @@ bzl_library(
     name = "hub_repo",
     srcs = ["hub_repo.bzl"],
     deps = [
+        ":artifacts",
         ":families",
         ":hosts",
+        ":mingw",
     ],
+)
+
+bzl_library(
+    name = "mingw",
+    srcs = ["mingw.bzl"],
 )

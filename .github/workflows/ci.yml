@@ -51,6 +51,9 @@ jobs:
       - name: Archive repository tests
         run: tests/archive_repo_test.sh
 
+      - name: Zig cache tests
+        run: tests/zig_cache_test.sh
+
       - name: sysroot_framework_dirs tests
         run: tests/sysroot_framework_dirs_test.sh
 

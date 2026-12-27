@@ -66,7 +66,11 @@ def _symlinked_executable(ctx, dep, kind):
     if binary == None:
         fail("%s: %s is not an executable target" % (kind, dep.label))
 
-    out = ctx.actions.declare_file(ctx.label.name)
+    # Windows only starts a file named `.exe`, so the symlink keeps the extension.
+    name = ctx.label.name
+    if binary.extension == "exe" and not name.endswith(".exe"):
+        name += ".exe"
+    out = ctx.actions.declare_file(name)
     ctx.actions.symlink(output = out, target_file = binary)
 
     return [

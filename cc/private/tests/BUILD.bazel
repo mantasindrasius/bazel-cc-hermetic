@@ -1,0 +1,6 @@
+load(":artifacts_test.bzl", "artifacts_test_suite")
+load(":mingw_test.bzl", "mingw_test_suite")
+
+artifacts_test_suite(name = "artifacts_test")
+
+mingw_test_suite(name = "mingw_test")

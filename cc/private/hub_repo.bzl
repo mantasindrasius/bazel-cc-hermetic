@@ -25,6 +25,10 @@ root's), so the hub needs no knowledge of modules:
   flags, `dbg` gets `-g -O0`, `opt` gets `-O2 -DNDEBUG
   -ffunction-sections -fdata-sections` and `--gc-sections` at link), selected
   on `--compilation_mode`;
+- a per-(target, host) `cc_args` that carries the headers and runtimes of a
+  MinGW-w64 target, for an archive that keeps them per architecture;
+- shared `cc_artifact_name_pattern`s for the targets whose system names linked
+  files its own way (`.exe` and `.dll` on Windows);
 - a `cc_toolchain` and a `toolchain()` per (target, host), with
   `exec_compatible_with` from the host and `target_compatible_with` from the
   target;
@@ -50,8 +54,10 @@ libc++ statically by itself, and the clang and gcc families render their
 All targets are emitted in sorted order so the generated file is stable.
 """
 
+load("//cc/private:artifacts.bzl", "artifact_name_patterns")
 load("//cc/private:families.bzl", "FAMILIES", "family_needs_prefix")
 load("//cc/private:hosts.bzl", "HOSTS", "HOST_EXEC_COMPATIBLE_WITH", "host_repo_suffix")
+load("//cc/private:mingw.bzl", "mingw_arch", "mingw_files_target")
 
 visibility(["//cc:__subpackages__"])
 
@@ -230,6 +236,19 @@ def _static_cxx_args_lines(tname, hostsuffix, fam, t):
         return []
     return _cc_args_lines("static_cxx_%s%s" % (tname, hostsuffix), [_LINK], [
         "    args = %s," % repr(flags),
+    ])
+
+def _mingw_args_lines(tname, hostsuffix, repo, fam, t):
+    """Renders the `cc_args` that make a MinGW-w64 target's headers and runtimes inputs of its actions.
+
+    clang finds the directory by itself, from the triple, so there is no flag to pass. A prefixed family
+    (gcc) already runs with its whole archive.
+    """
+    arch = mingw_arch(t.triple)
+    if not arch or family_needs_prefix(fam):
+        return []
+    return _cc_args_lines("mingw_files_%s%s" % (tname, hostsuffix), [_COMPILE, _LINK], [
+        "    data = [\"@%s//:%s\"]," % (repo, mingw_files_target(arch)),
     ])
 
 def _plain_target_args_lines(tname, t):
@@ -434,6 +453,24 @@ def _sysroot_repo_label(sysroot_name, host, archives):
         ))
     return "cc_archive_%s%s" % (sysroot_name, suffix)
 
+def _artifact_name_pattern_lines(targets):
+    """Renders the `cc_artifact_name_pattern`s the targets use, each one once."""
+    patterns = {}
+    for t in targets.values():
+        for pattern in artifact_name_patterns(t.target_compatible_with):
+            patterns[pattern.name] = pattern
+    lines = []
+    for name in sorted(patterns.keys()):
+        pattern = patterns[name]
+        lines.append("cc_artifact_name_pattern(")
+        lines.append("    name = \"%s\"," % name)
+        lines.append("    category = \"%s\"," % pattern.category)
+        lines.append("    extension = \"%s\"," % pattern.extension)
+        lines.append("    prefix = \"%s\"," % pattern.prefix)
+        lines.append(")")
+        lines.append("")
+    return lines
+
 def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner, c):
     """Renders the `cc_toolchain` and `toolchain()` of one (target, host).
 
@@ -462,6 +499,8 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner
         args.append(":compiler_env_%s%s" % (t.compiler, hostsuffix))
     if _static_cxx_args_lines(tname, hostsuffix, fam, t):
         args.append(":static_cxx_%s%s" % (tname, hostsuffix))
+    if _mingw_args_lines(tname, hostsuffix, repo, fam, t):
+        args.append(":mingw_files_%s%s" % (tname, hostsuffix))
     if t.freestanding:
         args.append(":freestanding_%s" % tname)
     for i in range(len(t.include_dirs)):
@@ -522,6 +561,9 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner
     lines.append("    name = \"%s\"," % tc)
     lines.append("    tool_map = \":tools_%s_%s\"," % (tool_owner, hostsuffix))
     lines.append("    args = %s," % _labels(args))
+    name_patterns = artifact_name_patterns(t.target_compatible_with)
+    if name_patterns:
+        lines.append("    artifact_name_patterns = %s," % _labels([":" + p.name for p in name_patterns]))
     lines.append("    known_features = [\"%s\"]," % _REPLACE_LEGACY_FEATURE)
     lines.append("    enabled_features = [\"%s\"]," % _REPLACE_LEGACY_FEATURE)
     lines.append("    compiler = \"%s\"," % t.compiler_family)
@@ -739,6 +781,7 @@ def hub_build_file(archives, compilers, targets):
         "# toolchain resolution, so only the archive of the current host downloads.",
         "",
         "load(\"@rules_cc//cc/toolchains:args.bzl\", \"cc_args\")",
+        "load(\"@rules_cc//cc/toolchains:artifacts.bzl\", \"cc_artifact_name_pattern\")",
         "load(\"@rules_cc//cc/toolchains:tool.bzl\", \"cc_tool\")",
         "load(\"@rules_cc//cc/toolchains:tool_map.bzl\", \"cc_tool_map\")",
         "load(\"@rules_cc//cc/toolchains:toolchain.bzl\", \"cc_toolchain\")",
@@ -786,6 +829,7 @@ def hub_build_file(archives, compilers, targets):
     # config settings on the //cc:toolchain flag.
     lines.extend(_toolchain_selection_lines(targets))
     lines.extend(_host_selection_lines())
+    lines.extend(_artifact_name_pattern_lines(targets))
     lines.extend(_objcopy_alias_lines(targets, compilers, hosts_of))
 
     # Per (compiler, host): the family's default args, the compiler's
@@ -838,6 +882,7 @@ def hub_build_file(archives, compilers, targets):
             lines.extend(_dir_args_lines(tname, hostsuffix, repo, t, sysroot_repo))
             lines.extend(_gcc_install_args_lines(tname, hostsuffix, sysroot_repo, t))
             lines.extend(_static_cxx_args_lines(tname, hostsuffix, FAMILIES[c.family], t))
+            lines.extend(_mingw_args_lines(tname, hostsuffix, repo, FAMILIES[c.family], t))
             tool_owner = tname if family_needs_prefix(FAMILIES[c.family]) else t.compiler
             lines.extend(_toolchain_lines(tname, t, host, hostsuffix, repo, FAMILIES[c.family], archives, tool_owner, c))
 

@@ -1,0 +1,73 @@
+module(name = "example_windows_gnu")
+
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_cc_hermetic",
+    path = "../..",
+)
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.28")
+bazel_dep(name = "rules_shell", version = "0.10.0")
+
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+
+# llvm-mingw: clang, lld, and the MinGW-w64 headers and runtimes (UCRT, libc++, compiler-rt) for every
+# Windows architecture in one archive. The clang driver reads bin/<triple>.cfg for the runtime choice.
+cc.archive(
+    name = "llvm_mingw",
+    host = "linux-x86_64",
+    sha256 = "7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be",
+    strip_prefix = "llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64",
+    urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz"],
+)
+cc.archive(
+    name = "llvm_mingw",
+    host = "linux-aarch64",
+    sha256 = "8285046ceb5fb848bcdb8db2bdaef075725453b128ab339f8d4498140dd62eb5",
+    strip_prefix = "llvm-mingw-20261215-ucrt-ubuntu-22.04-aarch64",
+    urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-aarch64.tar.xz"],
+)
+
+# One universal archive serves both macOS hosts.
+[
+    cc.archive(
+        name = "llvm_mingw",
+        host = host,
+        sha256 = "b4351e7d29b9b0a706802a29e9006b0c617e06608d8d781d521d463c783bf46c",
+        strip_prefix = "llvm-mingw-20261215-ucrt-macos-universal",
+        urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-macos-universal.tar.xz"],
+    )
+    for host in [
+        "macos-aarch64",
+        "macos-x86_64",
+    ]
+]
+
+cc.compiler(
+    name = "llvm_mingw",
+    archive = "llvm_mingw",
+    family = "clang",
+)
+
+# -static: the programs need no libc++ or libunwind DLL beside them on the Windows machine.
+[
+    cc.target(
+        name = "windows_" + cpu,
+        compiler = "llvm_mingw",
+        linkopts = ["-static"],
+        target_compatible_with = [
+            "@platforms//cpu:" + cpu,
+            "@platforms//os:windows",
+        ],
+        triple = cpu + "-w64-windows-gnu",
+    )
+    for cpu in [
+        "aarch64",
+        "x86_64",
+    ]
+]
+
+use_repo(cc, "cc_toolchains")
+
+register_toolchains("@cc_toolchains//:all")
