@@ -51,7 +51,6 @@ cc.archive(
     strip_prefix = "llvm-mingw-20261215-ucrt-x86_64",
     urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-x86_64.zip"],
 )
-
 cc.archive(
     name = "llvm_mingw",
     host = "windows-aarch64",
@@ -59,7 +58,6 @@ cc.archive(
     strip_prefix = "llvm-mingw-20261215-ucrt-aarch64",
     urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-aarch64.zip"],
 )
-
 cc.compiler(
     name = "llvm_mingw",
     archive = "llvm_mingw",
