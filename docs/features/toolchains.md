@@ -342,9 +342,10 @@ The tools of a Windows archive are `.exe` files. A family's tool path and a
 `bin/clang.exe` there), so one `cc.compiler` serves every host. A path that
 already ends in `.exe`, `.bat` or `.cmd` is kept.
 
-The `clang` and `gcc` families run on Windows. The `zig` family does not yet:
-a `zig` compiler whose archive has a Windows variant fails with `the 'zig'
-family does not support the host 'windows-x86_64'`.
+Every family runs on Windows. zig needs a launcher for each tool, a `sh` script
+on other hosts; on Windows it is a small program that the first build compiles
+with the archive's own zig. It does the same as the scripts and needs no shell.
+Its cache is below `%TEMP%\zig-cache`.
 
 Compiler archives hold long paths. This repository's CI starts Bazel with
 `--output_user_root=C:/b` to stay under the Windows path limit.
@@ -660,7 +661,7 @@ indifferent to stripping.
   is per host by exec constraints; only the archive variant for the current
   host is fetched (lazy download), and every example declares its compiler
   archives per host with a pinned `sha256` each.
-- **Examples on a Windows host:** `windows_gnu` and `wasi` run on Windows
+- **Examples on a Windows host:** `windows_gnu`, `zig` and `wasi` run on Windows
   x86_64 and arm64, and `stm32_cube` on x86_64 (xPack publishes no arm64
   build of its gcc). The other examples declare no Windows archives. The
   STM32 example checks its firmware there but does not run it: its QEMU and
@@ -765,8 +766,9 @@ register_toolchains("@cc_toolchains//:all")
 
 - ✅ **Completed**: the example `examples/zig/` builds and all its tests pass
   (`tests/run_examples.sh zig`: host `cc_test`s, cross builds for linux
-  aarch64 and macOS aarch64 through `platform_binary`, freestanding wasm32,
-  compilation modes, static C++ runtime).
+  aarch64, macOS aarch64, Windows x86_64 and Windows aarch64 through
+  `platform_binary`, freestanding wasm32, compilation modes, static C++
+  runtime).
 - ✅ **Completed**: a library module declares its own toolchains —
   `tests/run_examples.sh library_module` passes: the root and two library
   modules each declare an archive `zig`, a compiler `zig` and a target
@@ -861,7 +863,10 @@ register_toolchains("@cc_toolchains//:all")
   toolchain that runs on that host only, its tools are the archive's `.exe`
   files, and it is fetched and pruned with no `find`, `rm` or `chmod`
   available (`tests/windows_hosts_test.sh`).
-- ✅ **Completed**: `windows_gnu` and `wasi` pass on `windows-latest` and
+- ✅ **Completed**: zig's native launcher forwards every argument unchanged and
+  in order, rewrites the same flags as the `sh` launchers, and returns the
+  tool's exit code (`tests/zig_launcher_test.sh`).
+- ✅ **Completed**: `windows_gnu`, `zig` and `wasi` pass on `windows-latest` and
   `windows-11-arm`, and `stm32_cube` on `windows-latest`
   (`.github/workflows/ci.yml`).
 - ✅ **Completed**: the STM32 example `examples/stm32_cube/` builds and all
@@ -904,7 +909,7 @@ register_toolchains("@cc_toolchains//:all")
 ## Dependencies
 
 - Compiler archives, pinned by `sha256` per `(archive, host)`. The zig family
-  currently pins zig 0.17.1 for linux x86_64 and macOS arm64 in the example;
+  currently pins zig 0.17.1 for linux x86_64, macOS and Windows in the example;
   the clang
   example pins Chromium's prebuilt clang
   (`clang-llvmorg-24-init-17044-gc3223914-69`, 59 MB) for linux x86_64 and

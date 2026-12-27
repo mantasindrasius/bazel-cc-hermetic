@@ -231,7 +231,7 @@ A family is a small table of default tool paths and flags
 
 | Family | c / c++ | link | ar | strip / objcopy | Notes |
 |---|---|---|---|---|---|
-| `zig` | `zig cc`, `zig c++` | `zig c++` | `zig ar` | not supported | a POSIX `sh` launcher per tool sets `ZIG_LOCAL_CACHE_DIR`/`ZIG_GLOBAL_CACHE_DIR` (under `${TMPDIR:-/tmp}/zig-cache`, one folder per copy of zig) and adds the subcommand; default args add `-Wno-builtin-macro-redefined` and date redaction (zig's driver rejects the macros' expansion at `-O2` without it) |
+| `zig` | `zig cc`, `zig c++` | `zig c++` | `zig ar` | not supported | a launcher per tool (a POSIX `sh` script; a native program on Windows hosts) sets `ZIG_LOCAL_CACHE_DIR`/`ZIG_GLOBAL_CACHE_DIR` (under `${TMPDIR:-/tmp}/zig-cache`, one folder per copy of zig) and adds the subcommand; default args add `-Wno-builtin-macro-redefined` and date redaction (zig's driver rejects the macros' expansion at `-O2` without it) |
 | `clang` | `bin/clang`, `bin/clang++` | `clang++ -fuse-ld=lld` | `bin/llvm-ar` | `bin/llvm-strip` / `bin/llvm-objcopy` | direct archive binaries, no launcher; default args add `-no-canonical-prefixes`, `-Wno-builtin-macro-redefined` and date redaction; the linker (`ld.lld` on ELF, `wasm-ld` on wasm) resolves from the archive's `bin/` |
 | `gcc` | `bin/{prefix}gcc`, `bin/{prefix}g++` | `bin/{prefix}g++` | `bin/{prefix}ar` | `bin/{prefix}strip` / `bin/{prefix}objcopy` | direct archive binaries, no launcher; `{prefix}` is the target's `tool_prefix` (empty means the triple); default args add `-no-canonical-prefixes`, `-fno-canonical-system-headers` and date redaction; static runtime links `-static-libstdc++ -static-libgcc` |
 
@@ -278,9 +278,9 @@ the declared `cc.target`s.
 
 - Bazel 9 (the examples pin 9.3.3 via `.bazelversion`; Bazelisk reads it),
   `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
-- For the zig family, a POSIX `sh` on the exec host: its launchers are `sh`
-  scripts. It does not run on a Windows host yet; the `clang` and `gcc`
-  families do, see [Windows hosts](docs/features/toolchains.md#windows-hosts).
+- For the zig family on a Linux or macOS host, a POSIX `sh`: its launchers are
+  `sh` scripts there. Windows hosts need no shell, see
+  [Windows hosts](docs/features/toolchains.md#windows-hosts).
 
 ## Development
 
