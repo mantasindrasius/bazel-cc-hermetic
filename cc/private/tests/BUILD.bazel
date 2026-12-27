@@ -1,0 +1,3 @@
+load(":artifacts_test.bzl", "artifacts_test_suite")
+
+artifacts_test_suite(name = "artifacts_test")

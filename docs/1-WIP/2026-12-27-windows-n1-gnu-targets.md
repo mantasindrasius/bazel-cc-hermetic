@@ -8,15 +8,15 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-12-27 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file + discovery
+- [wf 1] ✅ 2026-12-27 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file + discovery (ff5744c)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/, docs/code-issues/ and docs/deferred-answers/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-- [wf 2] ⬜ `/plan-red` Red — acceptance and failing tests, committed ·
-  - [ ] Create failing acceptance tests
-  - [ ] Run acceptance tests (verify they fail)
-  - [ ] TDD Red — write failing unit/integration tests
+- [wf 2] ✅ 2026-12-27 `/plan-red` Red — acceptance and failing tests, committed · 2 of 3 unit tests and all 9 example tests failing — commit 2
+  - [x] Create failing acceptance tests
+  - [x] Run acceptance tests (verify they fail)
+  - [x] TDD Red — write failing unit/integration tests
 - [wf 3] ⬜ `/green` Green — implement until every red test passes ·
   - [ ] Milestone 1: Windows targets get `.exe` and `.dll` names
   - [ ] Milestone 2: `examples/windows_gnu` builds for x86_64 and arm64 on Linux
@@ -60,7 +60,7 @@ The developer asked on 2026-12-26 for parity with hermetic-llvm, reimplemented h
 ## Stack Context
 
 - **Stack:** `#windows` — Windows as a target and a host. Position **1 of 4**, node **n1**
-- **PR:** #pending
+- **PR:** #54 — https://github.com/mantasindrasius/bazel-cc-hermetic/pull/54
 - **Kind:** Feature · **Workflow:** feature preset; pass 2 is stubs plus failing tests
 - **Branch:** `pr-1-windows-gnu-targets` · **Base:** `main`
 - **Successor branch:** `pr-2-windows-hosts`
