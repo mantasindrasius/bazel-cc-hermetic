@@ -95,6 +95,8 @@ a linux x86_64 binary built with a prefixed gcc whose sysroot ships inside
 the compiler archive; [`examples/wasi`](examples/wasi) — C and C++ modules
 built for `wasm32-wasip1` with wasi-sdk (a clang-family compiler) against a
 separate wasi-sysroot, run by wasmtime in the tests;
+[`examples/emscripten`](examples/emscripten) — C and C++ built with
+Emscripten into JavaScript and WebAssembly, run by a pinned node in the tests;
 [`examples/windows_gnu`](examples/windows_gnu) — Windows x86_64 and arm64
 programs and a DLL cross-built from Linux and macOS with llvm-mingw;
 [`examples/windows_msvc`](examples/windows_msvc) — the same two targets for
@@ -158,7 +160,7 @@ Empty directories inside the kept subtrees are still kept alive with a
 placeholder file, as for an unpruned archive; directories of pruned
 subtrees do not come back.
 
-### `cc.compiler(name, archive, family, tools, env)`
+### `cc.compiler(name, archive, family, tools, env, python, node)`
 
 Points at an archive (by name, any of its host variants) and a family that
 sets the default tool paths and flags. The `msvc` family takes no `archive`:
@@ -171,7 +173,9 @@ root: such a value is rendered as a `cc_args` whose `env` substitutes the
 archive root's directory label, so no repository path is hardcoded — e.g.
 `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}` for a gcc whose
 dynconfig resolves its own install prefix absolutely and would otherwise
-put machine-specific absolute paths into every depfile.
+put machine-specific absolute paths into every depfile. `python` and `node`
+name the `cc.archive`s of the interpreters the `emscripten` family needs
+(`bin/python3` and `bin/node` at their roots); the other families reject them.
 
 ### `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts, cxxopts, linkopts, include_dirs, lib_dirs, sysroot_include_dirs, sysroot_lib_dirs, sysroot_dir, gcc_install_dir, freestanding, static_cxx_runtime, tool_prefix)`
 
@@ -229,6 +233,10 @@ The `clang-cl` and `msvc` families take the triples `x86_64-pc-windows-msvc` and
 `aarch64-pc-windows-msvc`, and reject `sysroot`, `include_dirs`, `lib_dirs`,
 `gcc_install_dir` and `freestanding`.
 
+The `emscripten` family takes the triples `wasm32-unknown-emscripten` and
+`wasm64-unknown-emscripten`, and rejects `sysroot`, `gcc_install_dir` and
+`freestanding`.
+
 Invalid names fail at module resolution with a message that names the
 problem: an unknown archive, compiler, sysroot or family, a duplicate
 `(name, host)`, a name containing `__`, or an archive without a pinned
@@ -244,6 +252,7 @@ A family is a small table of default tool paths and flags
 | `zig` | `zig cc`, `zig c++` | `zig c++` | `zig ar` | not supported | a launcher per tool (a POSIX `sh` script; a native program on Windows hosts) sets `ZIG_LOCAL_CACHE_DIR`/`ZIG_GLOBAL_CACHE_DIR` (under `${TMPDIR:-/tmp}/zig-cache`, one folder per copy of zig) and adds the subcommand; default args add `-Wno-builtin-macro-redefined` and date redaction (zig's driver rejects the macros' expansion at `-O2` without it) |
 | `clang` | `bin/clang`, `bin/clang++` | `clang++ -fuse-ld=lld` | `bin/llvm-ar` | `bin/llvm-strip` / `bin/llvm-objcopy` | direct archive binaries, no launcher; default args add `-no-canonical-prefixes`, `-Wno-builtin-macro-redefined` and date redaction; the linker (`ld.lld` on ELF, `wasm-ld` on wasm) resolves from the archive's `bin/` |
 | `gcc` | `bin/{prefix}gcc`, `bin/{prefix}g++` | `bin/{prefix}g++` | `bin/{prefix}ar` | `bin/{prefix}strip` / `bin/{prefix}objcopy` | direct archive binaries, no launcher; `{prefix}` is the target's `tool_prefix` (empty means the triple); default args add `-no-canonical-prefixes`, `-fno-canonical-system-headers` and date redaction; static runtime links `-static-libstdc++ -static-libgcc` |
+| `emscripten` | `emscripten/emcc.py`, `emscripten/em++.py` | `em++.py` | `bin/llvm-ar` | `bin/llvm-strip` / `bin/llvm-objcopy` | a `sh` launcher runs the scripts with the `python` archive; uses the prebuilt system libraries of the release only; a `cc_binary` is one JavaScript file with the module inside it, see [`emscripten_module`](#emscripten_modulename-target-deps-linkopts-additional_linker_inputs); no Windows hosts |
 | `clang-cl` | `bin/clang` in `cl.exe` mode | `bin/lld-link` | `bin/llvm-lib` | `bin/llvm-strip` / not supported | direct archive binaries, no launcher; takes `cl.exe`-style flags (`/O2`, `/OUT:`); the headers and libraries are Microsoft's and need [its licenses accepted](docs/features/toolchains.md#msvc-targets) |
 | `msvc` | `cl` | `link` | `lib` | not supported / not supported | Microsoft's own compiler, a pinned download that needs [its licenses accepted](docs/features/toolchains.md#microsofts-own-compiler); runs on Windows hosts only |
 
@@ -287,6 +296,26 @@ cc_target_binary(
 An unknown `target` fails at analysis with a message naming the target and
 the declared `cc.target`s.
 
+## `emscripten_module(name, target, deps, linkopts, additional_linker_inputs)`
+
+Links `deps` with the `emscripten` target named `target` into two files,
+`<name>.js` and the `<name>.wasm` it loads. Bazel knows one output of a
+`cc_binary`, so a `cc_binary` carries the module inside its JavaScript instead.
+
+```python
+emscripten_module(
+    name = "parser",
+    target = "wasm32_emscripten",
+    deps = [":api"],
+    linkopts = [
+        "-sMODULARIZE=1",
+        "-sEXPORTED_FUNCTIONS=['_parse','_malloc','_free']",
+        "--js-library=$(location host.js)",
+    ],
+    additional_linker_inputs = ["host.js"],
+)
+```
+
 ## Requirements
 
 - Bazel 9 (the examples pin 9.3.3 via `.bazelversion`; Bazelisk reads it),
@@ -295,8 +324,8 @@ the declared `cc.target`s.
 - To build for the MSVC ABI, acceptance of two Microsoft licenses, see
   [MSVC targets](docs/features/toolchains.md#msvc-targets). Nothing is
   downloaded from Microsoft otherwise.
-- For the zig family on a Linux or macOS host, a POSIX `sh`: its launchers are
-  `sh` scripts there. Windows hosts need no shell, see
+- For the zig and emscripten families on a Linux or macOS host, a POSIX `sh`: their
+  launchers are `sh` scripts there. Windows hosts need no shell, see
   [Windows hosts](docs/features/toolchains.md#windows-hosts).
 
 ## Development

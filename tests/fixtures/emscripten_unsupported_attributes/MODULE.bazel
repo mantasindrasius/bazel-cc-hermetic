@@ -1,0 +1,45 @@
+module(name = "fixture_emscripten_unsupported_attributes")
+
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_cc_hermetic",
+    path = "../../..",
+)
+
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+cc.archive(
+    name = "emscripten",
+    host = "linux-x86_64",
+    sha256 = "0000000000000000000000000000000000000000000000000000000000000000",
+    urls = ["https://example.com/emscripten.tar.xz"],
+)
+cc.archive(
+    name = "node",
+    host = "linux-x86_64",
+    sha256 = "0000000000000000000000000000000000000000000000000000000000000000",
+    urls = ["https://example.com/node.tar.xz"],
+)
+cc.archive(
+    name = "python",
+    host = "linux-x86_64",
+    sha256 = "0000000000000000000000000000000000000000000000000000000000000000",
+    urls = ["https://example.com/python.tar.xz"],
+)
+cc.compiler(
+    name = "emscripten",
+    archive = "emscripten",
+    family = "emscripten",
+    node = "node",
+    python = "python",
+)
+cc.target(
+    name = "wasm",
+    compiler = "emscripten",
+    freestanding = True,
+    target_compatible_with = [
+        "@platforms//cpu:wasm32",
+        "@platforms//os:emscripten",
+    ],
+    triple = "wasm32-unknown-emscripten",
+)
+use_repo(cc, "cc_toolchains")
