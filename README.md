@@ -97,6 +97,8 @@ built for `wasm32-wasip1` with wasi-sdk (a clang-family compiler) against a
 separate wasi-sysroot, run by wasmtime in the tests;
 [`examples/windows_gnu`](examples/windows_gnu) — Windows x86_64 and arm64
 programs and a DLL cross-built from Linux and macOS with llvm-mingw;
+[`examples/windows_msvc`](examples/windows_msvc) — the same two targets for
+the MSVC ABI, with clang and Microsoft's C runtime and Windows SDK;
 [`examples/multi_toolchain`](examples/multi_toolchain) — zig, clang
 and wasi-sdk in one workspace, each binary naming its toolchain with
 `cc_target_binary`/`cc_target_test`, one `cc_library` built by three of
@@ -217,7 +219,13 @@ One registered toolchain per `(target, host of its compiler)`:
   (`-nostdlib`) for targets like `wasm32-freestanding`;
 - `static_cxx_runtime = True` (the default) links the C++ runtime
   statically — zig links its libc++ statically by default, clang passes
-  `-static-libstdc++`, gcc `-static-libstdc++ -static-libgcc`.
+  `-static-libstdc++`, gcc `-static-libstdc++ -static-libgcc`. For
+  `clang-cl` it selects Microsoft's C runtime: linked in (`/MT`) when True,
+  its DLLs (`/MD`) when False.
+
+The `clang-cl` family takes the triples `x86_64-pc-windows-msvc` and
+`aarch64-pc-windows-msvc`, and rejects `sysroot`, `include_dirs`, `lib_dirs`,
+`gcc_install_dir` and `freestanding`.
 
 Invalid names fail at module resolution with a message that names the
 problem: an unknown archive, compiler, sysroot or family, a duplicate
@@ -234,10 +242,12 @@ A family is a small table of default tool paths and flags
 | `zig` | `zig cc`, `zig c++` | `zig c++` | `zig ar` | not supported | a launcher per tool (a POSIX `sh` script; a native program on Windows hosts) sets `ZIG_LOCAL_CACHE_DIR`/`ZIG_GLOBAL_CACHE_DIR` (under `${TMPDIR:-/tmp}/zig-cache`, one folder per copy of zig) and adds the subcommand; default args add `-Wno-builtin-macro-redefined` and date redaction (zig's driver rejects the macros' expansion at `-O2` without it) |
 | `clang` | `bin/clang`, `bin/clang++` | `clang++ -fuse-ld=lld` | `bin/llvm-ar` | `bin/llvm-strip` / `bin/llvm-objcopy` | direct archive binaries, no launcher; default args add `-no-canonical-prefixes`, `-Wno-builtin-macro-redefined` and date redaction; the linker (`ld.lld` on ELF, `wasm-ld` on wasm) resolves from the archive's `bin/` |
 | `gcc` | `bin/{prefix}gcc`, `bin/{prefix}g++` | `bin/{prefix}g++` | `bin/{prefix}ar` | `bin/{prefix}strip` / `bin/{prefix}objcopy` | direct archive binaries, no launcher; `{prefix}` is the target's `tool_prefix` (empty means the triple); default args add `-no-canonical-prefixes`, `-fno-canonical-system-headers` and date redaction; static runtime links `-static-libstdc++ -static-libgcc` |
+| `clang-cl` | `bin/clang` in `cl.exe` mode | `bin/lld-link` | `bin/llvm-lib` | `bin/llvm-strip` / not supported | direct archive binaries, no launcher; takes `cl.exe`-style flags (`/O2`, `/OUT:`); the headers and libraries are Microsoft's and need [its licenses accepted](docs/features/toolchains.md#msvc-targets) |
 
 ## Toolchain features
 
-Every generated toolchain supports, in every family:
+Every generated toolchain supports the following. `clang-cl` uses the
+`cl.exe`-style equivalents and has no freestanding targets.
 
 - compilation modes: `fastbuild` (no extra flags), `dbg` (`-g -O0`), `opt`
   (`-O2 -DNDEBUG -ffunction-sections -fdata-sections`, and `--gc-sections`
@@ -277,7 +287,11 @@ the declared `cc.target`s.
 ## Requirements
 
 - Bazel 9 (the examples pin 9.3.3 via `.bazelversion`; Bazelisk reads it),
-  `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
+  `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`,
+  `windows_support`.
+- To build for the MSVC ABI, acceptance of two Microsoft licenses, see
+  [MSVC targets](docs/features/toolchains.md#msvc-targets). Nothing is
+  downloaded from Microsoft otherwise.
 - For the zig family on a Linux or macOS host, a POSIX `sh`: its launchers are
   `sh` scripts there. Windows hosts need no shell, see
   [Windows hosts](docs/features/toolchains.md#windows-hosts).
