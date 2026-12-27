@@ -1,0 +1,39 @@
+# Temporary (PR #59): lists Microsoft's compiler packages so they can be pinned. Removed before review.
+# The repository owner accepted the Visual Studio license for the compiler in this CI (2026-12-27).
+name: tmp msvc packages
+on:
+  push:
+    branches: [pr-5-windows-msvc-cl]
+    paths: [.github/workflows/tmp-msvc-packages.yml]
+permissions:
+  contents: read
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: List the packages
+        run: |
+          curl -fsSL --retry 3 -o vs.json https://download.visualstudio.microsoft.com/download/pr/fdc37f6e-59f6-4054-838a-b476eeaa6ec3/1d82370739911457e0a2f6be15d8b5f569531b352b2eabb961429eea1e99e356/VisualStudio.vsman
+          echo "a8e854fa9f3fbaeac27d7304e297f1660d7137401389deb57cf7983f33c16fef  vs.json" | sha256sum -c -
+          cat > list.py <<'P'
+          import hashlib, json, re, urllib.request, zipfile
+          packages = json.load(open("vs.json", encoding="utf-8-sig"))["packages"]
+          tools = [p for p in packages if re.match(r"microsoft\.vc\.14\.50\..*tools\.host", p["id"], re.I)]
+          for p in sorted(tools, key=lambda p: (p["id"].lower(), p.get("language") or "")):
+              print("PKG", p["id"], p["version"], p.get("chip"), p.get("language"), p.get("machineArch"), "deps=" + ",".join(p.get("dependencies", {})))
+              for f in p.get("payloads", []):
+                  print("   ", f["fileName"], f["size"], f["sha256"], f["url"])
+          want = re.compile(r"tools\.host(x64\.targetx64|x64\.targetarm64|arm64\.targetarm64|arm64\.targetx64)(\.res)?\.base$", re.I)
+          for p in tools:
+              if not want.search(p["id"]) or (p.get("language") or "en-US").lower() not in ("en-us", "neutral"):
+                  continue
+              for i, f in enumerate(p["payloads"]):
+                  data = urllib.request.urlopen(f["url"]).read()
+                  digest = hashlib.sha256(data).hexdigest()
+                  print("FILES", p["id"], digest, "listed-ok" if digest == f["sha256"].lower() else "DIFFERS from " + f["sha256"])
+                  open("p.zip", "wb").write(data)
+                  for z in zipfile.ZipFile("p.zip").infolist():
+                      print("    ", z.file_size, z.filename)
+          P
+          python3 list.py
