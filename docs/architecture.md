@@ -85,6 +85,12 @@ rule fails until the user has accepted both licenses, so nothing can reach the
 downloads without passing that check. `windows_support` itself checks the Visual
 Studio license only.
 
+`@cc_archive_microsoft__compiler_<host>` (`cc/private/msvc_compiler.bzl`) holds
+Microsoft's own compiler for one Windows host, with the tools for each target
+CPU in `bin/x64/` and `bin/arm64/`. It is put together from the packages of
+Visual Studio's installer, pinned in that file, and has the same license check.
+It has the layout of an archive repository, so the hub treats it as one.
+
 Code never hardcodes `external/<repo>/…` paths; everything crosses repository
 boundaries as `Label`s.
 
@@ -201,7 +207,7 @@ legacy `static_libgcc` behaviour is covered by the replacement args.
 `cc/private/families.bzl` holds one table per compiler family — the default
 tool path per role, the subcommand each tool runs, the environment lines
 every launcher exports, and optional per-role shell preambles. The `zig`,
-`clang`, `clang-cl` and `gcc` families are defined.
+`clang`, `clang-cl`, `gcc` and `msvc` families are defined.
 
 The gcc family runs the archive's prefixed binaries directly
 (`bin/{prefix}gcc`, `bin/{prefix}g++`, `bin/{prefix}ar`,
@@ -238,6 +244,22 @@ others. The hub leaves out its GNU-style args and takes `cl.exe`-style ones from
 - `/Brepro` leaves out timestamps, so equal inputs give equal files;
 - long commands go into a file (`supports_param_files`), because Windows limits
   a command line to 32,767 characters.
+
+The msvc family is Microsoft's compiler (`microsoft_compiler = True`). Its
+`{prefix}` is Microsoft's name of the target CPU. `msvc.bzl` renders its
+arguments beside clang's (the `cl_` targets of `@cc_msvc`). They differ where
+`cl.exe` lacks a clang flag:
+
+- it writes no `.d` file, so it prints the headers it reads (`/showIncludes`)
+  and Bazel's `parse_showincludes` feature takes them from its output;
+- `/Brepro` makes it ignore definitions of `__DATE__`. The undocumented
+  `/d1nodatetime` lets the usual redaction work. That is safe because the
+  compiler's version is pinned; check it when updating;
+- Microsoft's headers are external headers (`/external:I`), so they cause no
+  warnings.
+
+Bazel requires a strip tool, and Microsoft has none, so the role names
+`link.exe` and fails if it is ever run.
 
 The zig family runs `zig cc` / `zig c++` / `zig ar` through a generated POSIX
 `sh` launcher per tool (written by `cc_archive` into the archive repository).
@@ -335,6 +357,11 @@ are used.
 - `tests/msvc_license_test.sh` builds an MSVC target without the license
   variables: the build must fail and name both, and the hub must not name
   Microsoft's repositories.
+- `tests/msvc_compiler_test.sh` checks the `msvc` family on any host without the
+  compiler: its toolchains run on Windows only, no other compiler takes over,
+  and the license is checked before the download.
+- `tests/header_change_test.sh` edits headers and checks what `cl.exe` compiles
+  again. It needs Windows.
 - `cc/private/tests/` holds the unit tests of the pure functions under
   `cc/private/` (`bazel test //cc/private/tests/...`).
 - `tests/checks/*.sh` are shared byte-level checks (`od`/`grep -a`, portable
@@ -349,13 +376,15 @@ are used.
   archives, so it fails fast and independent of the examples.
 - **`discover examples`** — lists every `examples/*/MODULE.bazel` workspace
   and feeds the matrix of the next job, so a new example workspace becomes
-  its own check with no workflow edit.
+  its own check with no workflow edit. `windows_msvc_cl` is left out: its
+  compiler runs on Windows only.
 - **`example (<name>)`** — one check per example workspace, each running
   `tests/run_examples.sh <name>` in all of that script's modes.
 - **`examples (windows-latest)`** and **`examples (windows-11-arm)`** — the
   examples with Windows archives, listed in the job, one after another. The
   tests are shell scripts and use the runner's Git Bash; the toolchains need no
-  shell.
+  shell. The job first moves the runner's Visual Studio and Windows SDK away, so
+  a toolchain that used them would fail.
 
 The workflow is least-privilege (`permissions: contents: read`), cancels
 superseded runs (a `ci-<PR-or-ref>` concurrency group with
@@ -374,7 +403,8 @@ Each check runs its examples one after another with `tests/run_examples.sh <name
 failed (with one `::error` annotation per example). The Linux-only examples are skipped by name:
 `gcc`, `esp_idf`, `conformance`, `cross_host`, `multi_toolchain` (their compiler
 archives have no macOS variant) and `nrf52_zephyr` (its build runs a Linux x86_64 CPython).
-`windows_msvc` is skipped too: it runs on macOS in `cross-host.yml`. Inside
+`windows_msvc` is skipped too: it runs on macOS in `cross-host.yml`; and
+`windows_msvc_cl`, whose compiler runs on Windows only. Inside
 an example, targets whose toolchain has no macOS variant are skipped as incompatible by their
 `target_compatible_with`. A new example joins the check with no workflow edit.
 
@@ -414,7 +444,7 @@ Two more jobs of the workflow cover Windows with `examples/windows_gnu` and
   `msvc selftest ok: <cpu>` for the MSVC ABI.
 
 The repository owner accepted Microsoft's licenses for this CI only. The
-variables are set in the jobs that build `windows_msvc`, never in a committed
+variables are set in the jobs that build the MSVC examples, never in a committed
 `.bazelrc`.
 
 `.github/workflows/multi-toolchain.yml` does the same for

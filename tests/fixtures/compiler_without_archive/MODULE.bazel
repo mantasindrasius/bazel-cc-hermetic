@@ -1,0 +1,14 @@
+module(name = "fixture_compiler_without_archive")
+
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_cc_hermetic",
+    path = "../../..",
+)
+
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+cc.compiler(
+    name = "zig",
+    family = "zig",
+)
+use_repo(cc, "cc_toolchains")

@@ -25,6 +25,9 @@ run:
 - `msvc`: whether the family targets the MSVC ABI and takes `cl.exe`-style
   flags; its arguments come from `msvc.bzl`, not from this table
   (`getattr`-optional).
+- `microsoft_compiler`: whether the compiler is Microsoft's own, which
+  `msvc_compiler.bzl` downloads, so a `cc.compiler` names no archive
+  (`getattr`-optional).
 - `gcc_install_dir`: whether the family's driver knows clang's
   `--gcc-install-dir` flag, which a target can point at the gcc install
   inside its sysroot archive (`getattr`-optional; only the clang family
@@ -104,6 +107,27 @@ FAMILIES = {
         # file that holds a long command line.)
         aliases = {"bin/lld-link": "bin/ld.lld"},
         msvc = True,
+    ),
+    "msvc": struct(
+        doc = "Microsoft's own cl.exe, link.exe and lib.exe, for the MSVC ABI; runs on Windows only",
+        # A compiler for each target CPU: `{prefix}` is Microsoft's name of
+        # the CPU (`x64`, `arm64`).
+        tools = {
+            "ar": "bin/{prefix}/lib",
+            "cc": "bin/{prefix}/cl",
+            "cxx": "bin/{prefix}/cl",
+            "link": "bin/{prefix}/link",
+            # Bazel wants a strip tool for every cc_binary, and Microsoft has
+            # none: its debug information is in .pdb files. Building
+            # `<name>.stripped` fails.
+            "strip": "bin/{prefix}/link",
+        },
+        subcommands = {},
+        launcher_env = [],
+        launcher_preambles = {},
+        args = [],
+        msvc = True,
+        microsoft_compiler = True,
     ),
     "gcc": struct(
         doc = "prefixed gcc / g++ / ar from a gcc toolchain archive (crosstool-NG, bootlin, an ESP32 gcc, ...); the g++ driver links",

@@ -99,6 +99,8 @@ separate wasi-sysroot, run by wasmtime in the tests;
 programs and a DLL cross-built from Linux and macOS with llvm-mingw;
 [`examples/windows_msvc`](examples/windows_msvc) — the same two targets for
 the MSVC ABI, with clang and Microsoft's C runtime and Windows SDK;
+[`examples/windows_msvc_cl`](examples/windows_msvc_cl) — the MSVC ABI with
+Microsoft's own compiler, on Windows hosts only;
 [`examples/multi_toolchain`](examples/multi_toolchain) — zig, clang
 and wasi-sdk in one workspace, each binary naming its toolchain with
 `cc_target_binary`/`cc_target_test`, one `cc_library` built by three of
@@ -159,7 +161,8 @@ subtrees do not come back.
 ### `cc.compiler(name, archive, family, tools, env)`
 
 Points at an archive (by name, any of its host variants) and a family that
-sets the default tool paths and flags. `tools` overrides single roles, e.g.
+sets the default tool paths and flags. The `msvc` family takes no `archive`:
+it downloads Microsoft's compiler itself. `tools` overrides single roles, e.g.
 `{"c": "bin/xtensa-esp32-elf-gcc"}`; an override for a prefixed family may
 carry a `{prefix}` placeholder, formatted with the target's `tool_prefix`.
 `env` is set for every action. A value may carry the `{archive_root}`
@@ -178,8 +181,7 @@ One registered toolchain per `(target, host of its compiler)`:
   driver name — `gcc` — need no triple flag);
 - `tool_prefix` is the prefix of the tools of a prefixed family (`gcc`)
   inside the archive (`x86_64-linux-`); empty means the target's triple.
-  Families whose tools are not named after the target (`zig`, `clang`)
-  reject a `tool_prefix`;
+  The other families reject a `tool_prefix`;
 - `target_compatible_with` are the target's constraint values;
 - `sysroot` names a `cc.archive` whose root is passed as `--sysroot`; its
   headers and libraries are used instead of the host's, and its files are
@@ -220,11 +222,11 @@ One registered toolchain per `(target, host of its compiler)`:
 - `static_cxx_runtime = True` (the default) links the C++ runtime
   statically — zig links its libc++ statically by default, clang passes
   `-static-libstdc++`, gcc `-static-libstdc++ -static-libgcc`. For
-  `clang-cl` it selects Microsoft's C runtime: linked in (`/MT`) when True,
+  `clang-cl` and `msvc` it selects Microsoft's C runtime: linked in (`/MT`) when True,
   its DLLs (`/MD`) when False.
 
-The `clang-cl` family takes the triples `x86_64-pc-windows-msvc` and
-`aarch64-pc-windows-msvc`, and rejects `sysroot`, `include_dirs`, `lib_dirs`,
+The `clang-cl` and `msvc` families take the triples `x86_64-pc-windows-msvc` and
+`aarch64-pc-windows-msvc`, and reject `sysroot`, `include_dirs`, `lib_dirs`,
 `gcc_install_dir` and `freestanding`.
 
 Invalid names fail at module resolution with a message that names the
@@ -243,11 +245,12 @@ A family is a small table of default tool paths and flags
 | `clang` | `bin/clang`, `bin/clang++` | `clang++ -fuse-ld=lld` | `bin/llvm-ar` | `bin/llvm-strip` / `bin/llvm-objcopy` | direct archive binaries, no launcher; default args add `-no-canonical-prefixes`, `-Wno-builtin-macro-redefined` and date redaction; the linker (`ld.lld` on ELF, `wasm-ld` on wasm) resolves from the archive's `bin/` |
 | `gcc` | `bin/{prefix}gcc`, `bin/{prefix}g++` | `bin/{prefix}g++` | `bin/{prefix}ar` | `bin/{prefix}strip` / `bin/{prefix}objcopy` | direct archive binaries, no launcher; `{prefix}` is the target's `tool_prefix` (empty means the triple); default args add `-no-canonical-prefixes`, `-fno-canonical-system-headers` and date redaction; static runtime links `-static-libstdc++ -static-libgcc` |
 | `clang-cl` | `bin/clang` in `cl.exe` mode | `bin/lld-link` | `bin/llvm-lib` | `bin/llvm-strip` / not supported | direct archive binaries, no launcher; takes `cl.exe`-style flags (`/O2`, `/OUT:`); the headers and libraries are Microsoft's and need [its licenses accepted](docs/features/toolchains.md#msvc-targets) |
+| `msvc` | `cl` | `link` | `lib` | not supported / not supported | Microsoft's own compiler, a pinned download that needs [its licenses accepted](docs/features/toolchains.md#microsofts-own-compiler); runs on Windows hosts only |
 
 ## Toolchain features
 
-Every generated toolchain supports the following. `clang-cl` uses the
-`cl.exe`-style equivalents and has no freestanding targets.
+Every generated toolchain supports the following. `clang-cl` and `msvc` use the
+`cl.exe`-style equivalents and have no freestanding targets.
 
 - compilation modes: `fastbuild` (no extra flags), `dbg` (`-g -O0`), `opt`
   (`-O2 -DNDEBUG -ffunction-sections -fdata-sections`, and `--gc-sections`

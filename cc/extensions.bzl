@@ -18,6 +18,7 @@ load("//cc/private:families.bzl", "FAMILIES", "family", "family_needs_prefix")
 load("//cc/private:hosts.bzl", "HOSTS", "host_executable", "host_label", "host_repo_suffix", "is_windows_host")
 load("//cc/private:hub_repo.bzl", "cc_toolchains_hub", "hub_build_file", "hub_targets_file")
 load("//cc/private:msvc.bzl", "cc_msvc", "msvc_arch", "msvc_build_file")
+load("//cc/private:msvc_compiler.bzl", "MSVC_COMPILER_ARCHIVE", "MSVC_COMPILER_HOSTS", "cc_msvc_compiler")
 
 _archive = tag_class(
     doc = "A compiler or sysroot archive. Same `name` with a different `host` declares a host variant; `host = \"\"` means any host.",
@@ -39,7 +40,10 @@ _compiler = tag_class(
     doc = "A compiler: one archive (with its host variants) and a family that sets default tools and args.",
     attrs = {
         "name": attr.string(mandatory = True),
-        "archive": attr.string(mandatory = True),
+        "archive": attr.string(
+            default = "",
+            doc = "The `cc.archive` that holds the compiler. Required, except for the `msvc` family, which downloads Microsoft's compiler itself.",
+        ),
         "family": attr.string(mandatory = True),
         "tools": attr.string_dict(default = {}),
         "env": attr.string_dict(
@@ -162,14 +166,20 @@ def _collect_compilers(modules, archives):
             name = prefix + tag.name
             if name in compilers:
                 fail("cc: compiler '{}' is declared twice".format(name))
+            fam = family(tag.family, name)
             archive = prefix + tag.archive
-            if archive not in archives:
+            if getattr(fam, "microsoft_compiler", False):
+                if tag.archive:
+                    fail("cc: compiler '{}' sets archive '{}', but the '{}' family downloads Microsoft's compiler itself".format(name, tag.archive, tag.family))
+                archive = MSVC_COMPILER_ARCHIVE
+            elif not tag.archive:
+                fail("cc: compiler '{}' names no archive; the '{}' family needs one".format(name, tag.family))
+            elif archive not in archives:
                 fail("cc: compiler '{}' references unknown archive '{}'; declared archives: {}".format(
                     name,
                     archive,
                     ", ".join(sorted(archives.keys())) or "none",
                 ))
-            fam = family(tag.family, name)
             for role in tag.tools.keys():
                 if role not in fam.tools:
                     fail("cc: compiler '{}' sets unknown tool '{}'; the '{}' family knows: {}".format(
@@ -229,7 +239,9 @@ def _collect_targets(modules, archives, compilers):
                     _declared_archives(archives),
                 ))
             fam = FAMILIES[compilers[compiler].family]
-            if family_needs_prefix(fam):
+            if getattr(fam, "msvc", False):
+                _check_msvc_target(name, compilers[compiler].family, tag)
+            if family_needs_prefix(fam) and not getattr(fam, "microsoft_compiler", False):
                 # A prefixed family names its tools after the target; the
                 # triple is the prefix when none is declared explicitly.
                 tool_prefix = tag.tool_prefix or tag.triple + "-"
@@ -239,7 +251,8 @@ def _collect_targets(modules, archives, compilers):
                     compilers[compiler].family,
                 ))
             else:
-                tool_prefix = ""
+                # Microsoft's tools are in a directory per target CPU.
+                tool_prefix = msvc_arch(tag.triple) if family_needs_prefix(fam) else ""
             if (tag.sysroot_include_dirs or tag.sysroot_lib_dirs or tag.sysroot_framework_dirs) and not tag.sysroot:
                 dirs = [
                     a
@@ -265,8 +278,6 @@ def _collect_targets(modules, archives, compilers):
                     name,
                     compilers[compiler].family,
                 ))
-            if getattr(fam, "msvc", False):
-                _check_msvc_target(name, compilers[compiler].family, tag)
             targets[name] = struct(
                 compiler = compiler,
                 compiler_family = compilers[compiler].family,
@@ -376,6 +387,19 @@ def _cc_impl(module_ctx):
                 subcommands = subcommands,
                 launcher_env = launcher_env,
                 launcher_preambles = launcher_preambles,
+            )
+
+    if [c for c in compilers.values() if c.archive == MSVC_COMPILER_ARCHIVE]:
+        # The hub sees the compiler as one more archive with a variant for each host.
+        archives[MSVC_COMPILER_ARCHIVE] = {host: None for host in MSVC_COMPILER_HOSTS}
+        archs = sorted({t.tool_prefix: True for t in targets.values() if compilers[t.compiler].archive == MSVC_COMPILER_ARCHIVE})
+        for host in MSVC_COMPILER_HOSTS:
+            tools = _archive_tool_attrs(MSVC_COMPILER_ARCHIVE, host, compilers, targets)[0]
+            cc_msvc_compiler(
+                name = "cc_archive_{}{}".format(MSVC_COMPILER_ARCHIVE, host_repo_suffix(host)),
+                archs = archs,
+                host = host,
+                tools = {path: True for paths in tools.values() for path in paths}.keys(),
             )
 
     cc_msvc(
