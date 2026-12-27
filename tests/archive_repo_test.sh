@@ -6,7 +6,8 @@
 #          usr/share/man/man1/[.1), `man/w**:v` (a `**` inside a name is a glob loading error if it
 #          reaches an exclude pattern) and `man/s*:t` — loads; include/ok.h and man/[.1 are files
 #          of the repository, the two unnameable files are not.
-#   keep:  cc.archive(keep = ["include"]) gives a repository with include/ok.h and no man/ files.
+#   keep:  cc.archive(keep = ["include"]) gives a repository with include/ok.h and no man/ files;
+#          pruning the directory link `linked -> include` leaves the kept include/ alone.
 #   keep_glob:      cc.archive(keep = ["include/**"]) fails, naming the entry and the plain prefix
 #                   (issue #46: a glob entry used to match nothing and prune the whole archive).
 #   keep_unmatched: cc.archive(keep = ["nope"]) fails: the prefix matches nothing in the archive.
@@ -26,6 +27,7 @@ echo '/* fixture */' > "$work/src/fx/include/ok.h"
 echo '.TH [' > "$work/src/fx/man/[.1"
 echo 'x' > "$work/src/fx/man/w**:v"
 echo 'x' > "$work/src/fx/man/s*:t"
+ln -s include "$work/src/fx/linked"
 (cd "$work/src" && tar -czf "$work/fx.tar.gz" fx)
 if command -v sha256sum >/dev/null 2>&1; then
   sha=$(sha256sum "$work/fx.tar.gz" | cut -d' ' -f1)
@@ -68,10 +70,10 @@ fi
 
 # shellcheck disable=SC2086
 if out=$(files cc_archive_fx_kept_any); then
-  if printf '%s\n' "$out" | grep -q -F 'include/ok.h' && ! printf '%s\n' "$out" | grep -q -F '/man/'; then
+  if printf '%s\n' "$out" | grep -q -F 'include/ok.h' && ! printf '%s\n' "$out" | grep -q -E '[:/](man|linked)/'; then
     echo "ok   keep: only include/ is kept"
   else
-    echo "FAIL keep: expected include/ok.h and no man/ files:"; printf '%s\n' "$out" | tail -5; failed="$failed keep"
+    echo "FAIL keep: expected include/ok.h and no man/ or linked/ files:"; printf '%s\n' "$out" | tail -5; failed="$failed keep"
   fi
 else
   echo "FAIL keep: the kept archive does not load:"; printf '%s\n' "$out" | grep -E 'ERROR|Error' | head -3; failed="$failed keep"

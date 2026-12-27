@@ -8,15 +8,15 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-12-27 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file + discovery
+- [wf 1] ✅ 2026-12-27 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file + discovery (73ea7b4)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/, docs/code-issues/ and docs/deferred-answers/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-- [wf 2] ⬜ `/plan-red` Red — acceptance and failing tests, committed ·
-  - [ ] Create failing acceptance tests
-  - [ ] Run acceptance tests (verify they fail)
-  - [ ] TDD Red — write failing unit/integration tests
+- [wf 2] ✅ 2026-12-27 `/plan-red` Red — acceptance and failing tests, committed · 2 of 4 unit tests and all 4 cases of tests/windows_hosts_test.sh failing — commit 2
+  - [x] Create failing acceptance tests
+  - [x] Run acceptance tests (verify they fail)
+  - [x] TDD Red — write failing unit/integration tests
 - [wf 3] ⬜ `/green` Green — implement until every red test passes ·
   - [ ] Milestone 1: Windows host keys and `.exe` tool paths
   - [ ] Milestone 2: the repository rule runs no POSIX tool, and `tests/archive_repo_test.sh` still passes
@@ -61,7 +61,7 @@ Full codebase exploration that grounded this plan: [initial-discovery.md](./2026
 ## Stack Context
 
 - **Stack:** `#windows` — Windows as a target and a host. Position **2 of 4**, node **n2**
-- **PR:** #pending
+- **PR:** #55 — https://github.com/mantasindrasius/bazel-cc-hermetic/pull/55
 - **Kind:** Feature · **Workflow:** feature preset; pass 2 is stubs plus failing tests
 - **Branch:** `pr-2-windows-hosts` · **Base:** `pr-1-windows-gnu-targets`
 - **Successor branch:** `pr-3-windows-zig`

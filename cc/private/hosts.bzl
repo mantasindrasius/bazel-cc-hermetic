@@ -35,3 +35,17 @@ def host_repo_suffix(host):
 def host_label(host):
     """Returns a readable host name for error messages: `any host` when empty."""
     return host or "any host"
+
+def host_executable(path, host):
+    """Returns the path of a tool inside the archive variant of `host`.
+
+    Args:
+        path: the archive-relative tool path of the family table or of `cc.compiler(tools = ...)`.
+        host: the archive variant's host key; empty for any host.
+
+    Returns:
+        The path of the executable file, with `.exe` in a Windows archive.
+    """
+
+    # TODO(pr-2): implement
+    return path
