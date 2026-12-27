@@ -1,6 +1,7 @@
 """The CL-dialect half of the hub: the arguments of toolchains that target the MSVC ABI.
 
-`clang-cl` and `lld-link` take `/O2`, `/Fo` and `/OUT:` where every other family takes `-O2` and `-o`,
+`cl.exe` and `link.exe`, and clang and lld in their place (`clang-cl`, `lld-link`), take `/O2`, `/Fo` and
+`/OUT:` where every other family takes `-O2` and `-o`,
 so these toolchains share no flag with the GNU-style arguments of `hub_repo.bzl`, and they switch off
 Bazel's own GNU-style defaults (`no_legacy_features`).
 
@@ -12,8 +13,9 @@ fails until the user accepts both licenses, so nothing is downloaded from Micros
 visibility(["//cc:__subpackages__"])
 
 # The environment variables that accept Microsoft's licenses. windows_support checks the first one itself.
+VISUAL_STUDIO_LICENSE = "BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA"
 _LICENSES = {
-    "BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA": "Visual Studio, for the C and C++ runtime: https://visualstudio.microsoft.com/license-terms",
+    VISUAL_STUDIO_LICENSE: "Visual Studio, for the compiler and the C and C++ runtime: https://visualstudio.microsoft.com/license-terms",
     "BAZEL_WINDOWS_SDK_EULA": "Windows SDK: https://learn.microsoft.com/legal/windows-sdk/license",
 }
 
@@ -53,13 +55,16 @@ _NAME_PATTERNS = {
 
 # Bazel reads these by name: no built-in GNU-style flags; `--force_pic` is accepted and adds nothing, as
 # Windows code is always position-independent; long archiver command lines go into a file, as the linker's
-# do, quoted the way both tools read it.
+# do, quoted the way the tools read it.
 _FEATURES = [
     "archive_param_file",
     "no_legacy_features",
     "supports_pic",
     "windows_quoting_for_param_files",
 ]
+
+# cl.exe writes no .d file: Bazel reads the headers from its output (`/showIncludes`).
+_CL_FEATURE = "parse_showincludes"
 
 # Declares the .pdb file the linker writes in a debug build.
 _DBG_FEATURE = "generate_pdb_file"
@@ -108,7 +113,7 @@ def _if_set(name, action, variable, args):
         requires_not_none = repr(_VARIABLES + variable),
     )
 
-def _output_lines(name):
+def _output_lines(name, clang):
     """Renders the compiler's output argument: an assembly listing, preprocessed source or an object."""
     listing = _VARIABLES + "output_assembly_file"
     preprocessed = _VARIABLES + "output_preprocess_file"
@@ -117,7 +122,7 @@ def _output_lines(name):
         ":%s_output_%s" % (name, kind)
         for kind in ["listing", "preprocessed", "other"]
     ], requires_not_none = repr(_VARIABLES + "output_file"))
-    lines += _rule("cc_nested_args", name + "_output_listing", args = ["/clang:-S", "/clang:-o{value}"], format = output, requires_not_none = repr(listing))
+    lines += _rule("cc_nested_args", name + "_output_listing", args = ["/clang:-S", "/clang:-o{value}"] if clang else ["/c", "/FA", "/Fa{value}"], format = output, requires_not_none = repr(listing))
     lines += _rule("cc_nested_args", name + "_output_preprocessed", args = ["/P", "/Fi{value}"], format = output, requires_not_none = repr(preprocessed))
     lines += _rule("cc_nested_args", name + "_output_other", nested = [":%s_output_object" % name], requires_none = repr(listing))
     lines += _rule("cc_nested_args", name + "_output_object", args = ["/c", "/Fo{value}"], format = output, requires_none = repr(preprocessed))
@@ -144,7 +149,27 @@ def _libraries_lines(name, action):
             lines += _rule("cc_nested_args", "%s_%s" % (name, kind), args = ["{value}"], format = {"value": libraries + ".name"}, **selected)
     return lines
 
-def msvc_toolchain_lines(name, static_crt):
+# The compiler's fixed flags. In both lists the dates are redacted, as in every family.
+_REDACTED_DATES = [
+    "/D__DATE__=\"redacted\"",
+    "/D__TIME__=\"redacted\"",
+    "/D__TIMESTAMP__=\"redacted\"",
+]
+_CLANG_FLAGS = [
+    "-no-canonical-prefixes",
+    "-ffile-compilation-dir=.",
+    "-Wno-builtin-macro-redefined",
+] + _REDACTED_DATES
+_CL_FLAGS = [
+    # /Brepro makes the dates `1` and ignores the definitions, unless the macros are not built in.
+    "/d1nodatetime",
+    # "macro name is reserved": the definitions.
+    "/wd4117",
+    # No warnings from the headers of /external:I.
+    "/external:W0",
+] + _REDACTED_DATES
+
+def msvc_toolchain_lines(name, static_crt, clang = True):
     """Renders the BUILD targets that hold an MSVC toolchain's arguments.
 
     `<name>_first` comes before a target's own flags and `<name>_last` after them.
@@ -152,27 +177,23 @@ def msvc_toolchain_lines(name, static_crt):
     Args:
         name: the prefix of the rendered targets' names.
         static_crt: True links the C runtime into the program (`/MT`), False uses its DLLs (`/MD`).
+        clang: True for clang and lld-link, False for Microsoft's cl.exe and link.exe.
 
     Returns:
         A list of BUILD file lines.
     """
+    system_include = "/imsvc{value}" if clang else "/external:I{value}"
+    link_debug = ["/DEBUG", "/PDBALTPATH:%_PDB%"] if clang else ["/DEBUG", "/INCREMENTAL:NO", "/PDBALTPATH:%_PDB%"]
     first = {
         # /X: no header of a Visual Studio installed on the machine.
         # /Brepro: no timestamps, so equal inputs give equal files.
-        "compile": _rule("cc_args", name + "_compile", actions = [_COMPILE], args = [
-            "--driver-mode=cl",
+        "compile": _rule("cc_args", name + "_compile", actions = [_COMPILE], args = (["--driver-mode=cl"] if clang else []) + [
             "/nologo",
             "/X",
             "/EHsc",
             "/Brepro",
             "/MT" if static_crt else "/MD",
-            "-no-canonical-prefixes",
-            "-ffile-compilation-dir=.",
-            "-Wno-builtin-macro-redefined",
-            "/D__DATE__=\"redacted\"",
-            "/D__TIME__=\"redacted\"",
-            "/D__TIMESTAMP__=\"redacted\"",
-        ]),
+        ] + (_CLANG_FLAGS if clang else _CL_FLAGS)),
         "mode": _rule(
             "cc_args",
             name + "_mode",
@@ -184,7 +205,7 @@ def msvc_toolchain_lines(name, static_crt):
             "cc_args",
             name + "_link_mode",
             actions = [_LINK],
-            args = "select({\":mode_opt\": [\"/OPT:REF\"], \":mode_dbg\": [\"/DEBUG\", \"/PDBALTPATH:%_PDB%\"], \"//conditions:default\": []})",
+            args = "select({\":mode_opt\": [\"/OPT:REF\"], \":mode_dbg\": " + repr(link_debug) + ", \"//conditions:default\": []})",
         ),
         "archive": _rule("cc_args", name + "_archive", actions = [_ARCHIVE], args = ["/nologo"]),
         "shared": _rule("cc_args", name + "_shared", actions = [_ACTIONS + "dynamic_library_link_actions"], args = ["/DLL"]),
@@ -195,12 +216,18 @@ def msvc_toolchain_lines(name, static_crt):
         "forced_includes": _for_each(name + "_forced_includes", _SOURCE_COMPILE, "includes", ["/FI{value}"], optional = True),
         "quote_includes": _for_each(name + "_quote_includes", _SOURCE_COMPILE, "quote_include_paths", ["/I{value}"]),
         "includes": _for_each(name + "_includes", _SOURCE_COMPILE, "include_paths", ["/I{value}"]),
-        "system_includes": _for_each(name + "_system_includes", _SOURCE_COMPILE, "system_include_paths", ["/imsvc{value}"]),
-        "dependency_file": _if_set(name + "_dependency_file", _COMPILE, "dependency_file", ["/clang:-MD", "/clang:-MF{value}"]),
+        "system_includes": _for_each(name + "_system_includes", _SOURCE_COMPILE, "system_include_paths", [system_include]),
+        "dependency_file": _if_set(name + "_dependency_file", _COMPILE, "dependency_file", ["/clang:-MD", "/clang:-MF{value}"]) if clang else _rule(
+            "cc_args",
+            name + "_dependency_file",
+            actions = [_SOURCE_COMPILE],
+            args = ["/showIncludes"],
+            env = {"VSLANG": "1033"},  # English, which Bazel expects
+        ),
         "user_compile_flags": _for_each(name + "_user_compile_flags", _COMPILE, "user_compile_flags", ["{value}"], optional = True),
-        "output": _output_lines(name),
-        # `--` keeps a path that starts with a slash from being read as an option.
-        "source": _if_set(name + "_source", _COMPILE, "source_file", ["--", "{value}"]),
+        "output": _output_lines(name, clang),
+        # clang: `--` keeps a path that starts with a slash from being read as an option.
+        "source": _if_set(name + "_source", _COMPILE, "source_file", ["--", "{value}"] if clang else ["{value}"]),
         "archive_output": _if_set(name + "_archive_output", _ARCHIVE, "output_execpath", ["/OUT:{value}"]),
         "archive_members": _libraries_lines(name + "_archive_members", _ARCHIVE),
         "archive_params": _if_set(name + "_archive_params", _ARCHIVE, "linker_param_file", ["@{value}"]),
@@ -235,9 +262,20 @@ def _microsoft_files_lines():
             data = [directory],
             format = {"directory": directory},
         )
+        lines += _rule(
+            "cc_args",
+            "cl_headers_%d" % i,
+            actions = [_COMPILE],
+            allowlist_include_directories = [directory],
+            args = ["/external:I{directory}"],
+            data = [directory],
+            format = {"directory": directory},
+        )
     lines += _rule("cc_args_list", "headers", args = [":compatibility_version"] + [":headers_%d" % i for i in range(len(_INCLUDES))])
+    lines += _rule("cc_args_list", "cl_headers", args = [":cl_headers_%d" % i for i in range(len(_INCLUDES))])
 
     # LIB repeats the first directory: without it lld-link also looks for an installed Visual Studio.
+    # /MACHINE: a program whose objects are all in libraries does not say which CPU it is for.
     for arch in _ARCHS.values():
         directories = {
             "crt": "@msvc_runtime//:msvc_lib_" + arch,
@@ -248,7 +286,7 @@ def _microsoft_files_lines():
             "cc_args",
             "libraries_" + arch,
             actions = [_LINK],
-            args = ["/LIBPATH:{%s}" % name for name in directories],
+            args = ["/MACHINE:" + arch.upper()] + ["/LIBPATH:{%s}" % name for name in directories],
             data = directories.values(),
             env = {"LIB": "{crt}"},
             format = directories,
@@ -272,7 +310,7 @@ def msvc_build_file():
     ]
     for mode in ["dbg", "opt"]:
         lines += _rule("config_setting", "mode_" + mode, values = {"compilation_mode": mode})
-    for feature in _FEATURES + [_DBG_FEATURE]:
+    for feature in _FEATURES + [_CL_FEATURE, _DBG_FEATURE]:
         lines += _rule("cc_feature", feature, feature_name = repr(feature))
     for category in sorted(_NAME_PATTERNS):
         lines += _rule(
@@ -285,43 +323,57 @@ def msvc_build_file():
     lines += _microsoft_files_lines()
     lines += msvc_toolchain_lines("static_crt", static_crt = True)
     lines += msvc_toolchain_lines("dynamic_crt", static_crt = False)
+    lines += msvc_toolchain_lines("cl_static_crt", static_crt = True, clang = False)
+    lines += msvc_toolchain_lines("cl_dynamic_crt", static_crt = False, clang = False)
     return "\n".join(lines)
 
-def msvc_toolchain_attrs(triple, static_crt, target_args):
+def msvc_toolchain_attrs(triple, static_crt, target_args, clang = True):
     """Returns the attributes of a `cc_toolchain` for the MSVC ABI that differ from the other families'.
 
     Args:
         triple: the target's triple.
         static_crt: as in `msvc_toolchain_lines`.
         target_args: the labels of the target's own arguments.
+        clang: as in `msvc_toolchain_lines`.
 
     Returns:
         A struct of `args`, `name_patterns` and `features` (label lists) and `dbg_features`, the features
         only a debug build enables.
     """
-    crt = "@cc_msvc//:%s_crt" % ("static" if static_crt else "dynamic")
+    prefix = "@cc_msvc//:" if clang else "@cc_msvc//:cl_"
+    crt = prefix + ("static_crt" if static_crt else "dynamic_crt")
     return struct(
         args = [
             crt + "_first",
-            "@cc_msvc//:headers",
+            prefix + "headers",
             "@cc_msvc//:libraries_" + msvc_arch(triple),
         ] + target_args + [
             crt + "_last",
+        ] + (
             # llvm-strip takes GNU-style flags for every target.
-            "@rules_cc//cc/toolchains/args/strip_flags",
-        ],
+            ["@rules_cc//cc/toolchains/args/strip_flags"] if clang else []
+        ),
         name_patterns = ["@cc_msvc//:%s_name" % category for category in sorted(_NAME_PATTERNS)],
-        features = ["@cc_msvc//:" + feature for feature in _FEATURES],
+        features = ["@cc_msvc//:" + feature for feature in _FEATURES + ([] if clang else [_CL_FEATURE])],
         dbg_features = ["@cc_msvc//:" + _DBG_FEATURE],
     )
 
-def _cc_msvc_impl(rctx):
-    missing = [name for name in _LICENSES if rctx.getenv(name, "") not in _ACCEPTED]
+def require_licenses(rctx, names):
+    """Fails unless the user accepted Microsoft's licenses.
+
+    Args:
+        rctx: the context of the repository rule that needs them.
+        names: the variables that accept them.
+    """
+    missing = [name for name in names if rctx.getenv(name, "") not in _ACCEPTED]
     if missing:
         fail("cc: building for the MSVC ABI downloads files from Microsoft. If you accept these licenses, set the variable of each to 1, for example with --repo_env=%s=1:\n%s" % (
             missing[0],
             "\n".join(["  Error: %s is not set (%s)" % (name, _LICENSES[name]) for name in missing]),
         ))
+
+def _cc_msvc_impl(rctx):
+    require_licenses(rctx, _LICENSES.keys())
     rctx.file("BUILD.bazel", rctx.attr.build_file_content)
 
 cc_msvc = repository_rule(

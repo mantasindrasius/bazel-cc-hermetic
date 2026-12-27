@@ -553,7 +553,7 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner
         args.append(":linkopts_%s" % tname)
     msvc = None
     if getattr(fam, "msvc", False):
-        msvc = msvc_toolchain_attrs(t.triple, t.static_cxx_runtime, args)
+        msvc = msvc_toolchain_attrs(t.triple, t.static_cxx_runtime, args, clang = not getattr(fam, "microsoft_compiler", False))
         args = msvc.args
 
     lines = []
