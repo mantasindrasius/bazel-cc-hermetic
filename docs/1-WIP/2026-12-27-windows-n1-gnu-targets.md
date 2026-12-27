@@ -17,12 +17,12 @@
   - [x] Create failing acceptance tests
   - [x] Run acceptance tests (verify they fail)
   - [x] TDD Red — write failing unit/integration tests
-- [wf 3] ⬜ `/green` Green — implement until every red test passes ·
-  - [ ] Milestone 1: Windows targets get `.exe` and `.dll` names
-  - [ ] Milestone 2: `examples/windows_gnu` builds for x86_64 and arm64 on Linux
+- [wf 3] ⏳ 2026-12-27 `/green` Green — implement until every red test passes ·
+  - [x] Milestone 1: Windows targets get `.exe` and `.dll` names
+  - [x] Milestone 2: `examples/windows_gnu` builds for x86_64 and arm64 on Linux
   - [ ] Milestone 3: the cross-built programs run on both Windows runners
-  - [ ] Acceptance: A `cc_binary` for a Windows target is named `<name>.exe`, and a shared library `<name>.dll`
-  - [ ] Acceptance: The example's programs have PE machine types x86_64 (0x8664) and arm64 (0xaa64)
+  - [x] Acceptance: A `cc_binary` for a Windows target is named `<name>.exe`, and a shared library `<name>.dll`
+  - [x] Acceptance: The example's programs have PE machine types x86_64 (0x8664) and arm64 (0xaa64)
   - [ ] Acceptance: Programs cross-built on Linux and on macOS run on `windows-latest` and `windows-11-arm`
   - [ ] Acceptance: Every existing example still passes
 - [wf 4] ⬜ `/pr-wrap` Wrap — validate, clean up, verification, docs, then open the PR ready ·
@@ -38,6 +38,9 @@ Full codebase exploration that grounded this plan: [initial-discovery.md](./2026
 ## Affected Files and Docs
 
 - `cc/private/artifacts.bzl` (new) — `artifact_name_patterns(target_compatible_with)`: the pattern names for a target, empty for non-Windows targets.
+- `cc/private/mingw.bzl` (new) — `mingw_arch(triple)` and the names of a MinGW-w64 archive's per-architecture directories.
+- `cc/private/archive_repo.bzl` — One filegroup per MinGW-w64 architecture.
+- `cc/defs.bzl` — `platform_binary`, `cc_target_binary` and `cc_target_test` keep the `.exe` extension of the file they wrap.
 - `cc/private/hub_repo.bzl` — Declares the `cc_artifact_name_pattern` targets and attaches them.
 - `examples/windows_gnu/` (new) — llvm-mingw 20261215 for Linux x86_64/aarch64 and macOS hosts; `hello` and `selftest` for both architectures.
 - `tests/checks/pe_machine.sh` (new) — Checks the PE machine type of a produced file.
@@ -104,7 +107,14 @@ Safe alone: only targets with `@platforms//os:windows` change, and no existing e
 #### `cc/private/artifacts.bzl` (new)
 - `artifact_name_patterns(target_compatible_with)`: the pattern names for a target, empty for non-Windows targets.
 
+#### `cc/private/mingw.bzl` (new), `cc/private/archive_repo.bzl`
+- Each archive repository has a filegroup per MinGW-w64 architecture (`<arch>-w64-mingw32/{include,lib}`), empty where the archive has none.
+
+#### `cc/defs.bzl`
+- The executable of `platform_binary`, `cc_target_binary` and `cc_target_test` is `<name>.exe` when the wrapped file is an `.exe`.
+
 #### `cc/private/hub_repo.bzl`
+- Adds a MinGW-w64 target's own filegroup to its compile and link actions.
 - Declares the `cc_artifact_name_pattern` targets and attaches them.
 
 #### `examples/windows_gnu/` (new)
@@ -135,7 +145,8 @@ a draft after a `#forcebuild` comment.
 
 - **llvm-mingw as the example's compiler.** It publishes Linux, macOS and Windows hosts for x86_64 and arm64, and carries its own MinGW headers and runtimes, so n2 and n4 can reuse it. Checked by hand on Linux x86_64: its clang links a C++ program into a PE file.
 - **CI jobs extend `cross-host.yml`** instead of adding a workflow: `#forcebuild` dispatches workflows by name, and GitHub only dispatches a workflow file that already exists on `main`.
-- **Archive files outside `bin/`, `lib/`, `include/`, `libexec/`** are not tool inputs today, and llvm-mingw keeps its target runtimes in `<arch>-w64-mingw32/`. Green must make them inputs without changing other archives' behaviour.
+- **MinGW files are inputs per target, not per archive.** llvm-mingw keeps headers and runtimes in `<arch>-w64-mingw32/` and repeats the headers for every architecture. As inputs of the whole compiler they came to 22,524 files per compile and the example's critical path was 40 s; with only the target's own directory it is 2.5 s. Archives without such directories are unchanged.
+- **`tests/exe_names.sh` was corrected during implementation**: `$(rootpath)` of an executable target names the wrapper, not the linked program. The test still checks both names.
 
 ## Testing Plan
 
