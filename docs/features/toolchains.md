@@ -226,6 +226,10 @@ and produces registered toolchains for any number of target platforms.
 - An MSVC example: [`examples/windows_msvc`](../../examples/windows_msvc) —
   the same hosts and CPUs with Microsoft's C runtime and Windows SDK (see
   [MSVC targets](#msvc-targets) below).
+- An example with Microsoft's own compiler:
+  [`examples/windows_msvc_cl`](../../examples/windows_msvc_cl) — the same CPUs
+  from Windows hosts (see [Microsoft's own compiler](#microsofts-own-compiler)
+  below).
 - A multi-toolchain example:
   [`examples/multi_toolchain`](../../examples/multi_toolchain) — one
   workspace registers zig (host and linux aarch64), Chromium clang (linux
@@ -375,6 +379,38 @@ Other targets need neither, and download nothing from Microsoft.
   `freestanding`, which fail with a message naming the target, and import
   libraries for the DLLs you build.
 - An installed Visual Studio is never used.
+
+#### Microsoft's own compiler
+
+Some code compiles only with `cl.exe`. The `msvc` family builds with it, and
+with Microsoft's `link.exe` and `lib.exe`:
+
+```python
+cc.compiler(name = "msvc", family = "msvc")
+cc.target(
+    name = "cl_x86_64",
+    compiler = "msvc",
+    target_compatible_with = ["@platforms//cpu:x86_64", "@platforms//os:windows"],
+    triple = "x86_64-pc-windows-msvc",  # or aarch64-pc-windows-msvc
+)
+```
+
+There is no `cc.archive`: the module downloads the compiler from Microsoft, in
+the same version as the runtime. The Visual Studio license covers it, so it
+needs the same two variables as above.
+
+- **Hosts:** Windows x86_64 and arm64, each with a compiler built for it, and
+  each builds for both CPUs. The compiler is a Windows program, so on Linux and
+  macOS a build finds no toolchain; `clang-cl` builds for the MSVC ABI there.
+- **Flags, C runtime, debug information** and what is not supported are as
+  listed above, without clang's `-W` flags.
+- **Reproducible output:** programs and DLLs of a default or `-c opt` build hold
+  no dates and no paths of the build machine. Object files name their own absolute path, so an action that
+  uses them is not shared between machines that build in different directories.
+- **Telemetry:** the download includes `vctip.exe`, which the compiler starts to
+  send usage data to Microsoft. The module deletes it.
+- Building `<name>.stripped` fails: Microsoft has no strip tool, and debug
+  information is in the `.pdb` file already.
 
 ### Windows hosts
 
@@ -706,7 +742,7 @@ indifferent to stripping.
   is per host by exec constraints; only the archive variant for the current
   host is fetched (lazy download), and every example declares its compiler
   archives per host with a pinned `sha256` each.
-- **Examples on a Windows host:** `windows_gnu`, `windows_msvc`, `zig` and `wasi` run on Windows
+- **Examples on a Windows host:** `windows_gnu`, `windows_msvc`, `windows_msvc_cl`, `zig` and `wasi` run on Windows
   x86_64 and arm64, and `stm32_cube` on x86_64 (xPack publishes no arm64
   build of its gcc). The other examples declare no Windows archives. The
   STM32 example checks its firmware there but does not run it: its QEMU and
@@ -768,7 +804,7 @@ The full API reference with examples lives in [`README.md`](../../README.md)
   File names with glob characters, and pruning an archive).
 - `cc.compiler(name, archive, family, tools, env)` — a compiler over an
   archive; `family` sets the default tools and flags (`zig`, `clang`,
-  `clang-cl`, `gcc`). A `tools` override for a prefixed family (`gcc`) may carry a
+  `clang-cl`, `gcc`, `msvc`). `msvc` takes no `archive`. A `tools` override for a prefixed family (`gcc`) may carry a
   `{prefix}` placeholder, formatted with the target's `tool_prefix`.
 - `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts,
   cxxopts, linkopts, include_dirs, lib_dirs, sysroot_include_dirs,
@@ -918,7 +954,17 @@ register_toolchains("@cc_toolchains//:all")
 - ✅ **Completed**: without the license variables an MSVC build fails with a
   message naming both, before anything is downloaded from Microsoft
   (`tests/msvc_license_test.sh`).
-- ✅ **Completed**: `windows_gnu`, `windows_msvc`, `zig` and `wasi` pass on `windows-latest` and
+- ✅ **Completed**: `examples/windows_msvc_cl/` builds with `cl.exe` for x86_64
+  and arm64 on `windows-latest` and `windows-11-arm`, and the programs for the
+  runner's CPU run there, with the runner's own Visual Studio and Windows SDK
+  moved away. The sources reject any other compiler (`.github/workflows/ci.yml`).
+- ✅ **Completed**: editing a header rebuilds the programs that include it, and
+  editing one they do not include compiles nothing
+  (`tests/header_change_test.sh`, on both Windows runners).
+- ✅ **Completed**: Microsoft's compiler is not downloaded without the license
+  variable, and on Linux and macOS its targets have no toolchain
+  (`tests/msvc_compiler_test.sh`).
+- ✅ **Completed**: `windows_gnu`, `windows_msvc`, `windows_msvc_cl`, `zig` and `wasi` pass on `windows-latest` and
   `windows-11-arm`, and `stm32_cube` on `windows-latest`
   (`.github/workflows/ci.yml`).
 - ✅ **Completed**: the STM32 example `examples/stm32_cube/` builds and all
@@ -1005,7 +1051,8 @@ register_toolchains("@cc_toolchains//:all")
   gcc for Windows x86_64.
 - Bazel 9, `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
 - `windows_support` 0.5.0, which downloads Microsoft's Visual C++ runtime and
-  Windows SDK, only for a build of a `clang-cl` target.
+  Windows SDK, only for a build of a `clang-cl` or `msvc` target.
+- Microsoft's compiler 14.50.35717 for the `msvc` family.
 
 ## Related Documentation
 
