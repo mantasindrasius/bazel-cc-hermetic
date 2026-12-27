@@ -8,15 +8,15 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-12-27 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file + discovery
+- [wf 1] ✅ 2026-12-27 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file + discovery (2e36fa7)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/, docs/code-issues/ and docs/deferred-answers/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-- [wf 2] ⬜ `/plan-red` Red — acceptance and failing tests, committed ·
-  - [ ] Create failing acceptance tests
-  - [ ] Run acceptance tests (verify they fail)
-  - [ ] TDD Red — write failing unit/integration tests
+- [wf 2] ✅ 2026-12-27 `/plan-red` Red — acceptance and failing tests, committed · 3 of 3 unit tests, examples/windows_msvc (no clang-cl family) and tests/msvc_license_test.sh failing — commit 2
+  - [x] Create failing acceptance tests
+  - [x] Run acceptance tests (verify they fail)
+  - [x] TDD Red — write failing unit/integration tests
 - [wf 3] ⬜ `/green` Green — implement until every red test passes ·
   - [ ] Milestone 1: C programs cross-build from Linux for both architectures
   - [ ] Milestone 2: C++ with Microsoft's STL, static and dynamic CRT, `dbg` and `opt`
@@ -62,7 +62,7 @@ Much Windows software and most prebuilt libraries use the MSVC ABI, which MinGW 
 ## Stack Context
 
 - **Stack:** `#windows` — Windows as a target and a host. Position **4 of 4**, node **n4**
-- **PR:** #pending
+- **PR:** #58 — https://github.com/mantasindrasius/bazel-cc-hermetic/pull/58
 - **Kind:** Feature · **Workflow:** feature preset; pass 2 is stubs plus failing tests
 - **Branch:** `pr-4-windows-msvc` · **Base:** `pr-3-windows-zig`
 - **Successor branch:** none — top of stack
@@ -151,6 +151,8 @@ a draft after a `#forcebuild` comment.
 - **The developer accepted both Microsoft licenses for this repo's CI** (2026-12-27). The opt-ins are set only in the MSVC CI steps, never in a committed `.bazelrc`, so every user still opts in themselves.
 - **llvm-mingw's clang with `--driver-mode=cl`.** It has no `clang-cl` binary, but it ships `lld-link` and `llvm-lib` and covers every host this stack supports. Checked by hand on Linux x86_64: it compiles, archives and links minimal C programs for both MSVC triples without the SDK.
 - **C++ standard library: Microsoft's STL first.** libc++ built from source belongs to the later runtimes stack.
+- **`static_cxx_runtime` selects the C runtime**: True (the default) links it statically (`/MT`), False uses its DLLs (`/MD`). No new attribute.
+- **The example needs the license opt-ins**, so it is not in the macOS example check; `cross-host.yml` and the Linux job set them. On a developer machine it only runs after that developer opts in.
 - **Complexity 5** because rules_cc 0.2.28 has no ready CL-dialect argument set that was found; the size of `msvc.bzl` is the main uncertainty.
 
 ## Testing Plan

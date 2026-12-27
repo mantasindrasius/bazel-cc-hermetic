@@ -1,9 +1,12 @@
 load(":artifacts_test.bzl", "artifacts_test_suite")
 load(":hosts_test.bzl", "hosts_test_suite")
 load(":mingw_test.bzl", "mingw_test_suite")
+load(":msvc_test.bzl", "msvc_test_suite")
 
 artifacts_test_suite(name = "artifacts_test")
 
 hosts_test_suite(name = "hosts_test")
 
 mingw_test_suite(name = "mingw_test")
+
+msvc_test_suite(name = "msvc_test")
