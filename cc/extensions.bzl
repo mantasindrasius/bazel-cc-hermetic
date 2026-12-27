@@ -15,7 +15,7 @@ it. The root module may drop a non-root module's tags with
 
 load("//cc/private:archive_repo.bzl", "cc_archive")
 load("//cc/private:families.bzl", "FAMILIES", "family", "family_needs_prefix")
-load("//cc/private:hosts.bzl", "HOSTS", "host_label", "host_repo_suffix")
+load("//cc/private:hosts.bzl", "HOSTS", "host_executable", "host_label", "host_repo_suffix", "is_windows_host")
 load("//cc/private:hub_repo.bzl", "cc_toolchains_hub", "hub_build_file", "hub_targets_file")
 
 _archive = tag_class(
@@ -269,8 +269,25 @@ def _collect_targets(modules, archives, compilers):
             )
     return targets
 
-def _archive_tool_attrs(archive_name, compilers, targets):
-    """Computes the tool and launcher attributes one archive repo needs.
+def _check_compiler_hosts(archives, compilers):
+    """Rejects a compiler whose family cannot run on a host its archive is declared for."""
+    for cname in sorted(compilers.keys()):
+        c = compilers[cname]
+        if not FAMILIES[c.family].subcommands:
+            continue
+
+        # The family runs its tools through generated `sh` launchers, which Windows cannot start.
+        for host in sorted(archives[c.archive].keys()):
+            if is_windows_host(host):
+                fail("cc: compiler '{}': the '{}' family does not support the host '{}' of archive '{}'".format(
+                    cname,
+                    c.family,
+                    host,
+                    c.archive,
+                ))
+
+def _archive_tool_attrs(archive_name, host, compilers, targets):
+    """Computes the tool and launcher attributes the archive repo of one host needs.
 
     Returns (tools, launchers, subcommands, launcher_env, launcher_preambles):
     the tool binaries to export (`tools`: role -> the paths, one per distinct
@@ -300,13 +317,13 @@ def _archive_tool_attrs(archive_name, compilers, targets):
             for role in sorted(fam.tools):
                 paths = tools.setdefault(role, [])
                 for prefix in prefixes:
-                    path = c.tools.get(role, fam.tools[role]).format(prefix = prefix)
+                    path = host_executable(c.tools.get(role, fam.tools[role]).format(prefix = prefix), host)
                     if path not in paths:
                         paths.append(path)
         else:
             for role in sorted(fam.tools):
                 paths = tools.setdefault(role, [])
-                path = c.tools.get(role, fam.tools[role])
+                path = host_executable(c.tools.get(role, fam.tools[role]), host)
                 if path not in paths:
                     paths.append(path)
                 subcommand = fam.subcommands.get(role, "")
@@ -328,10 +345,11 @@ def _cc_impl(module_ctx):
     archives = _collect_archives(modules)
     compilers = _collect_compilers(modules, archives)
     targets = _collect_targets(modules, archives, compilers)
+    _check_compiler_hosts(archives, compilers)
 
     for aname in sorted(archives.keys()):
-        tools, launchers, subcommands, launcher_env, launcher_preambles = _archive_tool_attrs(aname, compilers, targets)
         for host in sorted(archives[aname].keys()):
+            tools, launchers, subcommands, launcher_env, launcher_preambles = _archive_tool_attrs(aname, host, compilers, targets)
             tag = archives[aname][host]
             cc_archive(
                 name = "cc_archive_{}{}".format(aname, host_repo_suffix(host)),

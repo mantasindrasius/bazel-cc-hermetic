@@ -21,7 +21,6 @@ cc.archive(
     strip_prefix = "xpack-arm-none-eabi-gcc-15.2.1-1.1",
     urls = ["https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/v15.2.1-1.1/xpack-arm-none-eabi-gcc-15.2.1-1.1-linux-x64.tar.gz"],
 )
-
 cc.archive(
     name = "arm_gcc",
     host = "macos-aarch64",
@@ -29,7 +28,6 @@ cc.archive(
     strip_prefix = "xpack-arm-none-eabi-gcc-15.2.1-1.1",
     urls = ["https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/v15.2.1-1.1/xpack-arm-none-eabi-gcc-15.2.1-1.1-darwin-arm64.tar.gz"],
 )
-
 cc.archive(
     name = "arm_gcc",
     host = "macos-x86_64",
@@ -38,13 +36,21 @@ cc.archive(
     urls = ["https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/v15.2.1-1.1/xpack-arm-none-eabi-gcc-15.2.1-1.1-darwin-x64.tar.gz"],
 )
 
+# xPack publishes no arm64 Windows build.
+cc.archive(
+    name = "arm_gcc",
+    host = "windows-x86_64",
+    sha256 = "bae6a3d1667697ce750c3b13d6d26d80973ecedc2cc87bf04869e83447fd93ea",
+    strip_prefix = "xpack-arm-none-eabi-gcc-15.2.1-1.1",
+    urls = ["https://github.com/xpack-dev-tools/arm-none-eabi-gcc-xpack/releases/download/v15.2.1-1.1/xpack-arm-none-eabi-gcc-15.2.1-1.1-win32-x64.zip"],
+)
 cc.compiler(
     name = "arm_gcc",
     archive = "arm_gcc",
-    family = "gcc",
     # docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md: a relocated gcc 15
     # may resolve its prefix absolutely; a relative GCC_EXEC_PREFIX keeps every path in the sandbox.
     env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"},
+    family = "gcc",
 )
 
 CORTEX_M4F = [
@@ -77,7 +83,6 @@ cc.target(
     tool_prefix = "arm-none-eabi-",
     triple = "arm-none-eabi",
 )
-
 use_repo(cc, "cc_toolchains")
 
 register_toolchains("@cc_toolchains//:all")

@@ -56,7 +56,7 @@ All targets are emitted in sorted order so the generated file is stable.
 
 load("//cc/private:artifacts.bzl", "artifact_name_patterns")
 load("//cc/private:families.bzl", "FAMILIES", "family_needs_prefix")
-load("//cc/private:hosts.bzl", "HOSTS", "HOST_EXEC_COMPATIBLE_WITH", "host_repo_suffix")
+load("//cc/private:hosts.bzl", "HOSTS", "HOST_EXEC_COMPATIBLE_WITH", "host_executable", "host_repo_suffix")
 load("//cc/private:mingw.bzl", "mingw_arch", "mingw_files_target")
 
 visibility(["//cc:__subpackages__"])
@@ -93,7 +93,7 @@ def _labels(labels):
     """Renders a list of label strings as a Starlark list literal."""
     return "[" + ", ".join(["\"%s\"" % l for l in labels]) + "]"
 
-def _tool_lines(cname, tname, hostsuffix, repo, fam, tools, env, prefix):
+def _tool_lines(cname, tname, host, repo, fam, tools, env, prefix):
     """Renders one `cc_tool` per tool role of a compiler on one host.
 
     A family whose tool paths carry a `{prefix}` placeholder (the gcc
@@ -105,9 +105,10 @@ def _tool_lines(cname, tname, hostsuffix, repo, fam, tools, env, prefix):
     without the placeholder.
     """
     owner = tname or cname
+    hostsuffix = host_repo_suffix(host)
     lines = []
     for role in sorted(fam.tools):
-        binary = tools.get(role, fam.tools[role]).format(prefix = prefix)
+        binary = host_executable(tools.get(role, fam.tools[role]).format(prefix = prefix), host)
         if fam.subcommands.get(role, ""):
             # The family runs a subcommand: the tool is the launcher the
             # archive repo wrote for it. Launchers are named after the
@@ -848,7 +849,7 @@ def hub_build_file(archives, compilers, targets):
             lines.extend(_family_args_lines(cname, hostsuffix, fam))
             if family_needs_prefix(fam):
                 continue
-            lines.extend(_tool_lines(cname, "", hostsuffix, repo, fam, c.tools, static_env, ""))
+            lines.extend(_tool_lines(cname, "", host, repo, fam, c.tools, static_env, ""))
             lines.extend(_tool_map_lines(cname, hostsuffix, fam))
 
     # Per (target, host): the tools of a prefixed family — the target's
@@ -863,7 +864,7 @@ def hub_build_file(archives, compilers, targets):
             hostsuffix = host_repo_suffix(host)
             repo = "cc_archive_%s%s" % (c.archive, hostsuffix)
             static_env, _ = _split_compiler_env(c.env)
-            lines.extend(_tool_lines(t.compiler, tname, hostsuffix, repo, fam, c.tools, static_env, t.tool_prefix))
+            lines.extend(_tool_lines(t.compiler, tname, host, repo, fam, c.tools, static_env, t.tool_prefix))
             lines.extend(_tool_map_lines(tname, hostsuffix, fam))
 
     # Per target: the args that are pure strings, independent of the host.

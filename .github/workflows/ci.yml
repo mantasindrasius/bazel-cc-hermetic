@@ -57,6 +57,9 @@ jobs:
       - name: sysroot_framework_dirs tests
         run: tests/sysroot_framework_dirs_test.sh
 
+      - name: Windows archive variants
+        run: tests/windows_hosts_test.sh
+
   root:
     name: root (build + test)
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
@@ -139,3 +142,66 @@ jobs:
 
       - name: Example tests
         run: tests/run_examples.sh ${{ matrix.example }}
+
+  # The examples whose compiler archives have a Windows variant, on Windows hosts, one after another.
+  # Git Bash runs the test scripts; the toolchains themselves need no shell.
+  windows-examples:
+    name: examples (${{ matrix.runner }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            arch: amd64
+            sha256: 19ec714cfaae7bffbf9379c4f19cf7f7b22fce7f2573950f6815cb0da977e398
+            examples: windows_gnu wasi stm32_cube
+          - runner: windows-11-arm
+            arch: arm64
+            sha256: 4fb1de3f6e66c88a33d7eb119350d32c229f058f6e50580891670781359d0e93
+            examples: windows_gnu wasi
+    defaults:
+      run:
+        shell: bash
+    env:
+      BAZEL_SH: C:\Program Files\Git\bin\bash.exe
+      # A short output root keeps the archives' long paths under Windows' limit.
+      BAZEL_STARTUP_OPTS: --output_user_root=C:/b --windows_enable_symlinks
+    steps:
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Bazelisk
+        env:
+          ARCH: ${{ matrix.arch }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          mkdir -p "$HOME/bin"
+          curl -fsSL -o "$HOME/bin/bazel.exe" \
+            "https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-windows-$ARCH.exe"
+          echo "$SHA256  $HOME/bin/bazel.exe" | sha256sum -c -
+          cygpath -w "$HOME/bin" >> "$GITHUB_PATH"
+          echo "common --enable_runfiles" >> "$HOME/.bazelrc"
+
+      - name: Run the examples
+        env:
+          EXAMPLES: ${{ matrix.examples }}
+        run: |
+          failed=""
+          for name in $EXAMPLES; do
+            echo "::group::$name"
+            if tests/run_examples.sh "$name"; then
+              echo "$name: passed"
+            else
+              echo "::error title=example ($name)::$name failed"
+              failed="$failed $name"
+            fi
+            echo "::endgroup::"
+          done
+          [ -z "$failed" ] || { echo "failed:$failed" >&2; exit 1; }

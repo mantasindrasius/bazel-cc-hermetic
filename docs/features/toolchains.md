@@ -221,8 +221,8 @@ and produces registered toolchains for any number of target platforms.
   [Cross-host builds](#cross-host-builds) below).
 - A Windows example: [`examples/windows_gnu`](../../examples/windows_gnu) —
   llvm-mingw's clang builds C and C++ programs and a DLL for Windows x86_64
-  and arm64 from Linux and macOS hosts, and CI executes the programs on
-  Windows (see [Windows targets](#windows-targets) below).
+  and arm64 from Linux, macOS and Windows hosts, and CI executes the programs
+  on Windows (see [Windows targets](#windows-targets) below).
 - A multi-toolchain example:
   [`examples/multi_toolchain`](../../examples/multi_toolchain) — one
   workspace registers zig (host and linux aarch64), Chromium clang (linux
@@ -330,6 +330,24 @@ The triple is `<arch>-w64-windows-gnu` (or `<arch>-w64-mingw32`) with the
 architecture `aarch64`, `armv7`, `i686` or `x86_64`. An action gets the
 headers and runtimes of its own architecture only. The example builds and
 runs x86_64 and arm64; the other two are not tested.
+
+### Windows hosts
+
+`cc.archive(host = "windows-x86_64")` and `"windows-aarch64"` declare the
+archive a Windows machine uses, and its toolchains run on that machine only.
+Fetching an archive runs no program, so it needs no POSIX tools.
+
+The tools of a Windows archive are `.exe` files. A family's tool path and a
+`tools` override name the tool without the extension (`bin/clang` is
+`bin/clang.exe` there), so one `cc.compiler` serves every host. A path that
+already ends in `.exe`, `.bat` or `.cmd` is kept.
+
+The `clang` and `gcc` families run on Windows. The `zig` family does not yet:
+a `zig` compiler whose archive has a Windows variant fails with `the 'zig'
+family does not support the host 'windows-x86_64'`.
+
+Compiler archives hold long paths. This repository's CI starts Bazel with
+`--output_user_root=C:/b` to stay under the Windows path limit.
 
 ### Selecting a toolchain by name
 
@@ -637,11 +655,16 @@ indifferent to stripping.
 
 ### Supported hosts
 
-- **Hosts:** linux x86_64, macOS arm64 and macOS x86_64. Toolchain selection
+- **Hosts:** linux x86_64, macOS arm64, macOS x86_64, Windows x86_64 and
+  Windows arm64. Toolchain selection
   is per host by exec constraints; only the archive variant for the current
   host is fetched (lazy download), and every example declares its compiler
-  archives per host with a pinned `sha256` each. Windows is a target, not a
-  host.
+  archives per host with a pinned `sha256` each.
+- **Examples on a Windows host:** `windows_gnu` and `wasi` run on Windows
+  x86_64 and arm64, and `stm32_cube` on x86_64 (xPack publishes no arm64
+  build of its gcc). The other examples declare no Windows archives. The
+  STM32 example checks its firmware there but does not run it: its QEMU and
+  Renode tests are skipped as incompatible.
 - **macOS targets are not supported.** Building *for* macOS (a Mach-O
   binary) needs the Apple SDK, which is not hermetic — a deliberate design
   decision
@@ -692,7 +715,8 @@ The full API reference with examples lives in [`README.md`](../../README.md)
 
 - `cc.archive(name, host, urls, sha256, strip_prefix, type, keep)` — one archive
   download per `(name, host)`; `host` ∈ `linux-x86_64`, `linux-aarch64`,
-  `macos-x86_64`, `macos-aarch64`, or `""` (any host). `keep` prunes the
+  `macos-x86_64`, `macos-aarch64`, `windows-x86_64`, `windows-aarch64`, or
+  `""` (any host). `keep` prunes the
   extracted archive to the listed archive-relative path prefixes, and
   fails the fetch when an entry is a glob or matches nothing (§
   File names with glob characters, and pruning an archive).
@@ -833,6 +857,13 @@ register_toolchains("@cc_toolchains//:all")
   named `.exe`, and a `cc_shared_library` is named `.dll`. The programs built
   on Linux and on macOS run on `windows-latest` and `windows-11-arm`
   (`.github/workflows/cross-host.yml`).
+- ✅ **Completed**: an archive declared for a Windows host registers a
+  toolchain that runs on that host only, its tools are the archive's `.exe`
+  files, and it is fetched and pruned with no `find`, `rm` or `chmod`
+  available (`tests/windows_hosts_test.sh`).
+- ✅ **Completed**: `windows_gnu` and `wasi` pass on `windows-latest` and
+  `windows-11-arm`, and `stm32_cube` on `windows-latest`
+  (`.github/workflows/ci.yml`).
 - ✅ **Completed**: the STM32 example `examples/stm32_cube/` builds and all
   its tests pass (`tests/run_examples.sh stm32_cube`): an F411 ELF
   (`e_machine` 40) with its vector table at `0x08000000`, the initial SP in
@@ -911,7 +942,10 @@ register_toolchains("@cc_toolchains//:all")
   driver) and CMSIS 6.3.0, and as its test tool the Renode 1.17.0
   portable build for linux x86_64 and linux aarch64.
 - The Windows example pins llvm-mingw 20261215 (UCRT) for linux x86_64, linux
-  aarch64 and macOS (one universal archive for both architectures).
+  aarch64, macOS (one universal archive for both architectures), Windows
+  x86_64 and Windows arm64. The WASI example pins wasi-sdk 34 and wasmtime
+  v51.0.0 for both Windows architectures too, and the STM32 example the xPack
+  gcc for Windows x86_64.
 - Bazel 9, `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
 
 ## Related Documentation

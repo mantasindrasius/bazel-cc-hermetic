@@ -116,6 +116,7 @@ alias(
         ":host_linux_aarch64": "@qemu_arm_linux_aarch64//:bin/qemu-system-arm",
         ":host_macos_aarch64": "@qemu_arm_macos_aarch64//:bin/qemu-system-arm",
         ":host_macos_x86_64": "@qemu_arm_macos_x86_64//:bin/qemu-system-arm",
+        "//conditions:default": ":emulator_stub",
     }),
 )
 
@@ -126,14 +127,15 @@ alias(
         ":host_linux_aarch64": "@qemu_arm_linux_aarch64//:files",
         ":host_macos_aarch64": "@qemu_arm_macos_aarch64//:files",
         ":host_macos_x86_64": "@qemu_arm_macos_x86_64//:files",
+        "//conditions:default": ":emulator_stub",
     }),
 )
 
-# Renode publishes portable builds for Linux only. On a macOS host these aliases
-# resolve to an empty stub so the example still analyzes; the Renode test itself
-# is marked incompatible there and never builds.
+# An emulator without a build for the host resolves to this empty stub, so the example still analyzes;
+# its test is marked incompatible there and never builds. Renode runs on Linux hosts only, QEMU on
+# Linux and macOS.
 filegroup(
-    name = "renode_stub",
+    name = "emulator_stub",
     srcs = [],
 )
 
@@ -142,7 +144,7 @@ alias(
     actual = select({
         ":host_linux_x86_64": "@renode_linux_x86_64//:renode",
         ":host_linux_aarch64": "@renode_linux_aarch64//:renode",
-        "//conditions:default": ":renode_stub",
+        "//conditions:default": ":emulator_stub",
     }),
 )
 
@@ -151,7 +153,7 @@ alias(
     actual = select({
         ":host_linux_x86_64": "@renode_linux_x86_64//:files",
         ":host_linux_aarch64": "@renode_linux_aarch64//:files",
-        "//conditions:default": ":renode_stub",
+        "//conditions:default": ":emulator_stub",
     }),
 )
 

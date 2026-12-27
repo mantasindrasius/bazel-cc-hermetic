@@ -51,6 +51,9 @@ One `cc_archive` repository per `(archive, host)`:
   keeps in `<arch>-w64-mingw32/`, empty for every other archive. They are
   not part of `:compiler_files`, because the archive repeats its thousands of
   headers for each architecture and an action reads only one;
+- runs no program: it lists, deletes and writes files through the repository
+  context, so the same code works on a Windows host. The listing does not
+  enter links to directories, which could lead back to a parent;
 - prunes the extracted tree before anything below reads it: when `keep`
   lists archive-relative path prefixes, everything outside them is
   deleted, and files whose paths hold a character no Bazel target name or
@@ -69,6 +72,8 @@ One `cc_archive` repository per `(archive, host)`:
 
 Repo names are `cc_archive_<archive><hostsuffix>`, where the host suffix comes
 from `cc/private/hosts.bzl` (`_linux_x86_64`, …, or `_any` for `host = ""`).
+`host_executable()` in the same file adds `.exe` to the tool paths of a
+Windows variant; the archive repository and the hub both resolve paths with it.
 Code never hardcodes `external/<repo>/…` paths; everything crosses repository
 boundaries as `Label`s.
 
@@ -292,6 +297,9 @@ are used.
   `BAZEL_STARTUP_OPTS`.
 - `tests/extension_errors_test.sh` runs `bazel mod graph` in each fixture
   under `tests/fixtures/` and asserts the expected `fail()` message.
+- `tests/windows_hosts_test.sh` declares an archive for a Windows host and
+  checks its registration, its `.exe` tools and that it is fetched without
+  `find`, `rm` and `chmod`. It runs on any host.
 - `cc/private/tests/` holds the unit tests of the pure functions under
   `cc/private/` (`bazel test //cc/private/tests/...`).
 - `tests/checks/*.sh` are shared byte-level checks (`od`/`grep -a`, portable
@@ -309,6 +317,10 @@ are used.
   its own check with no workflow edit.
 - **`example (<name>)`** — one check per example workspace, each running
   `tests/run_examples.sh <name>` in all of that script's modes.
+- **`examples (windows-latest)`** and **`examples (windows-11-arm)`** — the
+  examples with Windows archives, listed in the job, one after another. The
+  tests are shell scripts and use the runner's Git Bash; the toolchains need no
+  shell.
 
 The workflow is least-privilege (`permissions: contents: read`), cancels
 superseded runs (a `ci-<PR-or-ref>` concurrency group with
