@@ -219,9 +219,11 @@ its driver promotes `-Wdate-time` to an error at `-O2` without the redaction.
 The launcher:
 
 - sets `ZIG_LOCAL_CACHE_DIR`/`ZIG_GLOBAL_CACHE_DIR` to
-  `${TMPDIR:-/tmp}/zig-cache` — zig needs a writable cache, and outside the
-  sandbox is the same choice hermetic_cc_toolchain makes (zig creates the
-  directory itself);
+  `${TMPDIR:-/tmp}/zig-cache/<inode of the zig binary>` — zig needs a writable
+  cache, and outside the sandbox is the same choice hermetic_cc_toolchain makes
+  (zig creates the directory itself). Each copy of zig on disk has its own
+  folder: concurrent zig processes that run from different copies deadlock on
+  the file locks of a shared cache. `tests/zig_cache_test.sh` checks this;
 - sets `ZIG_LIB_DIR` relative to the launcher itself
   (`$(dirname "$0")/lib`), so the include paths zig emits stay
   exec-root-relative and Bazel can match them against the archive's
