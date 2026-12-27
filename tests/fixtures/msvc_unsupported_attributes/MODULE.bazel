@@ -1,0 +1,33 @@
+module(name = "fixture_msvc_unsupported_attributes")
+
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_cc_hermetic",
+    path = "../../..",
+)
+
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+cc.archive(
+    name = "llvm_mingw",
+    host = "linux-x86_64",
+    sha256 = "7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be",
+    strip_prefix = "llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64",
+    urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz"],
+)
+cc.compiler(
+    name = "clang_cl",
+    archive = "llvm_mingw",
+    family = "clang-cl",
+)
+cc.target(
+    name = "windows",
+    compiler = "clang_cl",
+    freestanding = True,
+    lib_dirs = ["lib"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+    triple = "x86_64-pc-windows-msvc",
+)
+use_repo(cc, "cc_toolchains")

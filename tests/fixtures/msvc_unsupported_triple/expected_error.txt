@@ -1,0 +1,1 @@
+cc: target 'windows': the 'clang-cl' family builds for x86_64-pc-windows-msvc and aarch64-pc-windows-msvc, not for 'x86_64-w64-windows-gnu'

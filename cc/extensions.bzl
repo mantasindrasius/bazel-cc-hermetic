@@ -17,6 +17,7 @@ load("//cc/private:archive_repo.bzl", "cc_archive")
 load("//cc/private:families.bzl", "FAMILIES", "family", "family_needs_prefix")
 load("//cc/private:hosts.bzl", "HOSTS", "host_executable", "host_label", "host_repo_suffix", "is_windows_host")
 load("//cc/private:hub_repo.bzl", "cc_toolchains_hub", "hub_build_file", "hub_targets_file")
+load("//cc/private:msvc.bzl", "cc_msvc", "msvc_arch", "msvc_build_file")
 
 _archive = tag_class(
     doc = "A compiler or sysroot archive. Same `name` with a different `host` declares a host variant; `host = \"\"` means any host.",
@@ -185,6 +186,23 @@ def _collect_compilers(modules, archives):
             )
     return compilers
 
+# The target attributes that only make sense with GNU-style flags.
+_NOT_FOR_MSVC = [
+    "freestanding",
+    "gcc_install_dir",
+    "include_dirs",
+    "lib_dirs",
+    "sysroot",
+]
+
+def _check_msvc_target(name, family, tag):
+    """Rejects a target its MSVC family cannot build for, or with attributes it does not support."""
+    if not msvc_arch(tag.triple):
+        fail("cc: target '{}': the '{}' family builds for x86_64-pc-windows-msvc and aarch64-pc-windows-msvc, not for '{}'".format(name, family, tag.triple))
+    unsupported = [attribute for attribute in _NOT_FOR_MSVC if getattr(tag, attribute)]
+    if unsupported:
+        fail("cc: target '{}' sets {}, which the '{}' family does not support".format(name, " and ".join(unsupported), family))
+
 def _collect_targets(modules, archives, compilers):
     targets = {}
     for mod in modules:
@@ -247,6 +265,8 @@ def _collect_targets(modules, archives, compilers):
                     name,
                     compilers[compiler].family,
                 ))
+            if getattr(fam, "msvc", False):
+                _check_msvc_target(name, compilers[compiler].family, tag)
             targets[name] = struct(
                 compiler = compiler,
                 compiler_family = compilers[compiler].family,
@@ -319,6 +339,15 @@ def _archive_tool_attrs(archive_name, host, compilers, targets):
                     launcher_preambles[script] = fam.launcher_preambles.get(role, "")
     return tools, launchers, subcommands, launcher_env, launcher_preambles
 
+def _archive_aliases(archive_name, host, compilers):
+    """Returns the `aliases` of the archive repo of one host, from the families of its compilers."""
+    return {
+        host_executable(alias, host): host_executable(program, host)
+        for c in compilers.values()
+        if c.archive == archive_name
+        for alias, program in getattr(FAMILIES[c.family], "aliases", {}).items()
+    }
+
 def _cc_impl(module_ctx):
     modules = module_ctx.modules
 
@@ -341,12 +370,18 @@ def _cc_impl(module_ctx):
                 strip_prefix = tag.strip_prefix,
                 type = tag.type,
                 keep = tag.keep,
+                aliases = _archive_aliases(aname, host, compilers),
                 tools = tools,
                 launchers = launchers,
                 subcommands = subcommands,
                 launcher_env = launcher_env,
                 launcher_preambles = launcher_preambles,
             )
+
+    cc_msvc(
+        name = "cc_msvc",
+        build_file_content = msvc_build_file(),
+    )
 
     cc_toolchains_hub(
         name = "cc_toolchains",

@@ -4,6 +4,7 @@
 #
 #   register:       the hub generates a toolchain that runs on Windows x86_64 only.
 #   exe:            the clang family's tools resolve to the archive's .exe files.
+#   lld_link:       the clang-cl family's linker exists although the archive has it as ld.lld.exe only.
 #   no_posix_tools: fetching and pruning an archive runs no find, rm or chmod (a Windows machine has
 #                   none): they are shadowed by programs that fail.
 #   zig:            a zig compiler with a Windows archive uses native launchers, one per tool role.
@@ -16,10 +17,10 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 bazel=${BAZEL:-bazel}
 startup=${BAZEL_STARTUP_OPTS:-}
 work=$(mktemp -d "${TMPDIR:-/tmp}/windows_hosts_test.XXXXXX")
-trap 'cd /; for w in ws zig; do (cd "$work/$w" 2>/dev/null && $bazel $startup clean --expunge >/dev/null 2>&1); done; rm -rf "$work"' EXIT
+trap 'cd /; for w in ws zig msvc; do (cd "$work/$w" 2>/dev/null && $bazel $startup clean --expunge >/dev/null 2>&1); done; rm -rf "$work"' EXIT
 
 mkdir -p "$work/src/fx/bin" "$work/src/fx/include" "$work/src/fx/man" "$work/src/fx/lib/empty" "$work/shims"
-for tool in clang clang++ llvm-ar llvm-strip llvm-objcopy; do echo 'MZ' > "$work/src/fx/bin/$tool.exe"; done
+for tool in clang clang++ llvm-ar llvm-strip llvm-objcopy ld.lld; do echo 'MZ' > "$work/src/fx/bin/$tool.exe"; done
 echo '/* fixture */' > "$work/src/fx/include/ok.h"
 echo 'x' > "$work/src/fx/man/page.1"
 (cd "$work/src" && tar -czf "$work/fx.tar.gz" fx)
@@ -34,7 +35,7 @@ for tool in find rm chmod; do
   chmod +x "$work/shims/$tool"
 done
 
-workspace() { # <directory> <family>
+workspace() { # <directory> <family> <triple>
   mkdir -p "$work/$1"
   cp "$root/.bazelversion" "$work/$1/.bazelversion"
   echo 'common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1' > "$work/$1/.bazelrc"
@@ -48,7 +49,7 @@ local_path_override(module_name = "bazel_cc_hermetic", path = "$root")
 cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
 cc.archive(name = "fx", host = "windows-x86_64", keep = ["bin", "include", "lib"], sha256 = "$sha", strip_prefix = "fx", urls = ["file://$work/fx.tar.gz"])
 cc.compiler(name = "fx", archive = "fx", family = "$2")
-cc.target(name = "win", compiler = "fx", target_compatible_with = ["@platforms//cpu:x86_64", "@platforms//os:windows"], triple = "x86_64-w64-windows-gnu")
+cc.target(name = "win", compiler = "fx", target_compatible_with = ["@platforms//cpu:x86_64", "@platforms//os:windows"], triple = "$3")
 use_repo(cc, "cc_toolchains")
 MOD
 }
@@ -58,7 +59,7 @@ fail() { # <case> <message> <output>
   echo "FAIL $1: $2"; printf '%s\n' "$3" | grep -E 'ERROR|Error|ran (find|rm|chmod)' | head -4; failed="$failed $1"
 }
 
-workspace ws clang
+workspace ws clang x86_64-w64-windows-gnu
 cd "$work/ws"
 
 # First, while the archive is not fetched yet: a later case would find it already there.
@@ -86,7 +87,17 @@ else
   fail exe "the tools are not the archive's .exe files:" "$out"
 fi
 
-workspace zig zig
+workspace msvc clang-cl x86_64-pc-windows-msvc
+cd "$work/msvc"
+# shellcheck disable=SC2086
+if out=$($bazel $startup query 'labels(srcs, @@bazel_cc_hermetic++cc+cc_archive_fx_windows_x86_64//:all_files)' 2>&1) &&
+  printf '%s\n' "$out" | grep -q -F 'bin/lld-link.exe'; then
+  echo "ok   lld_link: the archive's ld.lld.exe is also there as lld-link.exe"
+else
+  fail lld_link "the archive has no bin/lld-link.exe:" "$out"
+fi
+
+workspace zig zig x86_64-w64-windows-gnu
 cd "$work/zig"
 # shellcheck disable=SC2086
 if out=$($bazel $startup query 'kind("zig_launcher rule", deps(kind("cc_tool rule", @cc_toolchains//:all), 1))' 2>&1) &&

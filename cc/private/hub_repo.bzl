@@ -29,6 +29,8 @@ root's), so the hub needs no knowledge of modules:
   on `--compilation_mode`;
 - a per-(target, host) `cc_args` that carries the headers and runtimes of a
   MinGW-w64 target, for an archive that keeps them per architecture;
+- for a family that targets the MSVC ABI, none of the GNU-style args above but
+  the ones of the `@cc_msvc` repository (`msvc.bzl`);
 - shared `cc_artifact_name_pattern`s for the targets whose system names linked
   files its own way (`.exe` and `.dll` on Windows);
 - a `cc_toolchain` and a `toolchain()` per (target, host), with
@@ -60,6 +62,7 @@ load("//cc/private:artifacts.bzl", "artifact_name_patterns")
 load("//cc/private:families.bzl", "FAMILIES", "family_needs_prefix")
 load("//cc/private:hosts.bzl", "HOSTS", "HOST_EXEC_COMPATIBLE_WITH", "host_executable", "host_repo_suffix", "is_windows_host")
 load("//cc/private:mingw.bzl", "mingw_arch", "mingw_files_target")
+load("//cc/private:msvc.bzl", "msvc_toolchain_attrs")
 
 visibility(["//cc:__subpackages__"])
 
@@ -77,11 +80,13 @@ _STRIP = "@rules_cc//cc/toolchains/actions:strip"
 # single `c_compile` action and the assembly actions, the C++ compiler takes
 # the cpp compile set (C++ compile, header parsing, modules, LTO backend) and
 # the link actions. A family that lacks a role simply never maps its actions
-# (Bazel fails only if such an action is actually run).
+# (Bazel fails only if such an action is actually run) — except that the C++
+# compiler links for a family without a `link` role.
 _ROLE_ACTIONS = {
     "ar": [_AR],
     "cc": [_ASSEMBLY, _C_COMPILE],
-    "cxx": [_CPP_COMPILE, _LINK],
+    "cxx": [_CPP_COMPILE],
+    "link": [_LINK],
     "objcopy": [_OBJCOPY],
     "strip": [_STRIP],
 }
@@ -163,7 +168,10 @@ def _tool_map_lines(owner, hostsuffix, fam):
     lines.append("    name = \"tools_%s_%s\"," % (owner, hostsuffix))
     lines.append("    tools = {")
     for role in sorted(fam.tools):
-        for action in _ROLE_ACTIONS[role]:
+        actions = _ROLE_ACTIONS[role]
+        if role == "cxx" and "link" not in fam.tools:
+            actions = actions + _ROLE_ACTIONS["link"]
+        for action in actions:
             lines.append("        \"%s\": \":tool_%s_%s_%s\"," % (action, owner, hostsuffix, role))
     lines.append("    },")
     lines.append(")")
@@ -276,8 +284,11 @@ def _plain_target_args_lines(tname, t):
     # `-target <triple>` is how the clang and zig families select the target.
     # A prefixed family (gcc) needs no triple flag: its driver is named after
     # the target (`x86_64-linux-gcc`), which is the selection itself.
-    if not family_needs_prefix(FAMILIES[t.compiler_family]):
-        lines.extend(_cc_args_lines("target_args_%s" % tname, [_COMPILE, _LINK], [
+    # The linker of an MSVC family runs without a driver and takes no triple.
+    fam = FAMILIES[t.compiler_family]
+    if not family_needs_prefix(fam):
+        actions = [_COMPILE] if getattr(fam, "msvc", False) else [_COMPILE, _LINK]
+        lines.extend(_cc_args_lines("target_args_%s" % tname, actions, [
             "    args = [\"-target\", \"%s\"]," % t.triple,
         ]))
 
@@ -496,7 +507,7 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner
     family (its tools are per target), the compiler otherwise.
     """
     tc = tname + hostsuffix
-    args = [
+    args = [] if getattr(fam, "msvc", False) else [
         ":mode_args",
         ":mode_link_args",
     ]
@@ -540,6 +551,10 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner
         args.append(":cxxopts_%s" % tname)
     if t.linkopts:
         args.append(":linkopts_%s" % tname)
+    msvc = None
+    if getattr(fam, "msvc", False):
+        msvc = msvc_toolchain_attrs(t.triple, t.static_cxx_runtime, args)
+        args = msvc.args
 
     lines = []
     if t.sysroot:
@@ -579,11 +594,23 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner
     lines.append("    name = \"%s\"," % tc)
     lines.append("    tool_map = \":tools_%s_%s\"," % (tool_owner, hostsuffix))
     lines.append("    args = %s," % _labels(args))
-    name_patterns = artifact_name_patterns(t.target_compatible_with)
+    name_patterns = [":" + p.name for p in artifact_name_patterns(t.target_compatible_with)]
+    if msvc:
+        name_patterns = name_patterns + msvc.name_patterns
     if name_patterns:
-        lines.append("    artifact_name_patterns = %s," % _labels([":" + p.name for p in name_patterns]))
-    lines.append("    known_features = [\"%s\"]," % _REPLACE_LEGACY_FEATURE)
-    lines.append("    enabled_features = [\"%s\"]," % _REPLACE_LEGACY_FEATURE)
+        lines.append("    artifact_name_patterns = %s," % _labels(name_patterns))
+    if msvc:
+        lines.append("    known_features = %s," % _labels(msvc.features + msvc.dbg_features))
+        lines.append("    enabled_features = %s + select({" % _labels(msvc.features))
+        lines.append("        \":mode_dbg\": %s," % _labels(msvc.dbg_features))
+        lines.append("        \"//conditions:default\": [],")
+        lines.append("    }),")
+
+        # Windows limits a command line to 32,767 characters.
+        lines.append("    supports_param_files = True,")
+    else:
+        lines.append("    known_features = [\"%s\"]," % _REPLACE_LEGACY_FEATURE)
+        lines.append("    enabled_features = [\"%s\"]," % _REPLACE_LEGACY_FEATURE)
     lines.append("    compiler = \"%s\"," % t.compiler_family)
     lines.append("    target_system_name = \"%s\"," % t.triple)
     lines.append(")")

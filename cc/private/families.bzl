@@ -19,6 +19,12 @@ run:
 - `static_cxx_flags`: the link flags a target with `static_cxx_runtime = True`
   gets (`getattr`-optional; empty means the family links the C++ runtime
   statically by itself and needs no flags).
+- `aliases`: names a tool may be missing under in an archive -> the program
+  in the archive that is the same tool; the archive repository links the
+  missing name to it (`getattr`-optional).
+- `msvc`: whether the family targets the MSVC ABI and takes `cl.exe`-style
+  flags; its arguments come from `msvc.bzl`, not from this table
+  (`getattr`-optional).
 - `gcc_install_dir`: whether the family's driver knows clang's
   `--gcc-install-dir` flag, which a target can point at the gcc install
   inside its sysroot archive (`getattr`-optional; only the clang family
@@ -76,6 +82,28 @@ FAMILIES = {
         # headers it derives from the install — from the archive instead of a
         # host gcc installation.
         gcc_install_dir = True,
+    ),
+    "clang-cl": struct(
+        doc = "clang as a cl.exe replacement, lld-link and llvm-lib from an LLVM archive, for the MSVC ABI",
+        # `bin/clang` with --driver-mode=cl (msvc.bzl): not every archive ships
+        # a `clang-cl`. The linker is called directly, as a tool of its own.
+        tools = {
+            "ar": "bin/llvm-lib",
+            "cc": "bin/clang",
+            "cxx": "bin/clang",
+            "link": "bin/lld-link",
+            "strip": "bin/llvm-strip",
+        },
+        subcommands = {},
+        launcher_env = [],
+        launcher_preambles = {},
+        args = [],
+        # The same program: lld takes link.exe's flags when it is called by
+        # that name. llvm-mingw's Windows archives ship it as `ld.lld` only.
+        # (`-flavor link` is no substitute: lld does not look for it in the
+        # file that holds a long command line.)
+        aliases = {"bin/lld-link": "bin/ld.lld"},
+        msvc = True,
     ),
     "gcc": struct(
         doc = "prefixed gcc / g++ / ar from a gcc toolchain archive (crosstool-NG, bootlin, an ESP32 gcc, ...); the g++ driver links",

@@ -1,0 +1,77 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "cc_target_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+WINDOWS = ["@platforms//os:windows"]
+
+# cc.target -> the PE header's machine number.
+MACHINES = {
+    "msvc_aarch64": "43620",
+    "msvc_x86_64": "34404",
+    "msvc_x86_64_dynamic": "34404",
+}
+
+PROGRAMS = [
+    "hello",
+    "long_link",
+    "selftest",
+]
+
+cc_library(
+    name = "greeting",
+    srcs = ["src/greeting.cc"],
+    hdrs = ["src/greeting.h"],
+    target_compatible_with = WINDOWS,
+)
+
+cc_binary(
+    name = "hello",
+    srcs = ["src/hello.c"],
+    target_compatible_with = WINDOWS,
+)
+
+cc_binary(
+    name = "selftest",
+    srcs = ["src/selftest.cc"],
+    target_compatible_with = WINDOWS,
+    deps = [":greeting"],
+)
+
+# A link command too long for Windows (32,767 characters), so Bazel passes it in a file.
+cc_binary(
+    name = "long_link",
+    srcs = ["src/hello.c"],
+    linkopts = ["/LIBPATH:unused_%d_" % i + "x" * 200 for i in range(200)],
+    target_compatible_with = WINDOWS,
+)
+
+# The programs the Windows CI jobs run: <program>_<cc.target>.
+[cc_target_binary(
+    name = program + "_" + target,
+    binary = ":" + program,
+    target = target,
+) for program in PROGRAMS for target in MACHINES]
+
+[sh_test(
+    name = program + "_" + target + "_pe_test",
+    srcs = [CHECKS + ":pe_machine.sh"],
+    args = [
+        "$(rootpath :" + program + "_" + target + ")",
+        machine,
+    ],
+    data = [":" + program + "_" + target],
+) for program in PROGRAMS for target, machine in MACHINES.items()]
+
+# The static runtime needs no Visual C++ DLL; the dynamic one names it in the import table.
+[sh_test(
+    name = "selftest_" + target + "_crt_test",
+    srcs = ["tests/crt.sh"],
+    args = [
+        "$(rootpath :selftest_" + target + ")",
+        "dynamic" if target.endswith("_dynamic") else "static",
+    ],
+    data = [":selftest_" + target],
+) for target in MACHINES]

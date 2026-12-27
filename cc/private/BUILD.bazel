@@ -33,12 +33,18 @@ bzl_library(
         ":families",
         ":hosts",
         ":mingw",
+        ":msvc",
     ],
 )
 
 bzl_library(
     name = "mingw",
     srcs = ["mingw.bzl"],
+)
+
+bzl_library(
+    name = "msvc",
+    srcs = ["msvc.bzl"],
 )
 
 bzl_library(

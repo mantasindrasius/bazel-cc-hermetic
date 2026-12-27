@@ -337,6 +337,10 @@ def _cc_archive_impl(rctx):
     for path in _empty_directories(tree, unwanted):
         rctx.file(path + "/" + _EMPTY_DIR_PLACEHOLDER, "# Kept by bazel_cc_hermetic's cc extension: the archive ships this directory empty.\n")
 
+    for alias, program in sorted(rctx.attr.aliases.items()):
+        if not rctx.path(alias).exists and rctx.path(program).exists:
+            rctx.symlink(program, alias)
+
     exported = []
     for paths in rctx.attr.tools.values():
         for path in paths:
@@ -378,6 +382,10 @@ cc_archive = repository_rule(
         "tools": attr.string_list_dict(
             default = {},
             doc = "Tool role (`cc`, `cxx`, `ar`) -> paths of the tool binaries inside the archive.",
+        ),
+        "aliases": attr.string_dict(
+            default = {},
+            doc = "Path of a tool -> path of the program that is the same tool, linked under the first path when the archive has nothing there.",
         ),
         "launchers": attr.string_dict(
             default = {},

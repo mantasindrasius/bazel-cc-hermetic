@@ -1,0 +1,98 @@
+module(name = "example_windows_msvc")
+
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_cc_hermetic",
+    path = "../..",
+)
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.28")
+bazel_dep(name = "rules_shell", version = "0.10.0")
+
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+
+# llvm-mingw's clang, lld-link and llvm-lib, here for the MSVC ABI: the headers and libraries are Microsoft's
+# (the Visual C++ runtime and the Windows SDK), not the archive's MinGW ones. Microsoft's files are only
+# downloaded after you accept its licenses:
+#   --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1 --repo_env=BAZEL_WINDOWS_SDK_EULA=1
+cc.archive(
+    name = "llvm_mingw",
+    host = "linux-x86_64",
+    sha256 = "7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be",
+    strip_prefix = "llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64",
+    urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz"],
+)
+cc.archive(
+    name = "llvm_mingw",
+    host = "linux-aarch64",
+    sha256 = "8285046ceb5fb848bcdb8db2bdaef075725453b128ab339f8d4498140dd62eb5",
+    strip_prefix = "llvm-mingw-20261215-ucrt-ubuntu-22.04-aarch64",
+    urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-aarch64.tar.xz"],
+)
+
+# One universal archive serves both macOS hosts.
+[
+    cc.archive(
+        name = "llvm_mingw",
+        host = host,
+        sha256 = "b4351e7d29b9b0a706802a29e9006b0c617e06608d8d781d521d463c783bf46c",
+        strip_prefix = "llvm-mingw-20261215-ucrt-macos-universal",
+        urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-macos-universal.tar.xz"],
+    )
+    for host in [
+        "macos-aarch64",
+        "macos-x86_64",
+    ]
+]
+
+cc.archive(
+    name = "llvm_mingw",
+    host = "windows-x86_64",
+    sha256 = "3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797",
+    strip_prefix = "llvm-mingw-20261215-ucrt-x86_64",
+    urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-x86_64.zip"],
+)
+cc.archive(
+    name = "llvm_mingw",
+    host = "windows-aarch64",
+    sha256 = "229e7ee3a76c1a8a1814691508bbd1671976262f7b63b9c260aeac3bad047bc6",
+    strip_prefix = "llvm-mingw-20261215-ucrt-aarch64",
+    urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-aarch64.zip"],
+)
+cc.compiler(
+    name = "clang_cl",
+    archive = "llvm_mingw",
+    family = "clang-cl",
+)
+
+[
+    cc.target(
+        name = "msvc_" + cpu,
+        compiler = "clang_cl",
+        target_compatible_with = [
+            "@platforms//cpu:" + cpu,
+            "@platforms//os:windows",
+        ],
+        triple = cpu + "-pc-windows-msvc",
+    )
+    for cpu in [
+        "aarch64",
+        "x86_64",
+    ]
+]
+
+# The same compiler and platform with Microsoft's runtime DLLs (/MD) instead of the static runtime (/MT).
+cc.target(
+    name = "msvc_x86_64_dynamic",
+    compiler = "clang_cl",
+    static_cxx_runtime = False,
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:windows",
+    ],
+    triple = "x86_64-pc-windows-msvc",
+)
+use_repo(cc, "cc_toolchains")
+
+register_toolchains("@cc_toolchains//:all")

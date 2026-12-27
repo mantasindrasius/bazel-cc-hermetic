@@ -59,8 +59,9 @@ jobs:
         run: |
           # Linux-only: their compiler archives have no macOS variant (gcc, esp_idf,
           # conformance, cross_host, multi_toolchain), or the build runs a Linux x86_64 CPython
-          # (nrf52_zephyr's two-stage link).
-          linux_only=" gcc esp_idf conformance cross_host multi_toolchain nrf52_zephyr "
+          # (nrf52_zephyr's two-stage link). windows_msvc runs on macOS in cross-host.yml, which opts in
+          # to Microsoft's licenses.
+          linux_only=" gcc esp_idf conformance cross_host multi_toolchain nrf52_zephyr windows_msvc "
           failed=""
           for dir in examples/*/; do
             name=$(basename "$dir")

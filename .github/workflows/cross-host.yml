@@ -3,7 +3,8 @@
 # execute them on GitHub's arm64 runner. A binary that only looks right (a bad ELF
 # header, a wrong sysroot) fails here, not in front of a user on real arm64 hardware.
 # The windows-* jobs do the same for Windows: x86_64 and arm64 programs built on Linux and on macOS
-# with llvm-mingw (examples/windows_gnu), executed on GitHub's Windows runners.
+# with llvm-mingw (examples/windows_gnu) and with clang for the MSVC ABI (examples/windows_msvc),
+# executed on GitHub's Windows runners.
 name: Cross-host
 
 on:
@@ -137,6 +138,16 @@ jobs:
           cp -L examples/windows_gnu/bazel-bin/{hello,selftest}_windows_{x86_64,aarch64}.exe windows-programs/
           ls -l windows-programs
 
+      # The repository owner accepted the Visual Studio and Windows SDK licenses for this CI (2026-12-27).
+      # Only these steps opt in; a user of the module accepts them for their own machine.
+      - name: MSVC example tests
+        working-directory: examples/windows_msvc
+        run: |
+          licenses="--repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1 --repo_env=BAZEL_WINDOWS_SDK_EULA=1"
+          bazel test -c dbg $licenses //...
+          bazel test $licenses //...
+          cp -L bazel-bin/{hello,selftest}_msvc_{x86_64,aarch64,x86_64_dynamic}.exe ../../windows-programs/
+
       - name: Upload the Windows programs
         uses: actions/upload-artifact@v4
         with:
@@ -176,3 +187,18 @@ jobs:
           out=$("./selftest_windows_$CPU.exe" | tr -d '\r')
           echo "$out"
           [ "$out" = "windows selftest ok: $CPU" ]
+
+      - name: Run the MSVC programs
+        env:
+          CPU: ${{ matrix.cpu }}
+        run: |
+          targets="msvc_$CPU"
+          [ "$CPU" = x86_64 ] && targets="$targets msvc_x86_64_dynamic"
+          for target in $targets; do
+            out=$("./hello_$target.exe" | tr -d '\r')
+            echo "$out"
+            [ "$out" = "Hello, Windows!" ]
+            out=$("./selftest_$target.exe" | tr -d '\r')
+            echo "$out"
+            [ "$out" = "msvc selftest ok: $CPU" ]
+          done

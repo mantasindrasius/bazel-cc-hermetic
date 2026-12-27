@@ -223,6 +223,9 @@ and produces registered toolchains for any number of target platforms.
   llvm-mingw's clang builds C and C++ programs and a DLL for Windows x86_64
   and arm64 from Linux, macOS and Windows hosts, and CI executes the programs
   on Windows (see [Windows targets](#windows-targets) below).
+- An MSVC example: [`examples/windows_msvc`](../../examples/windows_msvc) —
+  the same hosts and CPUs with Microsoft's C runtime and Windows SDK (see
+  [MSVC targets](#msvc-targets) below).
 - A multi-toolchain example:
   [`examples/multi_toolchain`](../../examples/multi_toolchain) — one
   workspace registers zig (host and linux aarch64), Chromium clang (linux
@@ -330,6 +333,48 @@ The triple is `<arch>-w64-windows-gnu` (or `<arch>-w64-mingw32`) with the
 architecture `aarch64`, `armv7`, `i686` or `x86_64`. An action gets the
 headers and runtimes of its own architecture only. The example builds and
 runs x86_64 and arm64; the other two are not tested.
+
+### MSVC targets
+
+Most prebuilt Windows libraries use the MSVC ABI, which C++ code built for
+MinGW-w64 cannot link with. The `clang-cl` family builds for it with clang,
+`lld-link` and `llvm-lib` from an LLVM archive, on every supported host:
+
+```python
+cc.compiler(name = "clang_cl", archive = "llvm_mingw", family = "clang-cl")
+cc.target(
+    name = "msvc_x86_64",
+    compiler = "clang_cl",
+    target_compatible_with = ["@platforms//cpu:x86_64", "@platforms//os:windows"],
+    triple = "x86_64-pc-windows-msvc",  # or aarch64-pc-windows-msvc
+)
+```
+
+The headers and libraries are Microsoft's: the Visual C++ runtime and the
+Windows SDK, which the `windows_support` module downloads in pinned versions.
+Microsoft requires you to accept its licenses, so an MSVC build fails until
+you set both variables, for example in your own `.bazelrc`:
+
+```
+common --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1
+common --repo_env=BAZEL_WINDOWS_SDK_EULA=1
+```
+
+The first accepts the
+[Visual Studio license](https://visualstudio.microsoft.com/license-terms), the
+second the [Windows SDK license](https://learn.microsoft.com/legal/windows-sdk/license).
+Other targets need neither, and download nothing from Microsoft.
+
+- **Flags** are `cl.exe`-style: a target's `copts` and `linkopts` take `/W4` or
+  `/SUBSYSTEM:WINDOWS`. Clang's own `-W` flags work in `copts` too.
+- **C runtime:** `static_cxx_runtime = True` (the default) links it into the
+  program (`/MT`), and False uses its DLLs (`/MD`). Debug builds use the same
+  release runtime, because Microsoft does not allow redistributing the debug one.
+- **Debug information** of a `-c dbg` build is in a `.pdb` file.
+- **Not supported:** `sysroot`, `include_dirs`, `lib_dirs`, `gcc_install_dir` and
+  `freestanding`, which fail with a message naming the target, and import
+  libraries for the DLLs you build.
+- An installed Visual Studio is never used.
 
 ### Windows hosts
 
@@ -661,7 +706,7 @@ indifferent to stripping.
   is per host by exec constraints; only the archive variant for the current
   host is fetched (lazy download), and every example declares its compiler
   archives per host with a pinned `sha256` each.
-- **Examples on a Windows host:** `windows_gnu`, `zig` and `wasi` run on Windows
+- **Examples on a Windows host:** `windows_gnu`, `windows_msvc`, `zig` and `wasi` run on Windows
   x86_64 and arm64, and `stm32_cube` on x86_64 (xPack publishes no arm64
   build of its gcc). The other examples declare no Windows archives. The
   STM32 example checks its firmware there but does not run it: its QEMU and
@@ -723,7 +768,7 @@ The full API reference with examples lives in [`README.md`](../../README.md)
   File names with glob characters, and pruning an archive).
 - `cc.compiler(name, archive, family, tools, env)` — a compiler over an
   archive; `family` sets the default tools and flags (`zig`, `clang`,
-  `gcc`). A `tools` override for a prefixed family (`gcc`) may carry a
+  `clang-cl`, `gcc`). A `tools` override for a prefixed family (`gcc`) may carry a
   `{prefix}` placeholder, formatted with the target's `tool_prefix`.
 - `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts,
   cxxopts, linkopts, include_dirs, lib_dirs, sysroot_include_dirs,
@@ -866,7 +911,14 @@ register_toolchains("@cc_toolchains//:all")
 - ✅ **Completed**: zig's native launcher forwards every argument unchanged and
   in order, rewrites the same flags as the `sh` launchers, and returns the
   tool's exit code (`tests/zig_launcher_test.sh`).
-- ✅ **Completed**: `windows_gnu`, `zig` and `wasi` pass on `windows-latest` and
+- ✅ **Completed**: the MSVC example `examples/windows_msvc/` builds for x86_64
+  and arm64 on Linux, macOS and Windows, with the C runtime linked in and, for
+  x86_64, as DLLs. The programs built on Linux and on macOS run on
+  `windows-latest` and `windows-11-arm` (`.github/workflows/cross-host.yml`).
+- ✅ **Completed**: without the license variables an MSVC build fails with a
+  message naming both, before anything is downloaded from Microsoft
+  (`tests/msvc_license_test.sh`).
+- ✅ **Completed**: `windows_gnu`, `windows_msvc`, `zig` and `wasi` pass on `windows-latest` and
   `windows-11-arm`, and `stm32_cube` on `windows-latest`
   (`.github/workflows/ci.yml`).
 - ✅ **Completed**: the STM32 example `examples/stm32_cube/` builds and all
@@ -948,10 +1000,12 @@ register_toolchains("@cc_toolchains//:all")
   portable build for linux x86_64 and linux aarch64.
 - The Windows example pins llvm-mingw 20261215 (UCRT) for linux x86_64, linux
   aarch64, macOS (one universal archive for both architectures), Windows
-  x86_64 and Windows arm64. The WASI example pins wasi-sdk 34 and wasmtime
+  x86_64 and Windows arm64; the MSVC example pins the same archives. The WASI example pins wasi-sdk 34 and wasmtime
   v51.0.0 for both Windows architectures too, and the STM32 example the xPack
   gcc for Windows x86_64.
 - Bazel 9, `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
+- `windows_support` 0.5.0, which downloads Microsoft's Visual C++ runtime and
+  Windows SDK, only for a build of a `clang-cl` target.
 
 ## Related Documentation
 
