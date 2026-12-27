@@ -31,20 +31,25 @@ jobs:
         run: |
           i=0; for u in $URLS; do i=$((i+1)); curl -fsSL --retry 3 -o $i.zip "$u"; mkdir -p pk; /c/Windows/System32/tar.exe -xf $i.zip -C pk; done; set +e
           mkdir -p bin && cp -r pk/Contents/VC/Tools/MSVC/*/bin/*/*/. bin/; du -sh bin; ls bin | head -80
-          mkdir -p src; printf '#pragma once\n#define V 3\n' > src/v.h
-          printf '#include "src/v.h"\nconst char* s = __DATE__ __TIME__ __TIMESTAMP__;\nconst char* f = __FILE__;\nint add(int a) { return a + V; }\n' > src/a.cc
-          tasklist > before.txt || true
-          echo "--- compile"; ./bin/cl.exe /nologo /X /c /EHsc /MT /Brepro /showIncludes /wd4117 '/D__DATE__="redacted"' '/D__TIME__="redacted"' '/D__TIMESTAMP__="redacted"' /I. /Foa1.obj src/a.cc; echo "exit $?"
-          echo "--- redacted:"; grep -a -o 'redacted' a1.obj | wc -l
-          echo "--- vctip running?"; tasklist | grep -i -E 'vctip|mspdb' || echo none
-          sleep 3; rm -f bin/vctip.exe bin/vctip.exe.config
-          echo "--- without vctip"; ./bin/cl.exe /nologo /X /c /EHsc /MT /Brepro /wd4117 '/D__DATE__="redacted"' '/D__TIME__="redacted"' '/D__TIMESTAMP__="redacted"' /I. /Foa2.obj src/a.cc; echo "exit $?"
-          sha256sum a1.obj a2.obj
-          mkdir -p other/src && cp src/* other/src/ && cd other && ../bin/cl.exe /nologo /X /c /EHsc /MT /Brepro /wd4117 '/D__DATE__="redacted"' '/D__TIME__="redacted"' '/D__TIMESTAMP__="redacted"' /I. /Foa3.obj src/a.cc; cd ..; sha256sum other/a3.obj
-          echo "--- absolute paths in the object:"; grep -a -o -i 'bazel-cc-hermetic[^[:cntrl:]]*' a1.obj | head -5 || true
-          echo "--- dbg"; ./bin/cl.exe /nologo /X /c /EHsc /MT /Brepro /Z7 /Od /I. /Foa4.obj src/a.cc; grep -a -o -i 'D:.a.[^[:cntrl:]]*' a4.obj | head -5 || true
-          echo "--- pathmap"; ./bin/cl.exe /nologo /X /c /EHsc /MT /Brepro /Z7 /Od "/pathmap:$(cygpath -w "$PWD")=." /I. /Foa5.obj src/a.cc; grep -a -o -i 'D:.a.[^[:cntrl:]]*' a5.obj | head -5 || true
-          echo "--- assembly and preprocessed"; ./bin/cl.exe /nologo /X /c /EHsc /MT /I. /FA /Faa.asm /Foa6.obj src/a.cc; ./bin/cl.exe /nologo /X /P /Fia.i /I. src/a.cc; ls -l a.asm a.i || true
-          echo "--- external headers"; ./bin/cl.exe /nologo /X /c /external:W0 /external:Isrc /W4 /I. /Foa7.obj src/a.cc; echo "exit $?"
-          echo "--- lib with a response file"; echo '/OUT:a.lib a1.obj' > p.txt; ./bin/lib.exe /nologo @p.txt; echo "exit $?"
-          echo "--- link"; ./bin/link.exe /nologo /Brepro /DLL /NOENTRY /NODEFAULTLIB /OUT:a.dll a1.obj; echo "exit $?"; ls -l a.*
+          rm -f bin/vctip.exe; root=$PWD
+          for d in one two; do mkdir -p $d/src; printf '#pragma once\n#define V 3\n' > $d/src/v.h
+            printf '#include "src/v.h"\nconst char* s = "<" __DATE__ "|" __TIME__ "|" __TIMESTAMP__ ">";\nconst char* f = __FILE__;\nint add(int a) { return a + V; }\nint main() { return add(-3); }\n' > $d/src/a.cc; done
+          printf '#define __DATE__ "redacted"\n#define __TIME__ "redacted"\n#define __TIMESTAMP__ "redacted"\n' | tee one/redact.h > two/redact.h
+          try() { name=$1; shift; echo "=== $name: $*"
+            for d in one two; do (cd $d; ../bin/cl.exe /nologo /X /c /EHsc /MT /I. "$@" /Foa.obj src/a.cc 2>&1 | grep -v '^a.cc$'; [ -f a.obj ] || echo "no object"; grep -a -o '<[^>]*|[^>]*>' a.obj; grep -a -o -i 'D:.a.[^[:cntrl:]]*' a.obj | head -3
+              ../bin/link.exe /nologo /Brepro /NOENTRY /DLL /NODEFAULTLIB /OUT:a.dll a.obj); sleep 2; done
+            sha256sum one/a.obj two/a.obj one/a.dll two/a.dll | cut -c1-16,65-; rm -f one/a.* two/a.*; }
+          D1='/D__DATE__="redacted"'; D2='/D__TIME__="redacted"'; D3='/D__TIMESTAMP__="redacted"'
+          try plain
+          try brepro /Brepro
+          try brepro-defines /Brepro /wd4117 "$D1" "$D2" "$D3"
+          try deterministic /experimental:deterministic
+          try deterministic-defines /experimental:deterministic /wd4117 /wd5048 "$D1" "$D2" "$D3"
+          try nodatetime /Brepro /d1nodatetime
+          try nodatetime-defines /Brepro /d1nodatetime /wd4117 "$D1" "$D2" "$D3"
+          try forced-include /Brepro /wd4117 /FIredact.h
+          try nodatetime-forced-include /Brepro /d1nodatetime /wd4117 /FIredact.h
+          try trimfile /Brepro "/d1trimfile:D:\\a\\bazel-cc-hermetic\\bazel-cc-hermetic\\"
+          try pathmap-dot /experimental:deterministic /pathmap:.=x
+          try debug /Brepro /Z7
+          cd one; for w in /Brepro /experimental:deterministic; do echo "== warnings $w"; ../bin/cl.exe /nologo /X /c $w /W4 /Foa.obj src/a.cc; done
