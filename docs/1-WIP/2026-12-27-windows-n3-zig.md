@@ -8,15 +8,15 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-12-27 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file + discovery
+- [wf 1] ✅ 2026-12-27 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file + discovery (1739b82)
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/, docs/code-issues/ and docs/deferred-answers/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-- [wf 2] ⬜ `/plan-red` Red — acceptance and failing tests, committed ·
-  - [ ] Create failing acceptance tests
-  - [ ] Run acceptance tests (verify they fail)
-  - [ ] TDD Red — write failing unit/integration tests
+- [wf 2] ✅ 2026-12-27 `/plan-red` Red — acceptance and failing tests, committed · tests/zig_launcher_test.sh (launcher does not build) and the zig case of tests/windows_hosts_test.sh failing — commit 2
+  - [x] Create failing acceptance tests
+  - [x] Run acceptance tests (verify they fail)
+  - [x] TDD Red — write failing unit/integration tests
 - [wf 3] ⬜ `/green` Green — implement until every red test passes ·
   - [ ] Milestone 1: the launcher builds, and its rewrites match the `sh` launchers'
   - [ ] Milestone 2: `examples/zig` passes on `windows-latest`
@@ -67,7 +67,7 @@ zig needs its subcommand (`cc`, `c++`, `ar`) as the first argument, cache direct
 ## Stack Context
 
 - **Stack:** `#windows` — Windows as a target and a host. Position **3 of 4**, node **n3**
-- **PR:** #pending
+- **PR:** #57 — https://github.com/mantasindrasius/bazel-cc-hermetic/pull/57
 - **Kind:** Feature · **Workflow:** feature preset; pass 2 is stubs plus failing tests
 - **Branch:** `pr-3-windows-zig` · **Base:** `pr-2-windows-hosts`
 - **Successor branch:** `pr-4-windows-msvc`

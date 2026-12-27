@@ -6,7 +6,7 @@
 #   exe:            the clang family's tools resolve to the archive's .exe files.
 #   no_posix_tools: fetching and pruning an archive runs no find, rm or chmod (a Windows machine has
 #                   none): they are shadowed by programs that fail.
-#   zig:            a zig compiler with a Windows archive fails and names the family.
+#   zig:            a zig compiler with a Windows archive uses native launchers, one per tool role.
 #
 # Usage: tests/windows_hosts_test.sh
 # Env:   BAZEL (default: bazel), BAZEL_STARTUP_OPTS (e.g. --nohome_rc).
@@ -89,12 +89,11 @@ fi
 workspace zig zig
 cd "$work/zig"
 # shellcheck disable=SC2086
-if out=$($bazel $startup query '@cc_toolchains//:all' 2>&1); then
-  fail zig "expected a failure, but the hub loads" ""
-elif printf '%s\n' "$out" | grep -q -F "the 'zig' family does not support the host 'windows-x86_64'"; then
-  echo "ok   zig: fails and names the family and the host"
+if out=$($bazel $startup query 'kind("zig_launcher rule", deps(kind("cc_tool rule", @cc_toolchains//:all), 1))' 2>&1) &&
+  [ "$(printf '%s\n' "$out" | grep -c '^@.*//')" = 3 ]; then
+  echo "ok   zig: ar, cc and cxx each run through a native launcher"
 else
-  fail zig "the failure does not name the family and the host:" "$out"
+  fail zig "expected three zig_launcher targets behind the zig tools:" "$out"
 fi
 
 [ -z "$failed" ] || { echo "windows host cases failed:$failed"; exit 1; }
