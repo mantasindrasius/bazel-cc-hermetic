@@ -128,8 +128,9 @@ named module's tags are skipped as if it declared none).
 ### `cc.archive(name, host, urls, sha256, strip_prefix, type, keep)`
 
 Downloads one compiler or sysroot archive. `host` is one of `linux-x86_64`,
-`linux-aarch64`, `macos-x86_64`, `macos-aarch64`, or `""` (any host — for a
-sysroot or a header-only archive). Declare the same `name` once per host
+`linux-aarch64`, `macos-x86_64`, `macos-aarch64`, `windows-x86_64`,
+`windows-aarch64`, or `""` (any host — for a sysroot or a header-only
+archive). Declare the same `name` once per host
 variant; every URL must hold the bytes pinned by `sha256`.
 
 An archive whose file names hold a character no Bazel target name or glob
@@ -277,9 +278,9 @@ the declared `cc.target`s.
 
 - Bazel 9 (the examples pin 9.3.3 via `.bazelversion`; Bazelisk reads it),
   `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
-- POSIX `sh` on the exec host (the zig family's launchers are `sh` scripts);
-  Windows hosts are not supported. Windows *targets* are: see
-  [Windows targets](docs/features/toolchains.md#windows-targets).
+- For the zig family, a POSIX `sh` on the exec host: its launchers are `sh`
+  scripts. It does not run on a Windows host yet; the `clang` and `gcc`
+  families do, see [Windows hosts](docs/features/toolchains.md#windows-hosts).
 
 ## Development
 
