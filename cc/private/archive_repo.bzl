@@ -6,6 +6,8 @@ add a fixed first argument itself, and its cache folders must be set in the
 environment), and generates a `BUILD` file exporting the tool binaries, the
 launchers and the directory targets the hub's tool rules reference.
 
+The rule runs no program, so it works on a host without POSIX tools.
+
 Every path the rule writes stays inside the generated repository; the hub
 refers to the files with `Label`s, never `external/...` strings.
 """
@@ -38,13 +40,7 @@ def _write_launcher(rctx, script, binary, subcommand, env, preamble):
     # The preamble may reference the binary and subcommand too, so the binary
     # and subcommand markers are replaced last, over the composed script.
     body = body.replace("@@BINARY@@", binary).replace("@@SUBCOMMAND@@", subcommand)
-    rctx.file(script, body)
-    result = rctx.execute(["chmod", "+x", script])
-    if result.return_code != 0:
-        fail("cc: could not make the launcher {script} executable: {stderr}".format(
-            script = script,
-            stderr = result.stderr,
-        ))
+    rctx.file(script, body, executable = True)
 
 # A path holding one of these characters can never appear in a Bazel target
 # name (`"`, `:`, `\`) and, for `*` and `?`, can never be named by a glob
@@ -69,19 +65,55 @@ def _glob_unsafe(path):
             return True
     return False
 
-def _tree_paths(rctx):
-    """Returns the repo-relative paths of every entry of the extracted archive, sorted.
+# Deeper than any archive: Starlark has no unbounded loop.
+_MAX_TREE_DEPTH = 1000
 
-    A file name holding a newline splits into two entries here — the same
-    limitation the rule's other `find` scans have always had; such a name
-    cannot be a target name either way.
+def _tree(rctx):
+    """Lists the extracted archive through the repository context, which needs no host tool.
+
+    A link to a directory is listed but not entered: the archive holds what it points to under its own
+    path, and a link to a parent directory would never end.
+
+    Returns:
+        A dict from the repo-relative path of every entry to a struct with its `path` object and
+        `is_real_dir`, False for files and links.
     """
-    result = rctx.execute(["find", "."])
-    if result.return_code != 0:
-        fail("cc: could not list the extracted archive: {stderr}".format(
-            stderr = result.stderr,
-        ))
-    return sorted([line[2:] for line in result.stdout.splitlines() if line.startswith("./")])
+    entries = {}
+    pending = [("", rctx.path("."))]
+    for _ in range(_MAX_TREE_DEPTH):
+        if not pending:
+            return entries
+        below = []
+        for prefix, directory in pending:
+            real_directory = directory.realpath
+            for child in directory.readdir(watch = "no"):
+                name = prefix + child.basename
+                is_real_dir = child.is_dir and child.realpath == real_directory.get_child(child.basename)
+                entries[name] = struct(path = child, is_real_dir = is_real_dir)
+                if is_real_dir:
+                    below.append((name + "/", child))
+        pending = below
+    fail("cc: archive '{}' nests directories deeper than {}".format(rctx.name, _MAX_TREE_DEPTH))
+
+def _empty_directories(tree, deleted):
+    """Returns the directories of `tree` that hold nothing once the `deleted` paths are gone, sorted.
+
+    A directory whose every entry was deleted counts as empty.
+    """
+    gone = {path: True for path in deleted}
+    parents = {}
+    kept_dirs = []
+
+    # Sorted order visits a directory before its entries.
+    for path in sorted(tree.keys()):
+        parent = path.rpartition("/")[0]
+        if path in gone or parent in gone:
+            gone[path] = True
+            continue
+        parents[parent] = True
+        if tree[path].is_real_dir:
+            kept_dirs.append(path)
+    return [path for path in kept_dirs if path not in parents]
 
 def _keep_prefixes(keep):
     """Normalizes `keep` into disjoint archive-relative path prefixes.
@@ -193,15 +225,6 @@ def _unwanted_paths(paths, prefixes):
             delete.append(path)
     return delete
 
-def _delete(rctx, paths):
-    """Deletes repo-relative paths, in batches that stay far under the argv limit."""
-    for start in range(0, len(paths), 500):
-        result = rctx.execute(["rm", "-rf"] + ["./" + path for path in paths[start:start + 500]])
-        if result.return_code != 0:
-            fail("cc: could not remove the unkept or unnameable archive files: {stderr}".format(
-                stderr = result.stderr,
-            ))
-
 def _glob_expr(pattern, also_excluded = []):
     """Renders one `glob(...)` expression, excluding the exported tools where given."""
     text = ""
@@ -291,12 +314,13 @@ def _cc_archive_impl(rctx):
     # a name they could not carry. A `keep` entry that is a glob or a
     # prefix matching nothing is rejected before any deletion, so a wrong
     # `keep` fails the fetch instead of emptying the archive (issue #46).
-    tree_paths = _tree_paths(rctx)
+    tree = _tree(rctx)
+    tree_paths = sorted(tree.keys())
     prefixes = _keep_prefixes(rctx.attr.keep)
     _validate_keep(rctx, rctx.attr.keep, prefixes, tree_paths)
     unwanted = _unwanted_paths(tree_paths, prefixes)
-    if unwanted:
-        _delete(rctx, unwanted)
+    for path in unwanted:
+        rctx.delete(tree[path].path)
 
     # Bazel materializes only files into action sandboxes, and the globs
     # below list files only: an archive directory that ships empty would
@@ -310,17 +334,7 @@ def _cc_archive_impl(rctx):
     # above, so a `keep` that removed a subtree keeps its directories from
     # coming back: only the empty directories of the kept subtrees get a
     # placeholder.
-    empty_dirs = rctx.execute(["find", ".", "-type", "d", "-empty"])
-    if empty_dirs.return_code != 0:
-        fail("cc: could not scan the archive for empty directories: {stderr}".format(
-            stderr = empty_dirs.stderr,
-        ))
-    for line in empty_dirs.stdout.splitlines():
-        # `find` prints the archive root itself when the whole archive is
-        # empty; there is nothing to keep alive there.
-        path = line[2:]
-        if not path:
-            continue
+    for path in _empty_directories(tree, unwanted):
         rctx.file(path + "/" + _EMPTY_DIR_PLACEHOLDER, "# Kept by bazel_cc_hermetic's cc extension: the archive ships this directory empty.\n")
 
     exported = []

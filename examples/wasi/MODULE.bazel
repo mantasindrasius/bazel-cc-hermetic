@@ -20,7 +20,6 @@ cc.archive(
     strip_prefix = "wasi-sdk-34.0-x86_64-linux",
     urls = ["https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-x86_64-linux.tar.gz"],
 )
-
 cc.archive(
     name = "wasi_sdk",
     host = "macos-aarch64",
@@ -28,13 +27,26 @@ cc.archive(
     strip_prefix = "wasi-sdk-34.0-arm64-macos",
     urls = ["https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-arm64-macos.tar.gz"],
 )
-
 cc.archive(
     name = "wasi_sdk",
     host = "macos-x86_64",
     sha256 = "87d27fa8adc68dee59bfbf2e22a6d34ef717c34d6bf1d8af2a56fc929d9ce0eb",
     strip_prefix = "wasi-sdk-34.0-x86_64-macos",
     urls = ["https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-x86_64-macos.tar.gz"],
+)
+cc.archive(
+    name = "wasi_sdk",
+    host = "windows-x86_64",
+    sha256 = "cccb5c323a9b34f0349a9b09e8804a0a7632c68c3310f4b5f437ed57d7e71d8f",
+    strip_prefix = "wasi-sdk-34.0-x86_64-windows",
+    urls = ["https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-x86_64-windows.tar.gz"],
+)
+cc.archive(
+    name = "wasi_sdk",
+    host = "windows-aarch64",
+    sha256 = "45e1c71f3e965621e7b98ebe1d37b0e4b1f77f3e8072113ffb4534e67b1a4b7c",
+    strip_prefix = "wasi-sdk-34.0-arm64-windows",
+    urls = ["https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-arm64-windows.tar.gz"],
 )
 
 # The WASI libc, libc++ and headers, as a separate sysroot archive (any host).
@@ -44,23 +56,14 @@ cc.archive(
     strip_prefix = "wasi-sysroot-34.0",
     urls = ["https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sysroot-34.0.tar.gz"],
 )
-
 cc.compiler(
     name = "wasi_sdk",
     archive = "wasi_sdk",
     family = "clang",
 )
-
 cc.target(
     name = "wasm32_wasip1",
     compiler = "wasi_sdk",
-    sysroot = "wasi_sysroot",
-    # The wasi-sysroot release keeps its libc++ headers in the eh/noeh trees;
-    # the noeh tree matches WASI's default of no exceptions. The directory is
-    # named relative to the sysroot archive itself. The archive keeps its empty
-    # include/c++/v1 — the directory clang's WASI driver requires to exist
-    # before it emits any C++ include path — in action sandboxes as well.
-    sysroot_include_dirs = ["include/wasm32-wasip1/noeh/c++/v1"],
     # The noeh libc++ that the driver links does not define __cxa_throw, so
     # the modules are compiled without exceptions (-fno-exceptions), matching
     # the library actually linked.
@@ -69,13 +72,19 @@ cc.target(
     # statically, and the clang family's -static-libstdc++ flag is a no-op
     # warning there, so the static-runtime args are turned off.
     static_cxx_runtime = False,
+    sysroot = "wasi_sysroot",
+    # The wasi-sysroot release keeps its libc++ headers in the eh/noeh trees;
+    # the noeh tree matches WASI's default of no exceptions. The directory is
+    # named relative to the sysroot archive itself. The archive keeps its empty
+    # include/c++/v1 — the directory clang's WASI driver requires to exist
+    # before it emits any C++ include path — in action sandboxes as well.
+    sysroot_include_dirs = ["include/wasm32-wasip1/noeh/c++/v1"],
     target_compatible_with = [
         "@platforms//cpu:wasm32",
         "@platforms//os:wasi",
     ],
     triple = "wasm32-wasip1",
 )
-
 use_repo(cc, "cc_archive_wasi_sysroot_any", "cc_toolchains")
 
 register_toolchains("@cc_toolchains//:all")
@@ -105,4 +114,20 @@ http_archive(
     sha256 = "51767ef35ea3c2653205c09892f174b75e507cf8ffccfcba00ed557832f0e72d",
     strip_prefix = "wasmtime-v51.0.0-x86_64-macos",
     urls = ["https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.0/wasmtime-v51.0.0-x86_64-macos.tar.xz"],
+)
+
+http_archive(
+    name = "wasmtime_windows_x86_64",
+    build_file_content = 'exports_files(["wasmtime.exe"])',
+    sha256 = "d2f5853a1cded9b1256b45cd57686b6855e69049ef07fd4ad78feb78dfa3aada",
+    strip_prefix = "wasmtime-v51.0.0-x86_64-windows",
+    urls = ["https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.0/wasmtime-v51.0.0-x86_64-windows.zip"],
+)
+
+http_archive(
+    name = "wasmtime_windows_aarch64",
+    build_file_content = 'exports_files(["wasmtime.exe"])',
+    sha256 = "6f59fea3e69543a24e95ed97de12b1ec3c693e58b261e660ae545c1187254cb9",
+    strip_prefix = "wasmtime-v51.0.0-aarch64-windows",
+    urls = ["https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.0/wasmtime-v51.0.0-aarch64-windows.zip"],
 )

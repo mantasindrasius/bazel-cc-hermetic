@@ -17,14 +17,14 @@
   - [x] Create failing acceptance tests
   - [x] Run acceptance tests (verify they fail)
   - [x] TDD Red — write failing unit/integration tests
-- [wf 3] ⬜ `/green` Green — implement until every red test passes ·
-  - [ ] Milestone 1: Windows host keys and `.exe` tool paths
-  - [ ] Milestone 2: the repository rule runs no POSIX tool, and `tests/archive_repo_test.sh` still passes
+- [wf 3] ⏳ 2026-12-27 `/green` Green — implement until every red test passes ·
+  - [x] Milestone 1: Windows host keys and `.exe` tool paths
+  - [x] Milestone 2: the repository rule runs no POSIX tool, and `tests/archive_repo_test.sh` still passes
   - [ ] Milestone 3: the clang, wasi and arm-gcc examples pass on `windows-latest`
   - [ ] Milestone 4: the clang and wasi examples pass on `windows-11-arm`
-  - [ ] Acceptance: An archive declared with a Windows host registers a toolchain that only runs on that host
-  - [ ] Acceptance: `bin/clang` resolves to `bin/clang.exe` on Windows hosts and is unchanged elsewhere
-  - [ ] Acceptance: Fetching and pruning an archive runs no `find`, `rm` or `chmod`
+  - [x] Acceptance: An archive declared with a Windows host registers a toolchain that only runs on that host
+  - [x] Acceptance: `bin/clang` resolves to `bin/clang.exe` on Windows hosts and is unchanged elsewhere
+  - [x] Acceptance: Fetching and pruning an archive runs no `find`, `rm` or `chmod`
   - [ ] Acceptance: The clang and wasi examples pass on both Windows runners, and arm-gcc on x86_64
 - [wf 4] ⬜ `/pr-wrap` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
@@ -143,6 +143,8 @@ a draft after a `#forcebuild` comment.
 ## Decisions & Trade-offs
 
 - **One implementation for all hosts**, not a Windows branch: the existing archive tests then cover the code Windows runs. Listing through the context API must not follow directory symlinks into loops, which `find` did not do.
+- **The new listing was compared with the old one on real archives**: the trees of Chromium clang (461 entries), a Debian sysroot (20,355) and the gcc 14 toolchain (4,626) are identical.
+- **The STM32 example's emulator tests stay Linux and macOS only.** On Windows its ELF tests prove the compiler; running QEMU there is not part of this change.
 - **arm-gcc runs on Windows x86_64 only.** xPack's 15.2.1 release was checked for win32-x64; no arm64 Windows archive was found.
 - **The tests keep using `sh_test`.** GitHub's Windows runners provide Git Bash. The toolchain itself must not need a shell.
 

@@ -10,16 +10,20 @@ WASI = [
 ]
 
 # wasmtime is a host tool: each host runs its own build (Linux x86_64, macOS
-# aarch64, macOS x86_64). Only the selected archive is ever fetched.
+# and Windows on aarch64 and x86_64). Only the selected archive is ever fetched.
 WASMTIME_DATA = select({
     ":macos_host_x86_64": ["@wasmtime_macos_x86_64//:wasmtime"],
     ":macos_host": ["@wasmtime_macos//:wasmtime"],
+    ":windows_host_aarch64": ["@wasmtime_windows_aarch64//:wasmtime.exe"],
+    ":windows_host_x86_64": ["@wasmtime_windows_x86_64//:wasmtime.exe"],
     "//conditions:default": ["@wasmtime//:wasmtime"],
 })
 
 WASMTIME_ARG = select({
     ":macos_host_x86_64": ["$(rootpath @wasmtime_macos_x86_64//:wasmtime)"],
     ":macos_host": ["$(rootpath @wasmtime_macos//:wasmtime)"],
+    ":windows_host_aarch64": ["$(rootpath @wasmtime_windows_aarch64//:wasmtime.exe)"],
+    ":windows_host_x86_64": ["$(rootpath @wasmtime_windows_x86_64//:wasmtime.exe)"],
     "//conditions:default": ["$(rootpath @wasmtime//:wasmtime)"],
 })
 
@@ -35,6 +39,17 @@ config_setting(
         "@platforms//cpu:x86_64",
     ],
 )
+
+[config_setting(
+    name = "windows_host_" + cpu,
+    constraint_values = [
+        "@platforms//os:windows",
+        "@platforms//cpu:" + cpu,
+    ],
+) for cpu in [
+    "aarch64",
+    "x86_64",
+]]
 
 platform(
     name = "wasm32_wasip1",
