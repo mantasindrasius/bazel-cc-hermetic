@@ -3,7 +3,8 @@
 # execute them on GitHub's arm64 runner. A binary that only looks right (a bad ELF
 # header, a wrong sysroot) fails here, not in front of a user on real arm64 hardware.
 # The windows-* jobs do the same for Windows: x86_64 and arm64 programs built on Linux and on macOS
-# with llvm-mingw (examples/windows_gnu) and with clang for the MSVC ABI (examples/windows_msvc), executed on GitHub's Windows runners.
+# with llvm-mingw (examples/windows_gnu) and with clang for the MSVC ABI (examples/windows_msvc),
+# executed on GitHub's Windows runners.
 name: Cross-host
 
 on:
@@ -142,7 +143,9 @@ jobs:
       - name: MSVC example tests
         working-directory: examples/windows_msvc
         run: |
-          bazel test --repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1 --repo_env=BAZEL_WINDOWS_SDK_EULA=1 //...
+          licenses="--repo_env=BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA=1 --repo_env=BAZEL_WINDOWS_SDK_EULA=1"
+          bazel test -c dbg $licenses //...
+          bazel test $licenses //...
           cp -L bazel-bin/{hello,selftest}_msvc_{x86_64,aarch64,x86_64_dynamic}.exe ../../windows-programs/
 
       - name: Upload the Windows programs
