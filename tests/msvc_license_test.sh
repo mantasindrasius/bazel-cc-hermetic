@@ -23,5 +23,15 @@ for name in BAZEL_MSVC_RUNTIME_VISUAL_STUDIO_EULA BAZEL_WINDOWS_SDK_EULA; do
     echo "FAIL $name is not named:"; printf '%s\n' "$out" | grep -E 'ERROR|Error' | head -3; failed="$failed $name"
   fi
 done
-[ -z "$failed" ] || { echo "not named:$failed"; exit 1; }
+
+# Microsoft's files must be out of reach without the opt-ins: only `@cc_msvc`, which checks them, may name
+# the repositories that download the files.
+# shellcheck disable=SC2086
+hub="$($bazel $startup info output_base 2>/dev/null)/external/bazel_cc_hermetic++cc+cc_toolchains/BUILD.bazel"
+if grep -q -e '@msvc_runtime' -e '@windows_sdk' "$hub"; then
+  echo "FAIL the hub names Microsoft's repositories itself: $hub"; failed="$failed hub"
+else
+  echo "ok   the hub reaches Microsoft's files through the license check only"
+fi
+[ -z "$failed" ] || { echo "failed:$failed"; exit 1; }
 echo "the build names both licenses"

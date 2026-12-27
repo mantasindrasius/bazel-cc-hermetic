@@ -33,6 +33,7 @@ bzl_library(
         ":families",
         ":hosts",
         ":mingw",
+        ":msvc",
     ],
 )
 

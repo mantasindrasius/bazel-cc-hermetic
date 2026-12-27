@@ -17,14 +17,14 @@
   - [x] Create failing acceptance tests
   - [x] Run acceptance tests (verify they fail)
   - [x] TDD Red — write failing unit/integration tests
-- [wf 3] ⬜ `/green` Green — implement until every red test passes ·
+- [wf 3] ⏳ 2026-12-27 `/green` Green — implement until every red test passes ·
   - [ ] Milestone 1: C programs cross-build from Linux for both architectures
   - [ ] Milestone 2: C++ with Microsoft's STL, static and dynamic CRT, `dbg` and `opt`
   - [ ] Milestone 3: cross-built programs run on both Windows runners
   - [ ] Milestone 4: native builds pass on both Windows runners
   - [ ] Acceptance: C and C++ programs build for both MSVC triples from Linux, macOS and Windows hosts, and run on Windows
   - [ ] Acceptance: The dynamic and the static C runtime can both be selected
-  - [ ] Acceptance: Without the license opt-ins, a `clang-cl` build fails with a message naming them, and other targets still build
+  - [x] Acceptance: Without the license opt-ins, a `clang-cl` build fails with a message naming them, and other targets still build
   - [ ] Acceptance: No GNU-style flag reaches `lld-link`
 - [wf 4] ⬜ `/pr-wrap` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
@@ -61,22 +61,22 @@ Much Windows software and most prebuilt libraries use the MSVC ABI, which MinGW 
 
 ## Stack Context
 
-- **Stack:** `#windows` — Windows as a target and a host. Position **4 of 4**, node **n4**
+- **Stack:** `#windows` — Windows as a target and a host. Position **4 of 5**, node **n4**
 - **PR:** #58 — https://github.com/mantasindrasius/bazel-cc-hermetic/pull/58
 - **Kind:** Feature · **Workflow:** feature preset; pass 2 is stubs plus failing tests
 - **Branch:** `pr-4-windows-msvc` · **Base:** `pr-3-windows-zig`
-- **Successor branch:** none — top of stack
+- **Successor branch:** `pr-5-windows-msvc-cl`
 - **Owned API surface:** the `clang-cl` entry in `FAMILIES`; `msvc_toolchain_lines()` in `cc/private/msvc.bzl`; `examples/windows_msvc`
 - **Greenable independently?** no — needs n1 (output names) and n2 (native Windows hosts) green first
 
 ### Green wave
 
-- **Wave:** 3 of 3 · **Node:** n4
+- **Wave:** 3 of 4 · **Node:** n4
 - **Concurrent with:** n3
-- **Blocks:** nothing
+- **Blocks:** n5 (reuses this family's arguments, Microsoft's files and the license check)
 
-    n1 → n2, n4      n2 → n3, n4
-    line: n1 · n2 · n3, n4      (· = wave boundary; bottom of the stack on the left)
+    n1 → n2, n4      n2 → n3, n4      n4 → n5
+    line: n1 · n2 · n3, n4 · n5      (· = wave boundary; bottom of the stack on the left)
 
 ### Trunk-merge safety
 
@@ -154,6 +154,11 @@ a draft after a `#forcebuild` comment.
 - **`static_cxx_runtime` selects the C runtime**: True (the default) links it statically (`/MT`), False uses its DLLs (`/MD`). No new attribute.
 - **The example needs the license opt-ins**, so it is not in the macOS example check; `cross-host.yml` and the Linux job set them. On a developer machine it only runs after that developer opts in.
 - **Complexity 5** because rules_cc 0.2.28 has no ready CL-dialect argument set that was found; the size of `msvc.bzl` is the main uncertainty.
+
+- **This module checks both licenses itself.** `windows_support` 0.5.0 checks only the Visual Studio one and would download the Windows SDK without asking. The arguments therefore live in a repository of their own, `@cc_msvc`, which fails until both variables are set and is the only one that names Microsoft's files.
+- **`lld-link` is called directly**, not through clang, so no driver adds flags or looks for an installed Visual Studio.
+- **Debug builds use the release runtime** (`/MT`, `/MD`): Microsoft does not allow redistributing the debug one.
+- **`sysroot`, `include_dirs`, `lib_dirs`, `gcc_install_dir` and `freestanding` are rejected** for this family instead of being ignored.
 
 ## Testing Plan
 

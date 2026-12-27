@@ -1,0 +1,1 @@
+cc: target 'windows' sets freestanding and lib_dirs, which the 'clang-cl' family does not support

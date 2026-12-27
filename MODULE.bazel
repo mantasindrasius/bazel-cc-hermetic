@@ -7,6 +7,16 @@ bazel_dep(name = "rules_cc", version = "0.2.28")
 bazel_dep(name = "platforms", version = "1.1.0")
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "rules_shell", version = "0.10.0")
+bazel_dep(name = "windows_support", version = "0.5.0")
+
+# Microsoft's C runtime and Windows SDK, for the families that target the MSVC ABI. Only `@cc_msvc`
+# refers to them, and it does not exist until the user accepts both licenses (cc/private/msvc.bzl).
+# The versions are windows_support's defaults; a root module may configure others.
+msvc_runtime = use_extension("@windows_support//windows:extensions.bzl", "msvc_runtime")
+use_repo(msvc_runtime, "msvc_runtime")
+
+windows_sdk = use_extension("@windows_support//windows:extensions.bzl", "windows_sdk")
+use_repo(windows_sdk, "windows_sdk")
 
 # The module's own view of the hub its cc extension generates: cc/defs.bzl
 # refers to `@cc_toolchains` (the generated targets.bzl, the per-target
