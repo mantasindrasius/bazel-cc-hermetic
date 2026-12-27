@@ -126,13 +126,17 @@ FAMILIES = {
         },
         # zig needs a writable cache; it lives under TMPDIR, outside the
         # sandbox, the same choice hermetic_cc_toolchain makes. zig creates
-        # the folder itself. ZIG_LIB_DIR pins the archive's own lib folder:
-        # relative to the launcher, so the include paths zig emits stay
-        # exec-root-relative and Bazel can match them against the archive's
-        # allowlisted directories.
+        # the folder itself. Each copy of zig on disk has its own cache, named
+        # after the inode of the binary: concurrent processes of different
+        # copies deadlock on the file locks of a shared one. The inode is the
+        # same through a sandbox's symlinks, where the path is not, and keeps
+        # machine-specific paths out of the launcher. ZIG_LIB_DIR pins the
+        # archive's own lib folder: relative to the launcher, so the include
+        # paths zig emits stay exec-root-relative and Bazel can match them
+        # against the archive's allowlisted directories.
         launcher_env = [
-            "ZIG_LOCAL_CACHE_DIR=${TMPDIR:-/tmp}/zig-cache",
-            "ZIG_GLOBAL_CACHE_DIR=${TMPDIR:-/tmp}/zig-cache",
+            "ZIG_LOCAL_CACHE_DIR=\"${TMPDIR:-/tmp}/zig-cache/$(ls -Lid \"$(dirname \"$0\")/@@BINARY@@\" | sed 's/^ *//; s/ .*//')\"",
+            "ZIG_GLOBAL_CACHE_DIR=\"$ZIG_LOCAL_CACHE_DIR\"",
             "ZIG_LIB_DIR=\"$(dirname \"$0\")/lib\"",
         ],
         # The date macros are redacted so builds are reproducible across
