@@ -605,6 +605,9 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner
         lines.append("        \":mode_dbg\": %s," % _labels(msvc.dbg_features))
         lines.append("        \"//conditions:default\": [],")
         lines.append("    }),")
+
+        # Windows limits a command line to 32,767 characters.
+        lines.append("    supports_param_files = True,")
     else:
         lines.append("    known_features = [\"%s\"]," % _REPLACE_LEGACY_FEATURE)
         lines.append("    enabled_features = [\"%s\"]," % _REPLACE_LEGACY_FEATURE)

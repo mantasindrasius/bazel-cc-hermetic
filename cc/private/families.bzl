@@ -19,6 +19,9 @@ run:
 - `static_cxx_flags`: the link flags a target with `static_cxx_runtime = True`
   gets (`getattr`-optional; empty means the family links the C++ runtime
   statically by itself and needs no flags).
+- `aliases`: names a tool may be missing under in an archive -> the program
+  in the archive that is the same tool; the archive repository links the
+  missing name to it (`getattr`-optional).
 - `msvc`: whether the family targets the MSVC ABI and takes `cl.exe`-style
   flags; its arguments come from `msvc.bzl`, not from this table
   (`getattr`-optional).
@@ -95,6 +98,11 @@ FAMILIES = {
         launcher_env = [],
         launcher_preambles = {},
         args = [],
+        # The same program: lld takes link.exe's flags when it is called by
+        # that name. llvm-mingw's Windows archives ship it as `ld.lld` only.
+        # (`-flavor link` is no substitute: lld does not look for it in the
+        # file that holds a long command line.)
+        aliases = {"bin/lld-link": "bin/ld.lld"},
         msvc = True,
     ),
     "gcc": struct(

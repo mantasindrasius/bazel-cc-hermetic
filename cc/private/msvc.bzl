@@ -51,13 +51,18 @@ _NAME_PATTERNS = {
     "static_library": ".lib",
 }
 
-# Bazel reads these by name. The first switches off its built-in GNU-style flags; Windows code is always
-# position-independent, so `--force_pic` has nothing to add; the last declares the linker's .pdb file.
+# Bazel reads these by name: no built-in GNU-style flags; `--force_pic` is accepted and adds nothing, as
+# Windows code is always position-independent; long archiver command lines go into a file, as the linker's
+# do, quoted the way both tools read it.
 _FEATURES = [
+    "archive_param_file",
     "no_legacy_features",
     "supports_pic",
-    "generate_pdb_file",
+    "windows_quoting_for_param_files",
 ]
+
+# Declares the .pdb file the linker writes in a debug build.
+_DBG_FEATURE = "generate_pdb_file"
 
 def msvc_arch(triple):
     """Returns Microsoft's name of the architecture of an MSVC target triple.
@@ -267,7 +272,7 @@ def msvc_build_file():
     ]
     for mode in ["dbg", "opt"]:
         lines += _rule("config_setting", "mode_" + mode, values = {"compilation_mode": mode})
-    for feature in _FEATURES:
+    for feature in _FEATURES + [_DBG_FEATURE]:
         lines += _rule("cc_feature", feature, feature_name = repr(feature))
     for category in sorted(_NAME_PATTERNS):
         lines += _rule(
@@ -306,8 +311,8 @@ def msvc_toolchain_attrs(triple, static_crt, target_args):
             "@rules_cc//cc/toolchains/args/strip_flags",
         ],
         name_patterns = ["@cc_msvc//:%s_name" % category for category in sorted(_NAME_PATTERNS)],
-        features = ["@cc_msvc//:no_legacy_features", "@cc_msvc//:supports_pic"],
-        dbg_features = ["@cc_msvc//:generate_pdb_file"],
+        features = ["@cc_msvc//:" + feature for feature in _FEATURES],
+        dbg_features = ["@cc_msvc//:" + _DBG_FEATURE],
     )
 
 def _cc_msvc_impl(rctx):

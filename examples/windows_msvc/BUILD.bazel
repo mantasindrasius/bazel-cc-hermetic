@@ -16,6 +16,7 @@ MACHINES = {
 
 PROGRAMS = [
     "hello",
+    "long_link",
     "selftest",
 ]
 
@@ -37,6 +38,14 @@ cc_binary(
     srcs = ["src/selftest.cc"],
     target_compatible_with = WINDOWS,
     deps = [":greeting"],
+)
+
+# A link command too long for Windows (32,767 characters), so Bazel passes it in a file.
+cc_binary(
+    name = "long_link",
+    srcs = ["src/hello.c"],
+    linkopts = ["/LIBPATH:unused_%d_" % i + "x" * 200 for i in range(200)],
+    target_compatible_with = WINDOWS,
 )
 
 # The programs the Windows CI jobs run: <program>_<cc.target>.

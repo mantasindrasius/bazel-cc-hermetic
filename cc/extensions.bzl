@@ -339,6 +339,15 @@ def _archive_tool_attrs(archive_name, host, compilers, targets):
                     launcher_preambles[script] = fam.launcher_preambles.get(role, "")
     return tools, launchers, subcommands, launcher_env, launcher_preambles
 
+def _archive_aliases(archive_name, host, compilers):
+    """Returns the `aliases` of the archive repo of one host, from the families of its compilers."""
+    return {
+        host_executable(alias, host): host_executable(program, host)
+        for c in compilers.values()
+        if c.archive == archive_name
+        for alias, program in getattr(FAMILIES[c.family], "aliases", {}).items()
+    }
+
 def _cc_impl(module_ctx):
     modules = module_ctx.modules
 
@@ -361,6 +370,7 @@ def _cc_impl(module_ctx):
                 strip_prefix = tag.strip_prefix,
                 type = tag.type,
                 keep = tag.keep,
+                aliases = _archive_aliases(aname, host, compilers),
                 tools = tools,
                 launchers = launchers,
                 subcommands = subcommands,
