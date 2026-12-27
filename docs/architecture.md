@@ -207,7 +207,7 @@ legacy `static_libgcc` behaviour is covered by the replacement args.
 `cc/private/families.bzl` holds one table per compiler family — the default
 tool path per role, the subcommand each tool runs, the environment lines
 every launcher exports, and optional per-role shell preambles. The `zig`,
-`clang`, `clang-cl`, `gcc` and `msvc` families are defined.
+`clang`, `clang-cl`, `emscripten`, `gcc` and `msvc` families are defined.
 
 The gcc family runs the archive's prefixed binaries directly
 (`bin/{prefix}gcc`, `bin/{prefix}g++`, `bin/{prefix}ar`,
@@ -232,6 +232,20 @@ No family entry is needed for the linker: clang's driver picks the lld
 flavour that matches the target (`ld.lld` on ELF, `wasm-ld` on a wasm
 triple) from the archive's `bin/`, which the archive repository therefore
 puts into the tools' data.
+
+The emscripten family's compilers are Python scripts (`script_roles`):
+
+- the archive repository writes a `sh` launcher per script. It starts the Python
+  that `CC_PYTHON` names; the hub sets `CC_PYTHON` and `CC_NODE` with `cc_args`
+  that hold the labels of the two archives, so no repository name is written down;
+- the archive repository also writes `emscripten/.emscripten`, `emcc`'s
+  configuration (`files`). `FROZEN_CACHE` stops `emcc` from building libraries into
+  the archive;
+- the path of clang is relative and `--sysroot` is passed (`archive_sysroot`).
+  `emcc`'s defaults are absolute and would put the machine's paths into the depfiles;
+- Bazel accepts only `.exe`, `.wasm` or nothing as the extension of a toolchain's
+  executables. `emscripten_module` therefore calls `cc_common.link` with a name that ends in
+  `.js`, and declares the `.wasm` file as an additional output.
 
 The clang-cl family (`msvc = True` in its table) shares no flag with the
 others. The hub leaves out its GNU-style args and takes `cl.exe`-style ones from

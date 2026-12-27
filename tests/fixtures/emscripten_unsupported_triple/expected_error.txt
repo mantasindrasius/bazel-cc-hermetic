@@ -1,0 +1,1 @@
+cc: target 'wasm': the 'emscripten' family builds for wasm32-unknown-emscripten and wasm64-unknown-emscripten, not for 'wasm32-wasip1'

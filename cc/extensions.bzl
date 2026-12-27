@@ -46,6 +46,14 @@ _compiler = tag_class(
         ),
         "family": attr.string(mandatory = True),
         "tools": attr.string_dict(default = {}),
+        "python": attr.string(
+            default = "",
+            doc = "The `cc.archive` of the Python that runs the compiler, `bin/python3` at its root. Required by the `emscripten` family, for no other.",
+        ),
+        "node": attr.string(
+            default = "",
+            doc = "The `cc.archive` of the Node.js the compiler runs, `bin/node` at its root. Required by the `emscripten` family, for no other.",
+        ),
         "env": attr.string_dict(
             default = {},
             doc = "Environment variables set for every action of the compiler's tools. A value may use the `{archive_root}` placeholder, which stands for the archive's execroot-relative root (`external/<module>++cc+cc_archive_…`); such a value is rendered as a `cc_args` that substitutes the archive root's directory label, so no repository path is ever hardcoded (e.g. `env = {{\"GCC_EXEC_PREFIX\": \"{{archive_root}}/lib/gcc/\"}}` for the esp gcc dynconfig compilers, whose depfiles must record archive-relative paths).",
@@ -157,6 +165,31 @@ def _collect_archives(modules):
             )
     return archives
 
+def _check_interpreters(name, fam, prefix, tag, archives):
+    """Validates a compiler's `python` and `node`; returns the scoped archive name of each, or ""."""
+    interpreters = {}
+    for attribute in ("python", "node"):
+        value = getattr(tag, attribute)
+        interpreters[attribute] = prefix + value if value else ""
+        if not getattr(fam, "script_roles", []):
+            if value:
+                fail("cc: compiler '{}' sets {}, which the '{}' family does not use".format(name, attribute, tag.family))
+            continue
+        if not value:
+            fail("cc: compiler '{}' names no {} archive; the '{}' family needs one".format(name, attribute, tag.family))
+        if interpreters[attribute] not in archives:
+            fail("cc: compiler '{}' references unknown {} archive '{}'; declared archives: {}".format(
+                name,
+                attribute,
+                interpreters[attribute],
+                _declared_archives(archives),
+            ))
+    if getattr(fam, "script_roles", []):
+        for host in archives[prefix + tag.archive]:
+            if is_windows_host(host):
+                fail("cc: compiler '{}': the '{}' family does not run on Windows hosts, but its archive has a variant for '{}'".format(name, tag.family, host))
+    return interpreters
+
 def _collect_compilers(modules, archives):
     compilers = {}
     for mod in modules:
@@ -180,6 +213,7 @@ def _collect_compilers(modules, archives):
                     archive,
                     ", ".join(sorted(archives.keys())) or "none",
                 ))
+            interpreters = _check_interpreters(name, fam, prefix, tag, archives)
             for role in tag.tools.keys():
                 if role not in fam.tools:
                     fail("cc: compiler '{}' sets unknown tool '{}'; the '{}' family knows: {}".format(
@@ -193,6 +227,8 @@ def _collect_compilers(modules, archives):
                 family = tag.family,
                 tools = tag.tools,
                 env = tag.env,
+                python = interpreters["python"],
+                node = interpreters["node"],
             )
     return compilers
 
@@ -212,6 +248,16 @@ def _check_msvc_target(name, family, tag):
     unsupported = [attribute for attribute in _NOT_FOR_MSVC if getattr(tag, attribute)]
     if unsupported:
         fail("cc: target '{}' sets {}, which the '{}' family does not support".format(name, " and ".join(unsupported), family))
+
+# emcc brings its own sysroot and links its own runtime.
+_NOT_FOR_EMSCRIPTEN = ["freestanding", "sysroot"]
+
+def _check_emscripten_target(name, tag):
+    if tag.triple not in ("wasm32-unknown-emscripten", "wasm64-unknown-emscripten"):
+        fail("cc: target '{}': the 'emscripten' family builds for wasm32-unknown-emscripten and wasm64-unknown-emscripten, not for '{}'".format(name, tag.triple))
+    unsupported = [attribute for attribute in _NOT_FOR_EMSCRIPTEN if getattr(tag, attribute)]
+    if unsupported:
+        fail("cc: target '{}' sets {}, which the 'emscripten' family does not support".format(name, " and ".join(unsupported)))
 
 def _collect_targets(modules, archives, compilers):
     targets = {}
@@ -241,6 +287,8 @@ def _collect_targets(modules, archives, compilers):
             fam = FAMILIES[compilers[compiler].family]
             if getattr(fam, "msvc", False):
                 _check_msvc_target(name, compilers[compiler].family, tag)
+            if compilers[compiler].family == "emscripten":
+                _check_emscripten_target(name, tag)
             if family_needs_prefix(fam) and not getattr(fam, "microsoft_compiler", False):
                 # A prefixed family names its tools after the target; the
                 # triple is the prefix when none is declared explicitly.
@@ -303,24 +351,36 @@ def _collect_targets(modules, archives, compilers):
 def _archive_tool_attrs(archive_name, host, compilers, targets):
     """Computes the tool and launcher attributes the archive repo of one host needs.
 
-    Returns (tools, launchers, subcommands, launcher_env, launcher_preambles):
+    Returns (tools, launchers, subcommands, launcher_env, launcher_preambles,
+    script_launchers, files):
     the tool binaries to export (`tools`: role -> the paths, one per distinct
     target prefix for a prefixed family), and — for every compiler of this
     archive whose family runs a subcommand — the launcher script to write,
     the subcommand it passes, the environment lines it sets and the extra
     shell it runs before the exec line. A Windows archive gets no scripts:
-    the hub builds native launchers for it (`zig_launcher`).
+    the hub builds native launchers for it (`zig_launcher`). The last two are
+    the launchers of a family's Python scripts and the files it adds to the archive.
     """
     tools = {}
     launchers = {}
     subcommands = {}
     launcher_env = {}
     launcher_preambles = {}
+    script_launchers = {}
+    files = {}
     for cname in sorted(compilers.keys()):
         c = compilers[cname]
+        for role, archive, program in [("node", c.node, "bin/node"), ("python", c.python, "bin/python3")]:
+            if archive == archive_name:
+                tools[role] = [program]
         if c.archive != archive_name:
             continue
         fam = FAMILIES[c.family]
+        files.update(getattr(fam, "files", {}))
+        for role in getattr(fam, "script_roles", []):
+            launcher = "{}-{}".format(cname, role)
+            script_launchers[launcher] = c.tools.get(role, fam.tools[role])
+            launcher_env[launcher] = "\n".join(fam.launcher_env)
         if family_needs_prefix(fam):
             # A prefixed family names its tools per target: export every
             # distinct prefixed path of every target of this compiler.
@@ -348,7 +408,7 @@ def _archive_tool_attrs(archive_name, host, compilers, targets):
                     subcommands[script] = subcommand
                     launcher_env[script] = "\n".join(fam.launcher_env)
                     launcher_preambles[script] = fam.launcher_preambles.get(role, "")
-    return tools, launchers, subcommands, launcher_env, launcher_preambles
+    return tools, launchers, subcommands, launcher_env, launcher_preambles, script_launchers, files
 
 def _archive_aliases(archive_name, host, compilers):
     """Returns the `aliases` of the archive repo of one host, from the families of its compilers."""
@@ -372,7 +432,7 @@ def _cc_impl(module_ctx):
 
     for aname in sorted(archives.keys()):
         for host in sorted(archives[aname].keys()):
-            tools, launchers, subcommands, launcher_env, launcher_preambles = _archive_tool_attrs(aname, host, compilers, targets)
+            tools, launchers, subcommands, launcher_env, launcher_preambles, script_launchers, files = _archive_tool_attrs(aname, host, compilers, targets)
             tag = archives[aname][host]
             cc_archive(
                 name = "cc_archive_{}{}".format(aname, host_repo_suffix(host)),
@@ -387,6 +447,8 @@ def _cc_impl(module_ctx):
                 subcommands = subcommands,
                 launcher_env = launcher_env,
                 launcher_preambles = launcher_preambles,
+                script_launchers = script_launchers,
+                files = files,
             )
 
     if [c for c in compilers.values() if c.archive == MSVC_COMPILER_ARCHIVE]:

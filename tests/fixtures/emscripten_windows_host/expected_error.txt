@@ -1,0 +1,1 @@
+cc: compiler 'emscripten': the 'emscripten' family does not run on Windows hosts, but its archive has a variant for 'windows-x86_64'

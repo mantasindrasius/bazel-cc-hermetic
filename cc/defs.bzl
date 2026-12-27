@@ -1,6 +1,9 @@
 """Public rules of bazel_cc_hermetic."""
 
-load("@cc_toolchains//:targets.bzl", "TARGETS")
+load("@cc_toolchains//:targets.bzl", "TARGETS", "TARGET_FAMILIES")
+load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
+load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
 visibility("public")
 
@@ -137,4 +140,53 @@ cc_target_test = rule(
         ),
     },
     test = True,
+)
+
+def _emscripten_module_impl(ctx):
+    _check_target(ctx.attr.target, "emscripten_module")
+    if TARGET_FAMILIES[ctx.attr.target] != "emscripten":
+        fail("emscripten_module: cc.target '{}' is of the '{}' family, not 'emscripten'".format(
+            ctx.attr.target,
+            TARGET_FAMILIES[ctx.attr.target],
+        ))
+    cc_toolchain = find_cc_toolchain(ctx)
+    wasm = ctx.actions.declare_file(ctx.label.name + ".wasm")
+    linked = cc_common.link(
+        # emcc names the module after the `.js` file. Bazel accepts no such extension from a toolchain.
+        name = ctx.label.name + ".js",
+        actions = ctx.actions,
+        additional_inputs = ctx.files.additional_linker_inputs,
+        additional_outputs = [wasm],
+        cc_toolchain = cc_toolchain,
+        feature_configuration = cc_common.configure_features(
+            ctx = ctx,
+            cc_toolchain = cc_toolchain,
+            requested_features = ctx.features,
+            unsupported_features = ctx.disabled_features,
+        ),
+        linking_contexts = [dep[CcInfo].linking_context for dep in ctx.attr.deps],
+        # Last, so that it wins over the family's default.
+        user_link_flags = [
+            ctx.expand_location(opt, ctx.attr.additional_linker_inputs)
+            for opt in ctx.attr.linkopts
+        ] + ["-sSINGLE_FILE=0"],
+    )
+    files = depset([linked.executable, wasm])
+    return [DefaultInfo(files = files, runfiles = ctx.runfiles(transitive_files = files))]
+
+emscripten_module = rule(
+    implementation = _emscripten_module_impl,
+    doc = "Links `deps` with the emscripten cc.target named `target` into `<name>.js` and `<name>.wasm`.",
+    attrs = {
+        "additional_linker_inputs": attr.label_list(
+            allow_files = True,
+            doc = "Files `linkopts` names with `$(location ...)`, such as a `--js-library`.",
+        ),
+        "deps": attr.label_list(providers = [CcInfo]),
+        "linkopts": attr.string_list(doc = "Flags of the link, such as `-sMODULARIZE=1`."),
+        "target": attr.string(mandatory = True, doc = "A cc.target name; `<module>__<target>` for a non-root module's target."),
+    },
+    cfg = _target_transition,
+    fragments = ["cpp"],
+    toolchains = use_cc_toolchain(),
 )

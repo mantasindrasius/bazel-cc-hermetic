@@ -31,6 +31,9 @@ root's), so the hub needs no knowledge of modules:
   MinGW-w64 target, for an archive that keeps them per architecture;
 - for a family that targets the MSVC ABI, none of the GNU-style args above but
   the ones of the `@cc_msvc` repository (`msvc.bzl`);
+- for a family whose tools are Python scripts (emscripten), per (compiler,
+  host): the environment that names the `python` and `node` archives, the
+  sysroot inside the compiler's archive, and the link args of each mode;
 - shared `cc_artifact_name_pattern`s for the targets whose system names linked
   files its own way (`.exe` and `.dll` on Windows);
 - a `cc_toolchain` and a `toolchain()` per (target, host), with
@@ -136,6 +139,8 @@ def _tool_lines(cname, tname, host, repo, fam, tools, env, prefix):
             # archive repo wrote for it. Launchers are named after the
             # compiler, never the target.
             src = "@%s//:%s-%s" % (repo, cname, role)
+        elif role in getattr(fam, "script_roles", []):
+            src = "@%s//:%s-%s" % (repo, cname, role)
         else:
             # The tool is the binary itself.
             src = "@%s//:%s" % (repo, binary)
@@ -145,6 +150,10 @@ def _tool_lines(cname, tname, host, repo, fam, tools, env, prefix):
             # sysroot it carries (<triple>/sysroot) and finds relative to its
             # own install — so the tool runs with the whole archive as its
             # data and the archive root as its include allowlist.
+            data = ["@%s//:all_files" % repo]
+            allowlist = ["@%s//:root" % repo]
+        elif role in getattr(fam, "script_roles", []):
+            # The script's program and its sysroot are outside bin/ and lib/.
             data = ["@%s//:all_files" % repo]
             allowlist = ["@%s//:root" % repo]
         else:
@@ -248,6 +257,56 @@ def _family_args_lines(cname, hostsuffix, fam):
             "    args = %s," % repr(link_args),
         ]))
     return lines
+
+def _script_family_args_lines(cname, hostsuffix, repo, host, fam, c, archives):
+    """Renders the `cc_args` of a family whose tools are scripts, per (compiler, host).
+
+    The launchers find the interpreters of the `python` and `node` archives in the environment. The paths
+    are labels here, so no repository name is written into a launcher.
+    """
+    if not getattr(fam, "script_roles", []):
+        return []
+    lines = []
+    for attribute, program in [("python", "bin/python3"), ("node", "bin/node")]:
+        interpreter_repo = _archive_repo_label("compiler '%s' %s" % (cname, attribute), getattr(c, attribute), host, archives)
+        lines.extend(_cc_args_lines("%s_%s%s" % (attribute, cname, hostsuffix), [_COMPILE, _LINK], [
+            "    args = [],",
+            "    env = {\"CC_%s\": \"{dir}/%s\"}," % (attribute.upper(), program),
+            "    format = {\"dir\": \"@%s//:root\"}," % interpreter_repo,
+            "    data = [\"@%s//:root\"]," % interpreter_repo,
+        ]))
+    lines.extend([
+        "subdirectory(",
+        "    name = \"archive_sysroot_dir_%s%s\"," % (cname, hostsuffix),
+        "    parent = \"@%s//:root\"," % repo,
+        "    path = \"%s\"," % fam.archive_sysroot,
+        ")",
+        "",
+        "cc_sysroot(",
+        "    name = \"archive_sysroot_%s%s\"," % (cname, hostsuffix),
+        "    sysroot = \":archive_sysroot_dir_%s%s\"," % (cname, hostsuffix),
+        ")",
+        "",
+    ])
+    lines.extend(_cc_args_lines("family_mode_link_args_%s%s" % (cname, hostsuffix), [_LINK], [
+        "    args = select({",
+    ] + [
+        "        \":mode_%s\": %s," % (mode, repr(fam.mode_link_args[mode]))
+        for mode in sorted(fam.mode_link_args)
+    ] + [
+        "        \"//conditions:default\": [],",
+        "    }),",
+    ]))
+    return lines
+
+def _script_family_args(cname, hostsuffix, fam):
+    """The labels of the args `_script_family_args_lines` renders."""
+    if not getattr(fam, "script_roles", []):
+        return []
+    return [
+        ":%s_%s%s" % (name, cname, hostsuffix)
+        for name in ("python", "node", "archive_sysroot", "family_mode_link_args")
+    ]
 
 def _static_cxx_args_lines(tname, hostsuffix, fam, t):
     """Renders the static C++ runtime link flags of one (target, host).
@@ -462,25 +521,30 @@ def _gcc_install_args_lines(tname, hostsuffix, sysroot_repo, t):
     return lines
 
 def _sysroot_repo_label(sysroot_name, host, archives):
-    """Returns the `@cc_archive_...` label of the sysroot variant for `host`.
+    """Returns the `@cc_archive_...` label of the sysroot variant for `host`."""
+    return _archive_repo_label("target sysroot", sysroot_name, host, archives)
 
-    The sysroot is data, not a tool: an archive declared for the compiler's
+def _archive_repo_label(what, archive_name, host, archives):
+    """Returns the `@cc_archive_...` label of an archive's variant for `host`.
+
+    `what` names the archive's role in the error message. A sysroot is data, not a tool: an archive declared for the compiler's
     host is used directly, otherwise the archive's any-host variant is. A
-    sysroot that covers neither fails with a clear message instead of
+    archive that covers neither fails with a clear message instead of
     rendering a repository reference that cannot load.
     """
-    variants = archives[sysroot_name]
+    variants = archives[archive_name]
     if host in variants:
         suffix = host_repo_suffix(host)
     elif "" in variants:
         suffix = host_repo_suffix("")
     else:
-        fail("cc: target sysroot '{}' has no variant for host '{}' and no any-host variant; declared hosts: {}".format(
-            sysroot_name,
+        fail("cc: {} '{}' has no variant for host '{}' and no any-host variant; declared hosts: {}".format(
+            what,
+            archive_name,
             host or "any host",
             ", ".join(sorted(variants.keys())) or "none",
         ))
-    return "cc_archive_%s%s" % (sysroot_name, suffix)
+    return "cc_archive_%s%s" % (archive_name, suffix)
 
 def _artifact_name_pattern_lines(targets):
     """Renders the `cc_artifact_name_pattern`s the targets use, each one once."""
@@ -517,6 +581,7 @@ def _toolchain_lines(tname, t, host, hostsuffix, repo, fam, archives, tool_owner
         args.append(":family_args_%s%s" % (t.compiler, hostsuffix))
     if getattr(fam, "link_args", []):
         args.append(":family_link_args_%s%s" % (t.compiler, hostsuffix))
+    args.extend(_script_family_args(t.compiler, hostsuffix, fam))
     has_archive_root_env = False
     for v in c.env.values():
         if _ARCHIVE_ROOT_PLACEHOLDER in v:
@@ -807,7 +872,7 @@ def hub_build_file(archives, compilers, targets):
 
     Args:
       archives: archive name -> host -> archive tag attributes.
-      compilers: compiler name -> struct(archive, family, tools, env).
+      compilers: compiler name -> struct(archive, family, tools, env, python, node).
       targets: target name -> struct with the target tag attributes and
         `compiler_family` (the family of its compiler).
 
@@ -892,6 +957,7 @@ def hub_build_file(archives, compilers, targets):
             static_env, dynamic_env = _split_compiler_env(c.env)
             lines.extend(_compiler_env_args_lines(cname, hostsuffix, repo, dynamic_env))
             lines.extend(_family_args_lines(cname, hostsuffix, fam))
+            lines.extend(_script_family_args_lines(cname, hostsuffix, repo, host, fam, c, archives))
             if family_needs_prefix(fam):
                 continue
             lines.extend(_tool_lines(cname, "", host, repo, fam, c.tools, static_env, ""))

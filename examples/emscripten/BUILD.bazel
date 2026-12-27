@@ -1,0 +1,148 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "cc_target_binary", "emscripten_module")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+EMSCRIPTEN = [
+    "@platforms//cpu:wasm32",
+    "@platforms//os:emscripten",
+]
+
+HOSTS = [
+    "linux_aarch64",
+    "linux_x86_64",
+    "macos_aarch64",
+    "macos_x86_64",
+]
+
+[config_setting(
+    name = host,
+    constraint_values = [
+        "@platforms//os:" + host.partition("_")[0],
+        "@platforms//cpu:" + host.partition("_")[2],
+    ],
+) for host in HOSTS]
+
+alias(
+    name = "node",
+    actual = select({
+        ":" + host: "@cc_archive_node_%s//:bin/node" % host
+        for host in HOSTS
+    }),
+)
+
+# --- cc_binary: one self-contained .js file ---
+
+cc_binary(
+    name = "hello_c",
+    srcs = ["src/hello.c"],
+    target_compatible_with = EMSCRIPTEN,
+)
+
+cc_target_binary(
+    name = "hello_c_js",
+    binary = ":hello_c",
+    target = "wasm32_emscripten",
+)
+
+sh_test(
+    name = "hello_c_test",
+    srcs = ["tests/run_node.sh"],
+    args = [
+        "$(rootpath :node)",
+        "$(rootpath :hello_c_js)",
+        "'Hello, Emscripten'",
+    ],
+    data = [
+        ":hello_c_js",
+        ":node",
+    ],
+)
+
+# C++ exceptions are off by default in emcc: `-fexceptions` is needed where code is compiled and linked.
+cc_library(
+    name = "parse",
+    srcs = ["src/parse.cc"],
+    hdrs = ["src/parse.h"],
+    copts = ["-fexceptions"],
+    target_compatible_with = EMSCRIPTEN,
+)
+
+cc_binary(
+    name = "exceptions",
+    srcs = ["src/exceptions.cc"],
+    copts = ["-fexceptions"],
+    linkopts = ["-fexceptions"],
+    target_compatible_with = EMSCRIPTEN,
+    deps = [":parse"],
+)
+
+cc_target_binary(
+    name = "exceptions_js",
+    binary = ":exceptions",
+    target = "wasm32_emscripten",
+)
+
+sh_test(
+    name = "exceptions_test",
+    srcs = ["tests/run_node.sh"],
+    args = [
+        "$(rootpath :node)",
+        "$(rootpath :exceptions_js)",
+        "'42, then caught: not a number: x'",
+    ],
+    data = [
+        ":exceptions_js",
+        ":node",
+    ],
+)
+
+sh_test(
+    name = "no_host_paths_test",
+    srcs = [CHECKS + ":no_host_paths.sh"],
+    args = ["$(rootpath :exceptions_js)"],
+    data = [":exceptions_js"],
+)
+
+# --- emscripten_module: a .js file and the .wasm file it loads ---
+
+cc_library(
+    name = "api",
+    srcs = ["src/api.cc"],
+    copts = ["-fexceptions"],
+    target_compatible_with = EMSCRIPTEN,
+    deps = [":parse"],
+)
+
+emscripten_module(
+    name = "parser",
+    additional_linker_inputs = ["src/host.js"],
+    linkopts = [
+        "-fexceptions",
+        "--js-library=$(location src/host.js)",
+        "-sMODULARIZE=1",
+        "-sEXPORT_NAME=createParser",
+        "-sALLOW_MEMORY_GROWTH=1",
+        "-sEXPORTED_FUNCTIONS=['_parse_or','_malloc','_free']",
+        "-sEXPORTED_RUNTIME_METHODS=['ccall']",
+    ],
+    target = "wasm32_emscripten",
+    deps = [":api"],
+)
+
+sh_test(
+    name = "parser_test",
+    srcs = ["tests/run_module.sh"],
+    args = [
+        "$(rootpath :node)",
+        "$(rootpath tests/parser_test.cjs)",
+        "$(rootpaths :parser)",
+    ],
+    data = [
+        "tests/parser_test.cjs",
+        ":node",
+        ":parser",
+    ],
+)

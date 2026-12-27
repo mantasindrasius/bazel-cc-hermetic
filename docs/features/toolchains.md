@@ -412,6 +412,28 @@ needs the same two variables as above.
 - Building `<name>.stripped` fails: Microsoft has no strip tool, and debug
   information is in the `.pdb` file already.
 
+### Emscripten
+
+The `emscripten` family builds with `emcc` from an Emscripten release.
+[`examples/emscripten`](../../examples/emscripten) is a working example.
+
+- `emcc` is a Python program that starts node. `cc.compiler(python = …, node = …)`
+  names a `cc.archive` for each, so neither comes from the machine.
+- A `cc_binary` is one JavaScript file without an extension, with the WebAssembly
+  module inside it (`-sSINGLE_FILE=1`): Bazel would drop a second file.
+  `emscripten_module` links `<name>.js` and `<name>.wasm`.
+- The system libraries are the ones the release ships prebuilt. A link that needs
+  another variant fails; nothing is built into the archive.
+- C++ exceptions need `-fexceptions` in both `copts` and `linkopts`, as always with
+  `emcc`.
+- `opt` links with `-O2` and `dbg` with `-g`: `emcc` optimizes the module and
+  its JavaScript at link time.
+- A release holds about 13,000 files, and all of them are inputs of every
+  action. The example leaves out the ones `emcc` does not read with `keep`.
+- A `cc_test` has no program that starts it: run the output with node from an
+  `sh_test`, as the example does.
+- The family does not run on Windows hosts: its launchers are `sh` scripts.
+
 ### Windows hosts
 
 `cc.archive(host = "windows-x86_64")` and `"windows-aarch64"` declare the
@@ -802,9 +824,9 @@ The full API reference with examples lives in [`README.md`](../../README.md)
   extracted archive to the listed archive-relative path prefixes, and
   fails the fetch when an entry is a glob or matches nothing (§
   File names with glob characters, and pruning an archive).
-- `cc.compiler(name, archive, family, tools, env)` — a compiler over an
+- `cc.compiler(name, archive, family, tools, env, python, node)` — a compiler over an
   archive; `family` sets the default tools and flags (`zig`, `clang`,
-  `clang-cl`, `gcc`, `msvc`). `msvc` takes no `archive`. A `tools` override for a prefixed family (`gcc`) may carry a
+  `clang-cl`, `emscripten`, `gcc`, `msvc`). `python` and `node` are for `emscripten` only. `msvc` takes no `archive`. A `tools` override for a prefixed family (`gcc`) may carry a
   `{prefix}` placeholder, formatted with the target's `tool_prefix`.
 - `cc.target(name, compiler, triple, target_compatible_with, sysroot, copts,
   cxxopts, linkopts, include_dirs, lib_dirs, sysroot_include_dirs,
@@ -821,6 +843,8 @@ The full API reference with examples lives in [`README.md`](../../README.md)
   input is.
 - `cc_target_test(name, target, test)` — runs `test` built with that
   toolchain.
+- `emscripten_module(name, target, deps, linkopts, additional_linker_inputs)` —
+  links `deps` into `<name>.js` and `<name>.wasm` with an `emscripten` target.
 
 ## Integration Example
 
@@ -1049,6 +1073,9 @@ register_toolchains("@cc_toolchains//:all")
   x86_64 and Windows arm64; the MSVC example pins the same archives. The WASI example pins wasi-sdk 34 and wasmtime
   v51.0.0 for both Windows architectures too, and the STM32 example the xPack
   gcc for Windows x86_64.
+- The Emscripten example pins Emscripten 7.0.5, CPython 3.13.18
+  (python-build-standalone 20261215) and Node.js 26.15.1 for linux x86_64, linux
+  aarch64, macOS arm64 and macOS x86_64.
 - Bazel 9, `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
 - `windows_support` 0.5.0, which downloads Microsoft's Visual C++ runtime and
   Windows SDK, only for a build of a `clang-cl` or `msvc` target.

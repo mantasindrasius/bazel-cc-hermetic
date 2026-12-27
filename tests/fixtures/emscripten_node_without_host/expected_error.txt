@@ -1,0 +1,1 @@
+cc: compiler 'emscripten' node 'node' has no variant for host 'linux-x86_64' and no any-host variant; declared hosts: macos-aarch64

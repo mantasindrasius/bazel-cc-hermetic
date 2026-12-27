@@ -1,0 +1,1 @@
+cc: compiler 'emscripten' names no python archive; the 'emscripten' family needs one
