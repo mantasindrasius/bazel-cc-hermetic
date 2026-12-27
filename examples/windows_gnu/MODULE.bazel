@@ -21,7 +21,6 @@ cc.archive(
     strip_prefix = "llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64",
     urls = ["https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64.tar.xz"],
 )
-
 cc.archive(
     name = "llvm_mingw",
     host = "linux-aarch64",

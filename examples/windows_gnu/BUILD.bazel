@@ -82,8 +82,8 @@ cc_shared_library(
 
 platform_files(
     name = "greeting_shared_windows_x86_64",
-    platform = ":windows_x86_64",
     src = ":greeting_shared",
+    platform = ":windows_x86_64",
 )
 
 sh_test(
