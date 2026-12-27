@@ -46,6 +46,11 @@ One `cc_archive` repository per `(archive, host)`:
   exports every distinct tool path its targets resolve to — role → the
   list of paths), `:compiler_files` and `:toolchain_root`/`:root` (the
   archive root, used for include/library allowlists and sysroots);
+- has one `:mingw_files_<arch>` filegroup per MinGW-w64 architecture
+  (`cc/private/mingw.bzl`): the headers and runtimes that such an archive
+  keeps in `<arch>-w64-mingw32/`, empty for every other archive. They are
+  not part of `:compiler_files`, because the archive repeats its thousands of
+  headers for each architecture and an action reads only one;
 - prunes the extracted tree before anything below reads it: when `keep`
   lists archive-relative path prefixes, everything outside them is
   deleted, and files whose paths hold a character no Bazel target name or
@@ -115,6 +120,15 @@ rule-based API, all targets in sorted order for a stable generated file:
 - one `cc_toolchain` + `toolchain()` per `(target, host)`, with
   `exec_compatible_with` from the host table and `target_compatible_with`
   from the target;
+- for a target whose triple is `<arch>-w64-windows-gnu` or
+  `<arch>-w64-mingw32`, a data-only `cc_args` that makes the archive's
+  `:mingw_files_<arch>` inputs of the target's compile and link actions
+  (clang finds the directory from the triple; a prefixed family already runs
+  with its whole archive);
+- the `cc_artifact_name_pattern`s of `cc/private/artifacts.bzl`, attached to
+  the toolchains of every target with `@platforms//os:windows`: executables
+  are `<name>.exe` and shared libraries `<name>.dll`. Other targets keep
+  Bazel's default names;
 - the per-target selection machinery: a `constraint_setting` `target` with a
   `constraint_value` per `cc.target` (`target_<name>`, plus the
   `default_constraint_value` `target_any` for platforms that name no
@@ -246,7 +260,9 @@ given `platform()` in the same build as the host targets. Bazel requires an
 executable rule to produce its own executable, so the rule emits a **symlink**
 to the transitioned binary's executable as its own executable output and
 forwards the binary's files and runfiles; `bazel run` can execute it and
-byte-level checks read the produced bytes through it.
+byte-level checks read the produced bytes through it. The symlink is named
+`<name>.exe` when the binary is an `.exe`, because Windows starts no other
+file; the wrappers below share the same implementation.
 
 ## `cc_target_binary` and `cc_target_test`
 
@@ -274,6 +290,8 @@ are used.
   `BAZEL_STARTUP_OPTS`.
 - `tests/extension_errors_test.sh` runs `bazel mod graph` in each fixture
   under `tests/fixtures/` and asserts the expected `fail()` message.
+- `cc/private/tests/` holds the unit tests of the pure functions under
+  `cc/private/` (`bazel test //cc/private/tests/...`).
 - `tests/checks/*.sh` are shared byte-level checks (`od`/`grep -a`, portable
   to macOS) of produced binaries, exported as `sh_test`s for every example.
 
@@ -316,7 +334,7 @@ Bazel repository cache under `~/Library/Caches`. Linux keeps running the
 examples in `ci.yml`.
 
 `.github/workflows/cross-host.yml` proves that cross-built binaries run on
-the architecture they were built for, in two chained jobs:
+the system they were built for. Two chained jobs cover linux aarch64:
 
 - **`cross-host build (x86_64 → aarch64)`** — on an x86_64 runner, runs
   the `examples/cross_host` tests (`bazel test //...`, the ELF-header
@@ -333,6 +351,15 @@ the architecture they were built for, in two chained jobs:
 `examples/cross_host` is excluded from the macOS workflow (its compiler
 archives are Linux-x86_64-only), so the two cross-host checks are its only
 CI execution.
+
+Two more jobs of the workflow cover Windows with `examples/windows_gnu`:
+
+- **`windows cross-build (<runner>)`** — runs the example's tests on
+  `ubuntu-latest` and on `macos-latest`, and uploads the x86_64 and arm64
+  programs each of them built.
+- **`windows run (<cpu>, built on <runner>)`** — executes both sets on
+  `windows-latest` (x86_64) and `windows-11-arm` (arm64): `hello` must print
+  `Hello, Windows!` and `selftest` `windows selftest ok: <cpu>`.
 
 `.github/workflows/multi-toolchain.yml` does the same for
 `examples/multi_toolchain`: a build job on an x86_64 runner builds the

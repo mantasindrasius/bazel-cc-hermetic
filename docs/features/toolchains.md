@@ -219,6 +219,10 @@ and produces registered toolchains for any number of target platforms.
   three toolchains build `hello` and a `selftest` for linux aarch64 on an
   x86_64 host, and CI executes the binaries on GitHub's arm64 runner (see
   [Cross-host builds](#cross-host-builds) below).
+- A Windows example: [`examples/windows_gnu`](../../examples/windows_gnu) —
+  llvm-mingw's clang builds C and C++ programs and a DLL for Windows x86_64
+  and arm64 from Linux and macOS hosts, and CI executes the programs on
+  Windows (see [Windows targets](#windows-targets) below).
 - A multi-toolchain example:
   [`examples/multi_toolchain`](../../examples/multi_toolchain) — one
   workspace registers zig (host and linux aarch64), Chromium clang (linux
@@ -298,6 +302,34 @@ C++ runtime (strings, containers, exceptions, the statically linked libc++
 for zig and gcc) and each binary checks at compile time that the compiler
 that built it is the one the target declared, so a binary that only looks
 right fails in CI, not in front of a user on real arm64 hardware.
+
+### Windows targets
+
+A `cc.target` with `@platforms//os:windows` in its `target_compatible_with`
+builds Windows programs. Its toolchains name executables `<name>.exe` and
+shared libraries `<name>.dll`, and `platform_binary`, `cc_target_binary` and
+`cc_target_test` keep the `.exe` extension on their own output.
+
+An [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) archive is a complete
+compiler for the MinGW-w64 (GNU) ABI: a `clang`-family compiler with the
+Windows headers, the C runtime import libraries and libc++ inside, so the
+target needs no sysroot:
+
+```python
+cc.compiler(name = "llvm_mingw", archive = "llvm_mingw", family = "clang")
+cc.target(
+    name = "windows_x86_64",
+    compiler = "llvm_mingw",
+    linkopts = ["-static"],  # no libc++ or libunwind DLL beside the program
+    target_compatible_with = ["@platforms//cpu:x86_64", "@platforms//os:windows"],
+    triple = "x86_64-w64-windows-gnu",
+)
+```
+
+The triple is `<arch>-w64-windows-gnu` (or `<arch>-w64-mingw32`) with the
+architecture `aarch64`, `armv7`, `i686` or `x86_64`. An action gets the
+headers and runtimes of its own architecture only. The example builds and
+runs x86_64 and arm64; the other two are not tested.
 
 ### Selecting a toolchain by name
 
@@ -608,7 +640,8 @@ indifferent to stripping.
 - **Hosts:** linux x86_64, macOS arm64 and macOS x86_64. Toolchain selection
   is per host by exec constraints; only the archive variant for the current
   host is fetched (lazy download), and every example declares its compiler
-  archives per host with a pinned `sha256` each.
+  archives per host with a pinned `sha256` each. Windows is a target, not a
+  host.
 - **macOS targets are not supported.** Building *for* macOS (a Mach-O
   binary) needs the Apple SDK, which is not hermetic — a deliberate design
   decision
@@ -794,6 +827,12 @@ register_toolchains("@cc_toolchains//:all")
   `ubuntu-24.04-arm` in `.github/workflows/multi-toolchain.yml`) and by
   wasi-sdk for WASI (`cc_target_binary`, run by wasmtime) — every run
   prints `shared: fnv1a(bazel_cc_hermetic)=90b5cd70`.
+- ✅ **Completed**: the Windows example `examples/windows_gnu/` builds and
+  all its tests pass (`tests/run_examples.sh windows_gnu`): `hello` and
+  `selftest` are PE files for x86_64 (machine 0x8664) and arm64 (0xaa64)
+  named `.exe`, and a `cc_shared_library` is named `.dll`. The programs built
+  on Linux and on macOS run on `windows-latest` and `windows-11-arm`
+  (`.github/workflows/cross-host.yml`).
 - ✅ **Completed**: the STM32 example `examples/stm32_cube/` builds and all
   its tests pass (`tests/run_examples.sh stm32_cube`): an F411 ELF
   (`e_machine` 40) with its vector table at `0x08000000`, the initial SP in
@@ -871,6 +910,8 @@ register_toolchains("@cc_toolchains//:all")
   same `GCC_EXEC_PREFIX` `env`), Nordic's nrfx v4.7.1 (MDK and UARTE
   driver) and CMSIS 6.3.0, and as its test tool the Renode 1.17.0
   portable build for linux x86_64 and linux aarch64.
+- The Windows example pins llvm-mingw 20261215 (UCRT) for linux x86_64, linux
+  aarch64 and macOS (one universal archive for both architectures).
 - Bazel 9, `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
 
 ## Related Documentation

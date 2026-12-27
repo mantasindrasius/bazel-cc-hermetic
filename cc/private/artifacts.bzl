@@ -20,9 +20,11 @@ _WINDOWS_PATTERNS = [
     ),
 ]
 
-def _is_windows(constraint):
-    # The extension passes a tag's labels as canonical strings (`@@platforms//os:windows`).
-    return constraint.endswith("platforms//os:windows")
+# A tag's constraints reach the hub as the strings the user wrote.
+_WINDOWS_CONSTRAINTS = [
+    "@platforms//os:windows",
+    "@@platforms//os:windows",
+]
 
 def artifact_name_patterns(target_compatible_with):
     """Returns the artifact name patterns of a target's toolchains.
@@ -35,6 +37,6 @@ def artifact_name_patterns(target_compatible_with):
         `prefix` and `extension`; empty for a target that uses Bazel's default names.
     """
     for constraint in target_compatible_with:
-        if _is_windows(constraint):
+        if constraint in _WINDOWS_CONSTRAINTS:
             return _WINDOWS_PATTERNS
     return []

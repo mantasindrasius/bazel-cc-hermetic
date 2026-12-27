@@ -95,6 +95,8 @@ a linux x86_64 binary built with a prefixed gcc whose sysroot ships inside
 the compiler archive; [`examples/wasi`](examples/wasi) — C and C++ modules
 built for `wasm32-wasip1` with wasi-sdk (a clang-family compiler) against a
 separate wasi-sysroot, run by wasmtime in the tests;
+[`examples/windows_gnu`](examples/windows_gnu) — Windows x86_64 and arm64
+programs and a DLL cross-built from Linux and macOS with llvm-mingw;
 [`examples/multi_toolchain`](examples/multi_toolchain) — zig, clang
 and wasi-sdk in one workspace, each binary naming its toolchain with
 `cc_target_binary`/`cc_target_test`, one `cc_library` built by three of
@@ -249,7 +251,8 @@ Applies a transition on `--platforms` and builds `binary` (e.g. a
 `cc_binary`) for `platform` (a `platform()` target) in the same build as the
 host targets. The rule returns the binary's files and runfiles, and is
 executable when the binary is, so its output can be run or used as `data` —
-for example by an `sh_test` that checks the produced bytes.
+for example by an `sh_test` that checks the produced bytes. For a Windows
+`platform` the output is `<name>.exe`.
 
 ## `cc_target_binary(name, target, binary)` and `cc_target_test(name, target, test)`
 
@@ -275,7 +278,8 @@ the declared `cc.target`s.
 - Bazel 9 (the examples pin 9.3.3 via `.bazelversion`; Bazelisk reads it),
   `rules_cc` 0.2.28, `platforms`, `bazel_skylib`, `rules_shell`.
 - POSIX `sh` on the exec host (the zig family's launchers are `sh` scripts);
-  Windows hosts are not supported.
+  Windows hosts are not supported. Windows *targets* are: see
+  [Windows targets](docs/features/toolchains.md#windows-targets).
 
 ## Development
 
