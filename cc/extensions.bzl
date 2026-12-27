@@ -269,23 +269,6 @@ def _collect_targets(modules, archives, compilers):
             )
     return targets
 
-def _check_compiler_hosts(archives, compilers):
-    """Rejects a compiler whose family cannot run on a host its archive is declared for."""
-    for cname in sorted(compilers.keys()):
-        c = compilers[cname]
-        if not FAMILIES[c.family].subcommands:
-            continue
-
-        # The family runs its tools through generated `sh` launchers, which Windows cannot start.
-        for host in sorted(archives[c.archive].keys()):
-            if is_windows_host(host):
-                fail("cc: compiler '{}': the '{}' family does not support the host '{}' of archive '{}'".format(
-                    cname,
-                    c.family,
-                    host,
-                    c.archive,
-                ))
-
 def _archive_tool_attrs(archive_name, host, compilers, targets):
     """Computes the tool and launcher attributes the archive repo of one host needs.
 
@@ -294,7 +277,8 @@ def _archive_tool_attrs(archive_name, host, compilers, targets):
     target prefix for a prefixed family), and — for every compiler of this
     archive whose family runs a subcommand — the launcher script to write,
     the subcommand it passes, the environment lines it sets and the extra
-    shell it runs before the exec line.
+    shell it runs before the exec line. A Windows archive gets no scripts:
+    the hub builds native launchers for it (`zig_launcher`).
     """
     tools = {}
     launchers = {}
@@ -327,7 +311,7 @@ def _archive_tool_attrs(archive_name, host, compilers, targets):
                 if path not in paths:
                     paths.append(path)
                 subcommand = fam.subcommands.get(role, "")
-                if subcommand:
+                if subcommand and not is_windows_host(host):
                     script = "{}-{}".format(cname, role)
                     launchers[script] = path
                     subcommands[script] = subcommand
@@ -345,7 +329,6 @@ def _cc_impl(module_ctx):
     archives = _collect_archives(modules)
     compilers = _collect_compilers(modules, archives)
     targets = _collect_targets(modules, archives, compilers)
-    _check_compiler_hosts(archives, compilers)
 
     for aname in sorted(archives.keys()):
         for host in sorted(archives[aname].keys()):

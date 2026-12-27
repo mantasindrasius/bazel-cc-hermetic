@@ -235,6 +235,14 @@ The launcher:
   allowlisted directories;
 - `exec`s the zig binary with the role's subcommand and the arguments.
 
+A Windows host cannot start these scripts, so its archive repository has none.
+The hub instead renders one `zig_launcher` (`cc/private/zig_launcher.bzl`) per
+tool role, constrained to that host. Its action compiles
+`cc/private/launcher/launcher.zig` with the archive's zig, without a shell and
+with a cache folder of its own. The program does what the scripts do, with
+`%TEMP%` in place of `TMPDIR`; `tests/zig_launcher_test.sh` checks it on Linux.
+The two are separate implementations: a new rewrite goes into both.
+
 Three incompatibilities between zig and Bazel's legacy features are normalized
 in the launcher's per-role preambles, so the generated `cc_args` stay plain:
 

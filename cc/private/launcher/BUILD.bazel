@@ -1,0 +1,6 @@
+"""The native launcher of the zig family's tools on hosts without a POSIX shell."""
+
+exports_files(
+    ["launcher.zig"],
+    visibility = ["//visibility:public"],
+)

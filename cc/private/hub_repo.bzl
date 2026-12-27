@@ -10,6 +10,8 @@ root's), so the hub needs no knowledge of modules:
   gcc family names its tools after the target) — whose `src` lives in the
   archive repository of that host variant — toolchain resolution picks the
   host, so only the matching archive is ever fetched;
+- one `zig_launcher` per tool role of a zig compiler on a Windows host, which
+  cannot start the `sh` launchers of the archive repository;
 - one `cc_tool_map` per (compiler, host), or per (target, host) for such a
   prefixed family;
 - per-target `cc_args` that are pure strings: the `-target` triple,
@@ -56,7 +58,7 @@ All targets are emitted in sorted order so the generated file is stable.
 
 load("//cc/private:artifacts.bzl", "artifact_name_patterns")
 load("//cc/private:families.bzl", "FAMILIES", "family_needs_prefix")
-load("//cc/private:hosts.bzl", "HOSTS", "HOST_EXEC_COMPATIBLE_WITH", "host_executable", "host_repo_suffix")
+load("//cc/private:hosts.bzl", "HOSTS", "HOST_EXEC_COMPATIBLE_WITH", "host_executable", "host_repo_suffix", "is_windows_host")
 load("//cc/private:mingw.bzl", "mingw_arch", "mingw_files_target")
 
 visibility(["//cc:__subpackages__"])
@@ -109,7 +111,22 @@ def _tool_lines(cname, tname, host, repo, fam, tools, env, prefix):
     lines = []
     for role in sorted(fam.tools):
         binary = host_executable(tools.get(role, fam.tools[role]).format(prefix = prefix), host)
-        if fam.subcommands.get(role, ""):
+        if fam.subcommands.get(role, "") and is_windows_host(host):
+            # A Windows host cannot start the archive repo's `sh` launchers:
+            # the hub builds a native one with the archive's own binary, on
+            # the host the binary runs on.
+            src = ":launcher_%s_%s_%s" % (owner, hostsuffix, role)
+            lines.append("zig_launcher(")
+            lines.append("    name = \"%s\"," % src[1:])
+            lines.append("    compiler = \"@%s//:%s\"," % (repo, binary))
+            lines.append("    compiler_files = [\"@%s//:compiler_files\"]," % repo)
+            lines.append("    exec_compatible_with = %s," % _labels(HOST_EXEC_COMPATIBLE_WITH[host]))
+            lines.append("    role = \"%s\"," % role)
+            lines.append("    tags = [\"manual\"],")
+            lines.append("    tool = \"@%s//:%s\"," % (repo, binary))
+            lines.append(")")
+            lines.append("")
+        elif fam.subcommands.get(role, ""):
             # The family runs a subcommand: the tool is the launcher the
             # archive repo wrote for it. Launchers are named after the
             # compiler, never the target.
@@ -787,6 +804,7 @@ def hub_build_file(archives, compilers, targets):
         "load(\"@rules_cc//cc/toolchains:tool_map.bzl\", \"cc_tool_map\")",
         "load(\"@rules_cc//cc/toolchains:toolchain.bzl\", \"cc_toolchain\")",
         "load(\"@rules_cc//cc/toolchains/args:sysroot.bzl\", \"cc_sysroot\")",
+        "load(\"@bazel_cc_hermetic//cc/private:zig_launcher.bzl\", \"zig_launcher\")",
         "load(\"@bazel_skylib//lib:selects.bzl\", \"selects\")",
         "load(\"@bazel_skylib//rules/directory:subdirectory.bzl\", \"subdirectory\")",
         "",
