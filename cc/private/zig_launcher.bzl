@@ -4,12 +4,51 @@ The generated `sh` launchers of `archive_repo.bzl` cannot run on Windows. This r
 `launcher/launcher.zig` with the archive's own zig instead, in an action that uses no shell.
 """
 
+load("//cc/private:families.bzl", "FAMILIES")
+
 # Loaded by the generated hub repository.
 visibility("public")
 
-def _zig_launcher_impl(_ctx):
-    # TODO(pr-3): implement
-    fail("not implemented")
+def _zig_launcher_impl(ctx):
+    compiler = ctx.executable.compiler
+    tool = ctx.file.tool.path
+
+    # Windows starts only `.exe` files. A tool in the execution root itself needs a directory: a bare
+    # name would be looked up in PATH.
+    launcher = ctx.actions.declare_file(ctx.label.name + (".exe" if compiler.extension == "exe" else ""))
+    config = ctx.actions.declare_file(ctx.label.name + ".config.zig")
+    ctx.actions.write(config, "".join([
+        "pub const {} = {};\n".format(name, json.encode(value))
+        for name, value in [
+            ("role", ctx.attr.role),
+            ("subcommand", FAMILIES["zig"].subcommands[ctx.attr.role]),
+            ("tool", tool if "/" in tool else "./" + tool),
+        ]
+    ]))
+
+    # A cache of its own: concurrent zig processes can deadlock on a shared one.
+    cache = launcher.path + ".cache"
+    args = ctx.actions.args()
+    args.add("build-exe")
+    args.add_all(["-O", "ReleaseSmall", "-fstrip", "-fsingle-threaded", "-mcpu=baseline"])
+    args.add_all(["--cache-dir", cache, "--global-cache-dir", cache])
+    args.add(launcher, format = "-femit-bin=%s")
+    args.add_all(["--dep", "config"])
+    args.add(ctx.file._src, format = "-Mroot=%s")
+    args.add(config, format = "-Mconfig=%s")
+    ctx.actions.run(
+        executable = compiler,
+        arguments = [args],
+        inputs = depset([config, ctx.file._src], transitive = [target.files for target in ctx.attr.compiler_files]),
+        outputs = [launcher],
+        mnemonic = "ZigLauncher",
+        progress_message = "Building the zig launcher %{label}",
+    )
+    return [DefaultInfo(
+        executable = launcher,
+        files = depset([launcher]),
+        runfiles = ctx.runfiles([ctx.file.tool]),
+    )]
 
 zig_launcher = rule(
     implementation = _zig_launcher_impl,

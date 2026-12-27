@@ -17,14 +17,14 @@
   - [x] Create failing acceptance tests
   - [x] Run acceptance tests (verify they fail)
   - [x] TDD Red — write failing unit/integration tests
-- [wf 3] ⬜ `/green` Green — implement until every red test passes ·
-  - [ ] Milestone 1: the launcher builds, and its rewrites match the `sh` launchers'
+- [wf 3] ⏳ 2026-12-27 `/green` Green — implement until every red test passes ·
+  - [x] Milestone 1: the launcher builds, and its rewrites match the `sh` launchers'
   - [ ] Milestone 2: `examples/zig` passes on `windows-latest`
   - [ ] Milestone 3: `examples/zig` passes on `windows-11-arm`
-  - [ ] Acceptance: The launcher passes the subcommand first and forwards every other argument unchanged, including ones with spaces and quotes
-  - [ ] Acceptance: It drops `-pie`, `-Wl,-pie`, `-Wl,-S` and `-Wl,--strip-debug` on links, and normalizes `ar` flags, as the `sh` launchers do
+  - [x] Acceptance: The launcher passes the subcommand first and forwards every other argument unchanged, including ones with spaces and quotes
+  - [x] Acceptance: It drops `-pie`, `-Wl,-pie`, `-Wl,-S` and `-Wl,--strip-debug` on links, and normalizes `ar` flags, as the `sh` launchers do
   - [ ] Acceptance: `examples/zig` passes on both Windows runners
-  - [ ] Acceptance: No action of a Windows zig build runs a shell
+  - [x] Acceptance: No action of a Windows zig build runs a shell
 - [wf 4] ⬜ `/pr-wrap` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/toolchains.md` — supported hosts, families and acceptance criteria
@@ -41,7 +41,7 @@ Full codebase exploration that grounded this plan: [initial-discovery.md](./2026
 
 | Record | Verdict | Disposition | Outcome |
 |---|---|---|---|
-| `docs/deferred-answers/2026-11-28-zig-strip-debug-flag-drop.md` | ⚠ During | Awaiting review. The Windows launcher copies that decision (drop the flag); if the developer overrides it, both launchers change | *(filled by `/green`)* |
+| `docs/deferred-answers/2026-11-28-zig-strip-debug-flag-drop.md` | ⚠ During | Awaiting review. The Windows launcher copies that decision (drop the flag); if the developer overrides it, both launchers change | ➖ Unchanged — the launcher drops the same flags; the record stays open |
 
 ## Affected Files and Docs
 
@@ -66,7 +66,7 @@ zig needs its subcommand (`cc`, `c++`, `ar`) as the first argument, cache direct
 
 ## Stack Context
 
-- **Stack:** `#windows` — Windows as a target and a host. Position **3 of 4**, node **n3**
+- **Stack:** `#windows` — Windows as a target and a host. Position **3 of 5**, node **n3**
 - **PR:** #57 — https://github.com/mantasindrasius/bazel-cc-hermetic/pull/57
 - **Kind:** Feature · **Workflow:** feature preset; pass 2 is stubs plus failing tests
 - **Branch:** `pr-3-windows-zig` · **Base:** `pr-2-windows-hosts`
@@ -76,12 +76,12 @@ zig needs its subcommand (`cc`, `c++`, `ar`) as the first argument, cache direct
 
 ### Green wave
 
-- **Wave:** 3 of 3 · **Node:** n3
+- **Wave:** 3 of 4 · **Node:** n3
 - **Concurrent with:** n4
 - **Blocks:** nothing
 
-    n1 → n2, n4      n2 → n3, n4
-    line: n1 · n2 · n3, n4      (· = wave boundary; bottom of the stack on the left)
+    n1 → n2, n4      n2 → n3, n4      n4 → n5
+    line: n1 · n2 · n3, n4 · n5      (· = wave boundary; bottom of the stack on the left)
 
 ### Trunk-merge safety
 
@@ -147,6 +147,9 @@ a draft after a `#forcebuild` comment.
 - **A native launcher rather than a `.bat` file.** Batch files have a shorter command-line limit and re-parse quotes and `%`, which breaks real compile lines.
 - **Built in a Bazel action, not while fetching**, so it runs on the exec platform and works with remote execution.
 - **Linux and macOS keep `sh` launchers** in this change, so their behaviour cannot regress. Moving them over later would leave one implementation.
+
+- **One zig cache per copy of zig, as in the `sh` launchers**: zig processes of different copies deadlock on a shared cache.
+- **The example also builds Windows programs with zig**, so its host tests have a toolchain on a Windows machine and run there instead of being skipped.
 
 ## Testing Plan
 

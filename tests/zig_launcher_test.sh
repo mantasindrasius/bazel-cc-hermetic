@@ -7,6 +7,7 @@
 #   cc_flags:   cc drops nothing.
 #   ar:         llvm-ar style arguments pass; llvm-libtool-darwin style ones become `rcsD <archive>`.
 #   env:        the cache directories and ZIG_LIB_DIR are set.
+#   cache:      each copy of the tool has its own cache directory, the same one through a symlink.
 #   exit_code:  the tool's exit code is the launcher's.
 #
 # Usage: tests/zig_launcher_test.sh
@@ -111,6 +112,18 @@ if grep -q '^local=..*zig-cache' "$RECORD.env" && grep -q '^global=..*zig-cache'
   echo "ok   env"
 else
   echo "FAIL env:"; cat "$RECORD.env"; failed="$failed env"
+fi
+
+cache_of() { # <directory with a fake_zig.sh> — the cache the launcher picks when run there
+  (cd "$1" && "$bin/launch_cc" && sed -n 's/^local=//p' "$RECORD.env")
+}
+mkdir "$work/copy" "$work/link"
+cp fake_zig.sh "$work/copy/"
+ln -s "$PWD/fake_zig.sh" "$work/link/"
+if [ "$(cache_of .)" = "$(cache_of "$work/link")" ] && [ "$(cache_of .)" != "$(cache_of "$work/copy")" ]; then
+  echo "ok   cache"
+else
+  echo "FAIL cache: original $(cache_of .), link $(cache_of "$work/link"), copy $(cache_of "$work/copy")"; failed="$failed cache"
 fi
 
 code=0
