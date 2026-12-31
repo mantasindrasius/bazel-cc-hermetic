@@ -288,7 +288,10 @@ The launcher:
   cache, and outside the sandbox is the same choice hermetic_cc_toolchain makes
   (zig creates the directory itself). Each copy of zig on disk has its own
   folder: concurrent zig processes that run from different copies deadlock on
-  the file locks of a shared cache. `tests/zig_cache_test.sh` checks this;
+  the file locks of a shared cache. `tests/zig_cache_test.sh` checks the
+  folders; `tools/stress/zig_cache_contention.sh` is the manual stress test
+  that starts several Bazel servers with several copies of zig and looks for
+  stalled links;
 - sets `ZIG_LIB_DIR` relative to the launcher itself
   (`$(dirname "$0")/lib`), so the include paths zig emits stay
   exec-root-relative and Bazel can match them against the archive's
