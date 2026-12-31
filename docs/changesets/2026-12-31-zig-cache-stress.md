@@ -33,4 +33,19 @@ at `c06c5fc` two of two runs had no stall.
 - The measurement shows the stall, not its cause. The idle links held the shared
   cache open; the file lock itself was not observed.
 
-**Stale caches:** pending, measured before landing.
+**Stale caches** (macOS arm64, one C++ target, own `TMPDIR`):
+
+- `bazel clean` keeps the external repositories, so the zig binary keeps its inode
+  and the next build reuses the same cache folder: no new folder.
+- A new output base (`clean --expunge`, a new worktree, a second workspace) extracts
+  another copy of the archive with another inode, so it gets a folder of its own and
+  starts cold. In the stress runs four output bases made four folders. The old folder
+  stays in `$TMPDIR/zig-cache/`.
+- A folder is 77 to 79 MiB after one small C++ target (zig builds libc++, libc++abi and
+  compiler_rt into it once); the output base next to it was 423 MiB.
+- Nothing in this repository removes the folders: only the operating system's cleaning of
+  the temporary directory. No hardening was added, since the cost is bounded (one folder
+  of that size per extracted copy) and the alternatives (a key from the output base's
+  path, a cleanup in the launcher) put a machine path or a race into the launcher.
+- Not measured: two copies on different filesystems can have the same inode number and
+  would then share a folder, which is the old situation for those two.

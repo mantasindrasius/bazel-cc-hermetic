@@ -291,7 +291,9 @@ The launcher:
   the file locks of a shared cache. `tests/zig_cache_test.sh` checks the
   folders; `tools/stress/zig_cache_contention.sh` is the manual stress test
   that starts several Bazel servers with several copies of zig and looks for
-  stalled links;
+  stalled links. A folder is ~80 MiB after one small target and is not
+  removed: a new output base (expunge, worktree) leaves the old one behind in
+  `TMPDIR`, `bazel clean` does not;
 - sets `ZIG_LIB_DIR` relative to the launcher itself
   (`$(dirname "$0")/lib`), so the include paths zig emits stay
   exec-root-relative and Bazel can match them against the archive's
